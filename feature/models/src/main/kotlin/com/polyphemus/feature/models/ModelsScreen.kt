@@ -94,11 +94,10 @@ fun ModelsScreen(
                 SyncButton(syncing = false, onClick = onSyncFoundation)
                 Placeholder(R.string.models_foundation_empty, Modifier.padding(top = 8.dp))
             }
-            !diabetic -> Placeholder(R.string.models_forecasting_needs_diabetic)
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
                 zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
-                catalog, onDownload, onRemoveRepo, onSync,
+                catalog, onDownload, onRemoveRepo, onSync, diabetic,
             )
         }
     }
@@ -163,6 +162,8 @@ private fun ForecastModels(
     onDownload: (String) -> Unit,
     onRemoveRepo: (String) -> Unit,
     onSync: () -> Unit,
+    // False: the collection can be synced and downloaded, but no model is listed, selected or run.
+    diabetic: Boolean,
 ) {
     // Hoisted to the screen: a row recycling out of the viewport would drop a per-row confirmation.
     var confirmDelete by remember { mutableStateOf<Removal?>(null) }
@@ -176,10 +177,13 @@ private fun ForecastModels(
             matches(query, repo) || catalog.installed[repo].orEmpty().any { id -> matches(query, id, family[id].orEmpty()) }
         }
     }
-    val shownZoo = remember(query, zooModels, fromCatalog) {
-        zooModels.filter { (id, family) -> id !in fromCatalog && matches(query, id, family) }
+    val shownZoo = remember(query, zooModels, fromCatalog, diabetic) {
+        if (!diabetic) emptyList()
+        else zooModels.filter { (id, family) -> id !in fromCatalog && matches(query, id, family) }
     }
-    val shownRunning = remember(query, state.running) { state.running.filter { matches(query, it.modelId) } }
+    val shownRunning = remember(query, state.running, diabetic) {
+        if (!diabetic) emptyList() else state.running.filter { matches(query, it.modelId) }
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.fillMaxSize().padding(16.dp).fadingEdges(listState),
@@ -187,18 +191,24 @@ private fun ForecastModels(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                val installed = state.running.size + zooModels.size
-                Text(
-                    pluralStringResource(R.plurals.models_installed_count, installed, installed),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                state.note?.let {
-                    Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (!diabetic) {
+                    Placeholder(R.string.models_forecasting_needs_diabetic, Modifier.padding(bottom = 8.dp))
+                } else {
+                    val installed = state.running.size + zooModels.size
+                    Text(
+                        pluralStringResource(R.plurals.models_installed_count, installed, installed),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    state.note?.let {
+                        Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SyncButton(catalog.syncing, onSync)
-                    OutlinedButton(onClick = { haptics.perform(HapticEvent.Tap); onImport() }) {
-                        Text(stringResource(R.string.models_import_zip))
+                    if (diabetic) {
+                        OutlinedButton(onClick = { haptics.perform(HapticEvent.Tap); onImport() }) {
+                            Text(stringResource(R.string.models_import_zip))
+                        }
                     }
                 }
                 importStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -212,7 +222,7 @@ private fun ForecastModels(
                 HorizontalDivider(Modifier.padding(top = 8.dp))
             }
 
-            item { CompareSection(comparison, onCompare, onCancelCompare) }
+            if (diabetic) item { CompareSection(comparison, onCompare, onCancelCompare) }
 
             if (catalog.repos.size + state.running.size + zooModels.size > 1) {
                 item {
@@ -250,7 +260,7 @@ private fun ForecastModels(
                     onDownload = onDownload,
                     onRequestRemove = { confirmDelete = Removal.Repo(it) },
                 )
-                ids?.forEach { id ->
+                if (diabetic) ids?.forEach { id ->
                     ZooRow(
                         id = id,
                         family = family.getValue(id),
@@ -277,7 +287,7 @@ private fun ForecastModels(
                 HorizontalDivider()
             }
 
-            if (catalog.repos.isEmpty() && state.running.isEmpty() && zooModels.isEmpty()) {
+            if (catalog.repos.isEmpty() && shownRunning.isEmpty() && shownZoo.isEmpty() && query.isBlank()) {
                 item {
                     Text(
                         stringResource(R.string.models_none_installed),
