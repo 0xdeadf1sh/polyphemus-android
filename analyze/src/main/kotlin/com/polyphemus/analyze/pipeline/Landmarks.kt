@@ -12,7 +12,7 @@ import java.io.Closeable
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Five keypoints from MediaPipe's face mesh, standing in for SCRFD (docs/ANALYZE.md, Face). */
+/** Five keypoints from MediaPipe's face mesh, standing in for SCRFD. */
 class Landmarks(context: Context) : Closeable {
     private val landmarker: FaceLandmarker = run {
         val bytes = context.assets.open(ASSET).use { it.readBytes() }

@@ -2,7 +2,7 @@ package com.polyphemus.analyze.store
 
 import java.io.File
 
-/** App-private layout of the feature's files (docs/ANALYZE.md, Storage). */
+/** App-private layout of the feature's files. */
 class AnalyzeFiles(val root: File) {
     val client = File(root, "client")
     val server = File(root, "server")
