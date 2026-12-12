@@ -316,6 +316,9 @@ internal val destinations = listOf(
     Destination("settings", R.string.app_nav_settings),
 )
 
+// Off general mode's strip; their routes stay in the graph for links.
+private val DIABETIC_ROUTES = setOf("dashboard", "circadian", "insulin", "cgm")
+
 @Composable
 fun PolyphemusApp(container: AppContainer, openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
     val navController = rememberNavController()
@@ -962,7 +965,11 @@ private fun PolyphemusBottomBar(
             val bgStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold)
             val bgText = BgFormat.valueSignAligned(shown?.bgMgdl, unit)
             if (!diabetic) {
-                NavStrip(ring, current, onWheelSelect, Modifier.weight(1f))
+                val strip = remember(ring) { ring.filter { it.route !in DIABETIC_ROUTES } }
+                val onStripSelect: (Int) -> Unit = remember(ring, strip, onWheelSelect) {
+                    { i -> onWheelSelect(ring.indexOf(strip[i])) }
+                }
+                NavStrip(strip, current, onStripSelect, Modifier.weight(1f))
             } else {
                 Column(
                     Modifier
@@ -1183,12 +1190,13 @@ private fun VolumeKeyShortcuts(
 ) {
     val activity = LocalContext.current.findMainActivity() ?: return
     val enabled by container.settingsStore.volumeNavEnabled.collectAsState(true)
+    val diabetic by container.settingsStore.diabeticMode.collectAsState(false)
     val alarm by container.alarmState.collectAsState()
     val predictive by container.predictiveAlertRaised.collectAsState()
     val announcing = alarm.isActive || predictive
-    DisposableEffect(activity, navController, haptics, enabled, announcing) {
+    DisposableEffect(activity, navController, haptics, enabled, announcing, diabetic) {
         activity.volumeShortcut = shortcut@{ up ->
-            if (!enabled || announcing) return@shortcut false
+            if (!enabled || announcing || (!up && !diabetic)) return@shortcut false
             haptics.perform(HapticEvent.NavSwitch)
             navController.navigate(if (up) "meals" else "insulin") {
                 launchSingleTop = true
@@ -1654,7 +1662,7 @@ private fun PolyphemusNavHost(
                     }
                     exportStatus = runCatching {
                         com.polyphemus.data.export.fillOrDiscard(discard) {
-                            val composite = container.statsViewModel.fresh()
+                            val composite = if (diabetic == true) container.statsViewModel.fresh() else null
                             val glucose = composite?.takeUnless { it.local.isEmpty }
                             val since = twinRange.ms?.let { System.currentTimeMillis() - it }
                             val body = measurementTrendsOf(bodyTypes, bodyRows, healthUnits, heightCm, since)
@@ -1674,22 +1682,21 @@ private fun PolyphemusNavHost(
             }
             LaunchedEffect(Unit) { container.statsViewModel.refresh() }
             // Null until the mode loads, so a diabetic user never sees Body flash first.
-            val tab = statsTab ?: when (diabetic) {
-                null -> return@composable
-                true -> StatsTab.SUMMARY
-                false -> StatsTab.BODY
-            }
+            val isDiabetic = diabetic ?: return@composable
+            val tabs = if (isDiabetic) StatsTab.entries else StatsTab.entries.filterNot { it.glucose }
+            val tab = statsTab?.takeIf { it in tabs } ?: if (isDiabetic) StatsTab.SUMMARY else StatsTab.BODY
             StatsScreen(
                 state = statsState,
                 kovatchevF = container.nativeCore::kovatchevF,
                 cuts = remember { container.nativeCore.clinicalCuts() },
+                tabs = tabs,
                 tab = tab,
                 onSelectTab = { statsTab = it },
                 onSelectWindow = container.statsViewModel::selectWindow,
                 onSetUnitSpace = container::setUnitSpace,
                 onSetTargetRange = container.statsViewModel::setTargetRange,
                 onRecompute = container.statsViewModel::recompute,
-                exportEnabled = statsState.composite != null || scans.isNotEmpty() || bodyRows.isNotEmpty(),
+                exportEnabled = (isDiabetic && statsState.composite != null) || scans.isNotEmpty() || bodyRows.isNotEmpty(),
                 onExportPdf = { exportStatus = null; pdfLauncher.launch("polyphemus-stats-${statsState.window.wire}.pdf") },
                 onOpenReport = { navController.navigate("report") { launchSingleTop = true } },
                 exportStatus = exportStatus,
@@ -1728,7 +1735,7 @@ private fun PolyphemusNavHost(
                         series = if (t == StatsTab.VITALS) vitalSeries else emptyMap(),
                     )
                 },
-                correlationTab = { com.polyphemus.app.stats.CorrelationRoute(container) },
+                correlationTab = { com.polyphemus.app.stats.CorrelationRoute(container, isDiabetic) },
             )
         }
         composable("models/{modelId}/lora") { backStackEntry ->

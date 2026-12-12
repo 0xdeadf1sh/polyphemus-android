@@ -36,9 +36,9 @@ import com.polyphemus.feature.health.R as HealthR
 private const val DAY_MS = 86_400_000L
 private const val DEFAULT_DAYS = 30L
 
-/** Offered: glucose and meals always; a tracker only while on; steps only while recorded. */
-internal fun reportSections(trackers: Set<String>, recordSteps: Boolean): List<String> = buildList {
-    add(ReportSections.GLUCOSE)
+/** Offered: meals always; glucose if diabetic; a tracker only while on; steps while recorded. */
+internal fun reportSections(trackers: Set<String>, recordSteps: Boolean, diabetic: Boolean = true): List<String> = buildList {
+    if (diabetic) add(ReportSections.GLUCOSE)
     MeasurementType.entries.filter { it.key in trackers }.forEach { add(it.key) }
     if (Trackers.MEDICATIONS in trackers) add(ReportSections.MEDICATIONS)
     add(ReportSections.MEALS)
@@ -59,9 +59,11 @@ internal fun HealthReportRoute(container: AppContainer) {
     var name by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<UiText?>(null) }
+    val diabetic by container.settingsStore.diabeticMode.collectAsState(null)
     val on = trackers ?: return
+    val isDiabetic = diabetic ?: return
     val off = unticked.split(',').toSet()
-    val offered = reportSections(on, recordSteps)
+    val offered = reportSections(on, recordSteps, isDiabetic)
     val selected = offered.filterNot { it in off }.toSet()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->

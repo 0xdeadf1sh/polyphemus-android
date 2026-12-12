@@ -73,6 +73,7 @@ fun StatsScreen(
     kovatchevF: (Double) -> Double,
     // UNAVAILABLE (no native lib) withholds the heatmap.
     cuts: ClinicalCuts,
+    tabs: List<StatsTab>,
     tab: StatsTab,
     onSelectTab: (StatsTab) -> Unit,
     onSelectWindow: (StatsWindow) -> Unit,
@@ -88,8 +89,8 @@ fun StatsScreen(
 ) {
     val haptics = rememberPolyphemusHaptics()
     Column(Modifier.fillMaxSize()) {
-        ScrollableTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent, edgePadding = 16.dp) {
-            StatsTab.entries.forEach { t ->
+        ScrollableTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), containerColor = Color.Transparent, edgePadding = 16.dp) {
+            tabs.forEach { t ->
                 Tab(
                     selected = t == tab,
                     onClick = { haptics.perform(HapticEvent.SegmentTick); onSelectTab(t) },

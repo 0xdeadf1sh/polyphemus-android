@@ -163,4 +163,9 @@ class HealthReportTest {
             reportSections(setOf("weight", Trackers.MEDICATIONS), recordSteps = true),
         )
     }
+
+    @Test
+    fun `general mode offers no glucose section`() {
+        assertEquals(listOf("weight", "meals"), reportSections(setOf("weight"), recordSteps = false, diabetic = false))
+    }
 }

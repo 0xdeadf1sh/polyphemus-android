@@ -41,18 +41,19 @@ private const val DAY_MS = 86_400_000L
 
 /** Stats → Correlation: read local tables, reduce off the main thread, paint. */
 @Composable
-internal fun CorrelationRoute(container: AppContainer) {
+internal fun CorrelationRoute(container: AppContainer, diabetic: Boolean) {
     var window by rememberSaveable { mutableStateOf(CorrelationWindow.D90) }
     val trackers by container.trackers.collectAsState(null)
     val recordSteps by container.settingsStore.recordSteps.collectAsState(false)
     val target by container.statsRepository.targetRange.collectAsState(null)
     val unitSpace by container.statsRepository.unitSpace.collectAsState(UnitSpace.MgDl)
-    val data by produceState<CorrelationData?>(null, window, trackers, recordSteps, target) {
+    val data by produceState<CorrelationData?>(null, window, trackers, recordSteps, target, diabetic) {
         value = null
         val on = trackers ?: return@produceState
         val range = target ?: return@produceState
         value = withContext(container.dispatchers.default) {
-            loadCorrelation(container, window, on, recordSteps, range, System.currentTimeMillis(), ZoneId.systemDefault())
+            val now = System.currentTimeMillis()
+            loadCorrelation(container, window, on, recordSteps, range, diabetic, now, ZoneId.systemDefault())
         }
     }
     CorrelationTab(data, window, { window = it }, unitSpace)
@@ -64,6 +65,7 @@ private suspend fun loadCorrelation(
     trackers: Set<String>,
     recordSteps: Boolean,
     target: TargetRange,
+    diabetic: Boolean,
     nowMs: Long,
     zone: ZoneId,
 ): CorrelationData {
@@ -88,6 +90,7 @@ private suspend fun loadCorrelation(
         zone = zone,
         fromDay = fromDay,
         toDay = toDay,
+        glucose = diabetic,
     )
     return CorrelationData(series, fromDay, toDay)
 }
@@ -106,6 +109,7 @@ internal fun correlationSeries(
     zone: ZoneId,
     fromDay: Long,
     toDay: Long,
+    glucose: Boolean = true,
 ): List<CorrelationSeries> {
     val days = (fromDay - 1)..toDay
     val out = ArrayList<CorrelationSeries>()
@@ -113,9 +117,11 @@ internal fun correlationSeries(
         val kept = byDay.filterKeys { it in days }
         if (kept.isNotEmpty()) out += CorrelationSeries(key, label, unit, decimals, kept, glucose)
     }
-    val (mean, share) = dailyGlucose(samples, target)
-    add("bg_mean", UiText.res(R.string.stats_corr_mean_bg), "mg/dL", 0, mean, glucose = true)
-    add("bg_in_range", UiText.res(R.string.stats_corr_in_range, target.lowMgdl, target.highMgdl), "%", 0, share)
+    if (glucose) {
+        val (mean, share) = dailyGlucose(samples, target)
+        add("bg_mean", UiText.res(R.string.stats_corr_mean_bg), "mg/dL", 0, mean, glucose = true)
+        add("bg_in_range", UiText.res(R.string.stats_corr_in_range, target.lowMgdl, target.highMgdl), "%", 0, share)
+    }
     if (recordSteps) add("steps", UiText.res(HealthR.string.health_steps), "", 0, dailySteps(samples))
     for (type in types) {
         val unit = type.unit(units[type.key])

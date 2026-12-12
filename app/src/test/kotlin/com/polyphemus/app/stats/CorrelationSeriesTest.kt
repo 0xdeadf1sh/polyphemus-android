@@ -22,9 +22,10 @@ class CorrelationSeriesTest {
         rows: List<Measurement> = emptyList(),
         meals: List<MealIntakeRow> = emptyList(),
         fromDay: Long = day,
+        glucose: Boolean = true,
     ) = correlationSeries(
         samples, TargetRange(70, 180), recordSteps, types, rows, emptyMap(), meals, null, emptyList(),
-        ZoneId.of("UTC"), fromDay, day,
+        ZoneId.of("UTC"), fromDay, day, glucose,
     ).map { it.key }
 
     @Test fun onlySeriesWithDataAreOffered() {
@@ -32,6 +33,11 @@ class CorrelationSeriesTest {
         val bg = listOf(StatSample(ms, 0, 120.0, null, null, null, 300L, null))
         assertEquals(listOf("bg_mean", "bg_in_range"), keys(samples = bg))
         assertEquals(listOf("bg_mean", "bg_in_range", "steps"), keys(samples = bg, recordSteps = true))
+    }
+
+    @Test fun generalModeOffersNoGlucose() {
+        val bg = listOf(StatSample(ms, 0, 120.0, null, null, null, 300L, null))
+        assertEquals(listOf("steps"), keys(samples = bg, recordSteps = true, glucose = false))
     }
 
     @Test fun aTrackerThatIsOffOffersNothing() {
