@@ -1979,6 +1979,28 @@ class AppContainer(context: Context) {
         }
     }
 
+    val hfCatalog: com.polyphemus.inference.HfCatalog by lazy {
+        com.polyphemus.inference.HfCatalog(modelsDir, File(appContext.filesDir, "hf"), dispatchers)
+    }
+
+    suspend fun refreshCatalog() {
+        hfCatalog.load()
+        hfCatalog.refresh()
+    }
+
+    fun downloadForecaster(repo: String) {
+        appScope.launch {
+            if (hfCatalog.download(repo) == null) return@launch
+            runCatching { inferenceController.refreshModels() }
+            refreshZoo()
+            reevaluateInferenceNow()
+        }
+    }
+
+    fun removeForecaster(repo: String) {
+        appScope.launch { hfCatalog.forget(repo).forEach { removeModel(it) } }
+    }
+
     suspend fun removeModel(modelId: String) {
         dropBacktest(modelId)
         runCatching { inferenceController.deleteModel(modelId) }

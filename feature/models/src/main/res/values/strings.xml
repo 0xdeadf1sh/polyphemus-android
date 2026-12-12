@@ -13,6 +13,14 @@
     <string name="models_remove_body">Delete \"%1$s\" and its artifact? Removing the selected model stops forecast and dose advice.</string>
     <string name="models_remove">Remove</string>
     <string name="models_cancel">Cancel</string>
+    <string name="models_tab_foundation">Foundation</string>
+    <string name="models_tab_forecasting">BG Forecasting</string>
+    <string name="models_foundation_empty">None yet</string>
+    <string name="models_forecasting_needs_diabetic">Enable diabetes mode in Settings to use these models</string>
+    <string name="models_download">Download</string>
+    <string name="models_downloading">%1$d %%</string>
+    <string name="models_download_failed">Download failed</string>
+    <string name="models_catalog_offline">Hugging Face unreachable</string>
     <string name="models_anchor">anchor %1$d mg/dL</string>
     <string name="models_adapters">Adapters</string>
     <string name="models_zoo_line">zoo | %1$s | no dosing</string>

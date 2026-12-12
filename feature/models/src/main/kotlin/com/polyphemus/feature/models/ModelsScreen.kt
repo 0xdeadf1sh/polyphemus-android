@@ -14,8 +14,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
+import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +60,7 @@ fun ModelsScreen(
     state: InferenceState,
     onSelect: (String) -> Unit,
     onOpen: (String) -> Unit,
+    diabetic: Boolean,
     onDelete: (String) -> Unit = {},
     onOpenAdapters: (String) -> Unit = {},
     importStatus: String? = null,
@@ -67,10 +71,65 @@ fun ModelsScreen(
     comparison: ModelComparison? = null,
     onCompare: (days: Int?) -> Unit = {},
     onCancelCompare: () -> Unit = {},
-) = ForecastModels(
-    state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
-    zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
+    catalog: Catalog = Catalog(),
+    onDownload: (String) -> Unit = {},
+    onRemoveRepo: (String) -> Unit = {},
+) {
+    val haptics = rememberPolyphemusHaptics()
+    var tab by rememberSaveable { mutableStateOf(if (diabetic) ModelsTab.FORECASTING else ModelsTab.FOUNDATION) }
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
+            ModelsTab.entries.forEach { t ->
+                Tab(
+                    selected = t == tab,
+                    onClick = { haptics.perform(HapticEvent.SegmentTick); tab = t },
+                    text = { Text(stringResource(t.label)) },
+                )
+            }
+        }
+        when {
+            tab == ModelsTab.FOUNDATION -> Placeholder(R.string.models_foundation_empty)
+            !diabetic -> Placeholder(R.string.models_forecasting_needs_diabetic)
+            else -> ForecastModels(
+                state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
+                zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
+                catalog, onDownload, onRemoveRepo,
+            )
+        }
+    }
+}
+
+enum class ModelsTab(@StringRes val label: Int) {
+    FOUNDATION(R.string.models_tab_foundation),
+    FORECASTING(R.string.models_tab_forecasting),
+}
+
+/** The Hugging Face collection as the screen shows it. */
+data class Catalog(
+    val repos: List<String> = emptyList(),
+    /** Repo to the model ids its download installed. */
+    val installed: Map<String, List<String>> = emptyMap(),
+    /** Repo to the fraction downloaded. */
+    val downloading: Map<String, Float> = emptyMap(),
+    val failed: Set<String> = emptySet(),
+    val offline: Boolean = false,
 )
+
+@Composable
+private fun Placeholder(@StringRes text: Int) {
+    Text(
+        stringResource(text),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(16.dp),
+    )
+}
+
+private sealed interface Removal {
+    val name: String
+    data class Model(override val name: String) : Removal
+    data class Repo(override val name: String) : Removal
+}
 
 @Composable
 private fun ForecastModels(
@@ -86,13 +145,25 @@ private fun ForecastModels(
     comparison: ModelComparison?,
     onCompare: (days: Int?) -> Unit,
     onCancelCompare: () -> Unit,
+    catalog: Catalog,
+    onDownload: (String) -> Unit,
+    onRemoveRepo: (String) -> Unit,
 ) {
     // Hoisted to the screen: a row recycling out of the viewport would drop a per-row confirmation.
-    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<Removal?>(null) }
     val haptics = rememberPolyphemusHaptics()
     val listState = rememberLazyListState()
     var query by rememberSaveable { mutableStateOf("") }
-    val shownZoo = remember(query, zooModels) { zooModels.filter { (id, family) -> matches(query, id, family) } }
+    val family = remember(zooModels) { zooModels.toMap() }
+    val fromCatalog = remember(catalog.installed) { catalog.installed.values.flatten().toSet() }
+    val shownRepos = remember(query, catalog, family) {
+        catalog.repos.filter { repo ->
+            matches(query, repo) || catalog.installed[repo].orEmpty().any { id -> matches(query, id, family[id].orEmpty()) }
+        }
+    }
+    val shownZoo = remember(query, zooModels, fromCatalog) {
+        zooModels.filter { (id, family) -> id !in fromCatalog && matches(query, id, family) }
+    }
     val shownRunning = remember(query, state.running) { state.running.filter { matches(query, it.modelId) } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -113,12 +184,19 @@ private fun ForecastModels(
                     Text(stringResource(R.string.models_import_zip))
                 }
                 importStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (catalog.offline) {
+                    Text(
+                        stringResource(R.string.models_catalog_offline),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 HorizontalDivider(Modifier.padding(top = 8.dp))
             }
 
             item { CompareSection(comparison, onCompare, onCancelCompare) }
 
-            if (state.running.size + zooModels.size > 1) {
+            if (catalog.repos.size + state.running.size + zooModels.size > 1) {
                 item {
                     OutlinedTextField(
                         value = query,
@@ -133,7 +211,7 @@ private fun ForecastModels(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (query.isNotBlank() && shownZoo.isEmpty() && shownRunning.isEmpty()) {
+                if (query.isNotBlank() && shownRepos.isEmpty() && shownZoo.isEmpty() && shownRunning.isEmpty()) {
                     item {
                         Text(
                             stringResource(R.string.models_search_no_match, query.trim()),
@@ -144,6 +222,30 @@ private fun ForecastModels(
                 }
             }
 
+            items(shownRepos, key = { "repo:$it" }) { repo ->
+                val ids = catalog.installed[repo]?.filter { it in family }
+                RepoRow(
+                    repo = repo,
+                    installed = ids != null,
+                    progress = catalog.downloading[repo],
+                    failed = repo in catalog.failed,
+                    onDownload = onDownload,
+                    onRequestRemove = { confirmDelete = Removal.Repo(it) },
+                )
+                ids?.forEach { id ->
+                    ZooRow(
+                        id = id,
+                        family = family.getValue(id),
+                        selected = state.selectedModelId == id,
+                        prediction = zooPredictions.firstOrNull { it.modelId == id },
+                        onSelect = onSelect,
+                        onOpen = onOpen,
+                        onRequestDelete = null,
+                    )
+                }
+                HorizontalDivider()
+            }
+
             items(shownZoo, key = { "zoo:" + it.first }) { (id, family) ->
                 ZooRow(
                     id = id,
@@ -152,12 +254,12 @@ private fun ForecastModels(
                     prediction = zooPredictions.firstOrNull { it.modelId == id },
                     onSelect = onSelect,
                     onOpen = onOpen,
-                    onRequestDelete = { confirmDelete = it },
+                    onRequestDelete = { confirmDelete = Removal.Model(it) },
                 )
                 HorizontalDivider()
             }
 
-            if (state.running.isEmpty() && zooModels.isEmpty()) {
+            if (catalog.repos.isEmpty() && state.running.isEmpty() && zooModels.isEmpty()) {
                 item {
                     Text(
                         stringResource(R.string.models_none_installed),
@@ -172,22 +274,29 @@ private fun ForecastModels(
                         meta = state.metaOf(model.modelId),
                         onSelect = onSelect,
                         onOpen = onOpen,
-                        onRequestDelete = { confirmDelete = it },
+                        onRequestDelete = { confirmDelete = Removal.Model(it) },
                         onOpenAdapters = onOpenAdapters,
                     )
                     HorizontalDivider()
                 }
             }
         }
-        confirmDelete?.let { id ->
-            LaunchedEffect(id) { haptics.perform(HapticEvent.Warn) }
+        confirmDelete?.let { target ->
+            LaunchedEffect(target) { haptics.perform(HapticEvent.Warn) }
             AlertDialog(
                 onDismissRequest = { haptics.perform(HapticEvent.Reject); confirmDelete = null },
                 title = { Text(stringResource(R.string.models_remove_title)) },
-                text = { Text(stringResource(R.string.models_remove_body, id)) },
+                text = { Text(stringResource(R.string.models_remove_body, target.name)) },
                 confirmButton = {
                     TextButton(
-                        onClick = { haptics.perform(HapticEvent.Commit); onDelete(id); confirmDelete = null },
+                        onClick = {
+                            haptics.perform(HapticEvent.Commit)
+                            when (target) {
+                                is Removal.Model -> onDelete(target.name)
+                                is Removal.Repo -> onRemoveRepo(target.name)
+                            }
+                            confirmDelete = null
+                        },
                     ) {
                         Text(stringResource(R.string.models_remove), color = MaterialTheme.colorScheme.error)
                     }
@@ -239,12 +348,7 @@ private fun ModelRow(
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
             StatusText(prediction, model.selected)
-            IconButton(
-                onClick = { haptics.perform(HapticEvent.Tap); onRequestDelete(model.modelId) },
-                modifier = Modifier.size(40.dp),
-            ) {
-                Text("x", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-            }
+            RemoveButton { onRequestDelete(model.modelId) }
         }
         Text(
             // label() already ends in the precision; appending the enum repeats it.
@@ -275,7 +379,7 @@ private fun ZooRow(
     prediction: ModelPrediction?,
     onSelect: (String) -> Unit,
     onOpen: (String) -> Unit,
-    onRequestDelete: (String) -> Unit,
+    onRequestDelete: ((String) -> Unit)?,
 ) {
     val haptics = rememberPolyphemusHaptics()
     Column(
@@ -298,12 +402,7 @@ private fun ZooRow(
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
             StatusText(prediction, selected)
-            IconButton(
-                onClick = { haptics.perform(HapticEvent.Tap); onRequestDelete(id) },
-                modifier = Modifier.size(40.dp),
-            ) {
-                Text("x", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-            }
+            onRequestDelete?.let { RemoveButton { it(id) } }
         }
         Text(
             stringResource(R.string.models_zoo_line, family) +
@@ -312,6 +411,53 @@ private fun ZooRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 36.dp),
         )
+    }
+}
+
+@Composable
+private fun RemoveButton(onClick: () -> Unit) {
+    val haptics = rememberPolyphemusHaptics()
+    TextButton(onClick = { haptics.perform(HapticEvent.Tap); onClick() }) {
+        Text(stringResource(R.string.models_remove), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** One collection repo: its name, then Download, progress, or Remove. */
+@Composable
+private fun RepoRow(
+    repo: String,
+    installed: Boolean,
+    progress: Float?,
+    failed: Boolean,
+    onDownload: (String) -> Unit,
+    onRequestRemove: (String) -> Unit,
+) {
+    val haptics = rememberPolyphemusHaptics()
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                repo.substringAfter('/'),
+                style = MaterialTheme.typography.titleSmall,
+                fontFamily = LocalPolyphemusFonts.current.mono,
+            )
+            if (failed && progress == null) {
+                Text(
+                    stringResource(R.string.models_download_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        when {
+            progress != null -> Text(
+                stringResource(R.string.models_downloading, (progress * 100).toInt()),
+                style = MaterialTheme.typography.labelMedium,
+            )
+            installed -> RemoveButton { onRequestRemove(repo) }
+            else -> OutlinedButton(onClick = { haptics.perform(HapticEvent.Tap); onDownload(repo) }) {
+                Text(stringResource(R.string.models_download))
+            }
+        }
     }
 }
 

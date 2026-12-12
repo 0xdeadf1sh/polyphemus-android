@@ -203,6 +203,7 @@ import com.polyphemus.core.model.SavedMeal
 import com.polyphemus.feature.models.ModelDetailScreen
 import com.polyphemus.feature.models.LoraPanel
 import com.polyphemus.feature.models.ModelsScreen
+import com.polyphemus.feature.models.Catalog
 import com.polyphemus.core.model.CgEga
 import com.polyphemus.core.model.BandCalibration
 import com.polyphemus.core.model.BandCalibrationOutcome
@@ -1774,8 +1775,17 @@ private fun PolyphemusNavHost(
             val zooModels by container.zooController.models.collectAsState()
             val zooPredictions by container.zooController.predictions.collectAsState()
             val comparison by container.comparison.collectAsState()
+            val diabetic by container.settingsStore.diabeticMode.collectAsState(null)
+            val hf by container.hfCatalog.state.collectAsState()
+            val isDiabetic = diabetic ?: return@composable
+            // General mode never reaches Hugging Face.
+            LaunchedEffect(isDiabetic) { if (isDiabetic) container.refreshCatalog() }
             ModelsScreen(
                 state = inference,
+                diabetic = isDiabetic,
+                catalog = Catalog(hf.repos, hf.installed, hf.downloading, hf.failed, hf.offline),
+                onDownload = container::downloadForecaster,
+                onRemoveRepo = container::removeForecaster,
                 importStatus = importStatus,
                 onImport = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
                 zooModels = zooModels.map { it.id to it.model },
