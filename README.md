@@ -9,8 +9,8 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Rust](https://img.shields.io/badge/Rust-000000?logo=rust&logoColor=white)](https://www.rust-lang.org)
 
-[How it stays private](#how-it-stays-private) |
-[More than a photo](#more-than-a-photo) |
+[Privacy](#privacy) |
+[Features](#features) |
 [Building](#building) |
 [Related projects](#related-projects) |
 [License](#license)
@@ -27,37 +27,34 @@ Health apps that do this usually ask you to upload your face and trust whoever r
 Polyphemus doesn't. The analysis is **end-to-end encrypted**: the server runs the model without
 ever seeing your photo, your answers or your results.
 
+The app comes with tools and models for researchers/biohackers, e.g. blood glucose forecasters.
 
-## How it stays private
+## Privacy
 
 Polyphemus uses fully homomorphic encryption (CKKS), which lets a server compute on data it cannot
 read.
 
-1. Your phone turns the photo into numbers and encrypts them with a key that never leaves the phone.
-2. The server runs the model on the encrypted numbers and gets an encrypted answer.
-3. Your phone decrypts the answer. Nobody else can.
+1. Your phone turns the photo into an embedding and encrypts it with a secret key.
+2. The server runs the model on ciphertext.
+3. Only your phone can decrypt the server's output. The server itself is "blind".
 
-The photo itself never leaves the phone. The server learns only that a request was made: when, how
-large, for which model, under which access code and from which network address.
-
-Analysis is off until you turn it on, and needs an access code for the analysis server. See
-[`docs/ANALYZE.md`](docs/ANALYZE.md) for exactly what is sent.
+See [polyphemus.health](https://polyphemus.health) for more info.
 
 
-## More than a photo
+## Features
 
 - **Eye, retina, skin and tongue photos** go to specialist models, encrypted the same way.
 - **Your health log in one place:** weight, blood pressure, heart rate, sleep, medications, meals
   and steps, kept on the phone. Backups can be encrypted with a passphrase, and the app can be
   locked with your fingerprint or screen lock.
 - **Continuous glucose monitors:** reads up to four sensors at once, directly over Bluetooth:
-  AiDEX X / LinX, Anytime CT5 and Libre 3.
-- **Glucose forecasts on the phone:** a model running on the device predicts the next two hours,
+  AiDEX X / LinX, Anytime CT5 and Libre 3. More sensors to be added in the future.
+- **Glucose forecasts on the phone:** a model running on the device predicts the next two/eight hours,
   with an uncertainty band. You can load your own models from
   [polyphemus-ai](https://github.com/0xdeadf1sh/polyphemus-ai).
 - **On your desktop:** glucose and forecasts appear on a KDE Plasma wallpaper through
   [polyphemus-kde](https://github.com/0xdeadf1sh/polyphemus-kde), over an encrypted Bluetooth link.
-- **You decide what leaves the phone.** Every connection to the outside, from Nightscout to map
+- **Privacy preserving:** Every connection to the outside, from Nightscout to map
   tiles, has its own switch, and **Offline** takes the app off the network at once.
 
 
