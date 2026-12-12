@@ -53,6 +53,10 @@ fun CircadianScreen(
     modifier: Modifier = Modifier,
     onOpenModels: (() -> Unit)? = null,
 ) {
+    if (predictedTime == null) {
+        EmptyCircadian(realBackendAvailable, noModel, hasTimeSection, warmingUp, onOpenModels, modifier)
+        return
+    }
     val scroll = rememberScrollState()
     Column(
         modifier
@@ -68,49 +72,45 @@ fun CircadianScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        if (predictedTime == null) {
-            EmptyCircadian(realBackendAvailable, noModel, hasTimeSection, warmingUp, onOpenModels)
-        } else {
-            if (lowContext) LowContextCaveat()
+        if (lowContext) LowContextCaveat()
 
-            val nowMs by produceState(System.currentTimeMillis()) {
-                while (true) {
-                    value = System.currentTimeMillis()
-                    kotlinx.coroutines.delay(10_000)
-                }
+        val nowMs by produceState(System.currentTimeMillis()) {
+            while (true) {
+                value = System.currentTimeMillis()
+                kotlinx.coroutines.delay(10_000)
             }
-            val localHour = localHourOfDay(nowMs)
+        }
+        val localHour = localHourOfDay(nowMs)
 
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircadianDial(
-                    pt = predictedTime,
-                    localHour = localHour,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(8.dp),
-                )
-            }
-
-            ReadoutRow(stringResource(R.string.dashboard_circadian_model_hour), formatHour(predictedTime.predictedHour))
-            ReadoutRow(stringResource(R.string.dashboard_circadian_confidence), "%.2f".format(predictedTime.resultantR))
-            ReadoutRow(stringResource(R.string.dashboard_circadian_local_time), formatHour(localHour))
-            ReadoutRow(
-                stringResource(R.string.dashboard_circadian_offset),
-                formatOffset(predictedTime.predictedHour - localHour),
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            CircadianDial(
+                pt = predictedTime,
+                localHour = localHour,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(8.dp),
             )
-            ReadoutRow(
-                stringResource(R.string.dashboard_circadian_bins),
-                stringResource(
-                    R.string.dashboard_circadian_bins_value,
-                    predictedTime.nBins,
-                    "%.0f".format(predictedTime.binHours),
-                ),
+        }
+
+        ReadoutRow(stringResource(R.string.dashboard_circadian_model_hour), formatHour(predictedTime.predictedHour))
+        ReadoutRow(stringResource(R.string.dashboard_circadian_confidence), "%.2f".format(predictedTime.resultantR))
+        ReadoutRow(stringResource(R.string.dashboard_circadian_local_time), formatHour(localHour))
+        ReadoutRow(
+            stringResource(R.string.dashboard_circadian_offset),
+            formatOffset(predictedTime.predictedHour - localHour),
+        )
+        ReadoutRow(
+            stringResource(R.string.dashboard_circadian_bins),
+            stringResource(
+                R.string.dashboard_circadian_bins_value,
+                predictedTime.nBins,
+                "%.0f".format(predictedTime.binHours),
+            ),
+        )
+        if (predictedTime.resultantR < 0.05) {
+            Text(
+                stringResource(R.string.dashboard_circadian_uniform),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (predictedTime.resultantR < 0.05) {
-                Text(
-                    stringResource(R.string.dashboard_circadian_uniform),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 }
@@ -122,6 +122,7 @@ private fun EmptyCircadian(
     hasTimeSection: Boolean,
     warmingUp: Boolean,
     onOpenModels: (() -> Unit)?,
+    modifier: Modifier,
 ) {
     val msg = when {
         // First: with nothing installed the other three flags still hold the last model's values.
@@ -134,6 +135,7 @@ private fun EmptyCircadian(
     EmptyState(
         glyph = rememberNavGlyph("circadian"),
         text = stringResource(msg),
+        modifier = modifier,
         actions = emptyActions(
             stringResource(R.string.dashboard_open_models) to onOpenModels.takeIf { noModel },
         ),

@@ -77,6 +77,21 @@ fun LogsScreen(
             listState.scrollToItem(FIRST_ENTRY_INDEX)
         }
     }
+    if (entries.isEmpty()) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            MoodPicker(currentMood, onPickMood)
+            EmptyState(
+                glyph = rememberNavGlyph("logs"),
+                text = stringResource(R.string.logs_empty),
+                modifier = Modifier.weight(1f),
+                actions = emptyActions(
+                    stringResource(R.string.logs_log_meal) to onLogMeal,
+                    stringResource(R.string.logs_log_insulin) to onLogInsulin,
+                ),
+            )
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp).fadingEdges(listState),
@@ -85,22 +100,9 @@ fun LogsScreen(
             contentPadding = PaddingValues(vertical = 16.dp),
         ) {
             item(key = "mood") { MoodPicker(currentMood, onPickMood) }
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    EmptyState(
-                        glyph = rememberNavGlyph("logs"),
-                        text = stringResource(R.string.logs_empty),
-                        actions = emptyActions(
-                            stringResource(R.string.logs_log_meal) to onLogMeal,
-                            stringResource(R.string.logs_log_insulin) to onLogInsulin,
-                        ),
-                    )
-                }
-            } else {
-                // `clientId` is unique across BOTH tables, so the key needs no kind.
-                items(entries, key = { it.clientId }) { entry ->
-                    EntryRow(entry, onDelete = { pending = entry }, onEdit = { editing = entry })
-                }
+            // `clientId` is unique across BOTH tables, so the key needs no kind.
+            items(entries, key = { it.clientId }) { entry ->
+                EntryRow(entry, onDelete = { pending = entry }, onEdit = { editing = entry })
             }
         }
         if (entries.isNotEmpty() && (firstRow > 0 || hasNext)) {

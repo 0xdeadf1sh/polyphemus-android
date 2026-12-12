@@ -32,6 +32,7 @@ import com.polyphemus.core.design.LocalPolyphemusFonts
 import com.polyphemus.core.design.text
 import com.polyphemus.core.model.UiText
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.rememberNavGlyph
@@ -170,7 +171,21 @@ fun LoraPanel(
         }
         state.lastReport?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.adapters.isEmpty()) {
+            EmptyState(
+                rememberNavGlyph("models"),
+                stringResource(R.string.models_lora_none),
+                Modifier.weight(1f),
+                actions = listOf(
+                    EmptyAction(
+                        stringResource(R.string.models_lora_fit),
+                        { fitting = true },
+                        enabled = state.unavailable == null && !state.busy,
+                    ),
+                    EmptyAction(stringResource(R.string.models_lora_import), onImport, enabled = !state.busy),
+                ),
+            )
+        } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { haptics.perform(HapticEvent.Tap); fitting = true },
                 enabled = state.unavailable == null && !state.busy,
@@ -186,11 +201,7 @@ fun LoraPanel(
                 ) { Text(stringResource(R.string.models_lora_detach)) }
             }
         }
-        HorizontalDivider()
-
-        if (state.adapters.isEmpty()) {
-            EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_lora_none))
-        }
+        if (state.adapters.isNotEmpty()) HorizontalDivider()
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(state.adapters, key = { it.id }) { a ->
                 Column(Modifier.fillMaxWidth()) {

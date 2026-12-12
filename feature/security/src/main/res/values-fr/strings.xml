@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="security_pair_device">Associer l\'appareil</string>
+    <string name="security_nothing_paired">Rien d\'associé</string>
     <string name="security_device">Appareil</string>
     <string name="security_link">Liaison</string>
     <string name="security_records">Enregistrements</string>

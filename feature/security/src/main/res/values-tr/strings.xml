@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="security_pair_device">Cihazı eşle</string>
+    <string name="security_nothing_paired">Eşlenen yok</string>
     <string name="security_device">Cihaz</string>
     <string name="security_link">Bağlantı</string>
     <string name="security_records">Kayıtlar</string>

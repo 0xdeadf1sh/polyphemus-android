@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="security_pair_device">Gerät koppeln</string>
+    <string name="security_nothing_paired">Nichts gekoppelt</string>
     <string name="security_device">Gerät</string>
     <string name="security_link">Verbindung</string>
     <string name="security_records">Datensätze</string>

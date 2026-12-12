@@ -5,9 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
-import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 
 /** Pairing, SAS, key rotation and unpair live in the Security panel; this only routes there. */
@@ -19,7 +17,7 @@ fun LinkSettingsScreen(
 ) {
     SettingsScaffold(SettingsScreenKey.LINK) {
         Text(stringResource(R.string.settings_link_glance), style = MaterialTheme.typography.bodyMedium)
-        if (devices.isEmpty()) EmptyState(rememberNavGlyph("security"), stringResource(R.string.settings_link_nothing_paired))
+        if (devices.isEmpty()) Text(stringResource(R.string.settings_link_nothing_paired), style = MaterialTheme.typography.bodyLarge)
         devices.forEach { (name, phase) -> Text("$name: $phase", style = MaterialTheme.typography.bodyLarge) }
 
         val haptics = rememberPolyphemusHaptics()

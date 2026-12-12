@@ -75,6 +75,23 @@ fun ExerciseScreen(
     // The whole session, not its index: the list is rebuilt under an open dialog.
     var confirming by remember { mutableStateOf<ExerciseSession?>(null) }
     var replaying by remember { mutableStateOf<ExerciseSession?>(null) }
+    if (sessions.isEmpty()) {
+        Column(
+            Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (active != null) LiveCard(active, degraded, bodyMassKg, onStop)
+            else StartCard(degraded, onStart)
+            BodyMassRow(bodyMassKg, onSetBodyMassKg)
+            EmptyState(
+                rememberNavGlyph("exercise"),
+                stringResource(R.string.exercise_nothing_recorded),
+                Modifier.weight(1f),
+            )
+            footer()
+        }
+        return
+    }
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp).fadingEdges(listState),
         state = listState,
@@ -86,19 +103,13 @@ fun ExerciseScreen(
             else StartCard(degraded, onStart)
         }
         item(key = "mass") { BodyMassRow(bodyMassKg, onSetBodyMassKg) }
-        if (sessions.isEmpty()) {
-            item(key = "empty") {
-                EmptyState(rememberNavGlyph("exercise"), stringResource(R.string.exercise_nothing_recorded))
-            }
-        } else {
-            items(sessions, key = { it.id }) { session ->
-                SessionRow(
-                    session,
-                    onOpen,
-                    onDeleteRequest = { confirming = session },
-                    onReplayRequest = { replaying = session },
-                )
-            }
+        items(sessions, key = { it.id }) { session ->
+            SessionRow(
+                session,
+                onOpen,
+                onDeleteRequest = { confirming = session },
+                onReplayRequest = { replaying = session },
+            )
         }
         item(key = "footer") { footer() }
     }

@@ -80,6 +80,11 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, modifier: Modifier =
         }
     }
 
+    if (data.decoded.isEmpty()) {
+        val iconStyle = rememberIconStyle()
+        EmptyState(remember(iconStyle) { reportsIcon(iconStyle) }, stringResource(R.string.reports_empty), modifier)
+        return
+    }
     Column(modifier.fillMaxSize()) {
         if (selected.isNotEmpty()) {
             BackHandler { selected = emptySet() }
@@ -101,13 +106,6 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, modifier: Modifier =
                     }
                 }
             }
-        }
-        if (data.decoded.isEmpty()) {
-            val style = rememberIconStyle()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState(remember(style) { reportsIcon(style) }, stringResource(R.string.reports_empty))
-            }
-            return@Column
         }
         if (trends) {
             val groups = remember(data, model) { trendGroups(data.series.values.filter { model == null || it.key.model == model }) }

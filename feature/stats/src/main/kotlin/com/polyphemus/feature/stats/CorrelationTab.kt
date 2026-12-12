@@ -55,11 +55,7 @@ fun CorrelationTab(
     var xKey by rememberSaveable { mutableStateOf<String?>(null) }
     var yKey by rememberSaveable { mutableStateOf<String?>(null) }
     var lag by rememberSaveable { mutableIntStateOf(0) }
-    val scroll = rememberScrollState()
-    Column(
-        Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    val windowChips = @Composable {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CorrelationWindow.entries.forEach { w ->
                 FilterChip(
@@ -69,6 +65,20 @@ fun CorrelationTab(
                 )
             }
         }
+    }
+    if (data != null && data.series.size < 2) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            windowChips()
+            EmptyState(rememberNavGlyph("stats"), stringResource(R.string.stats_corr_empty), Modifier.weight(1f))
+        }
+        return
+    }
+    val scroll = rememberScrollState()
+    Column(
+        Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        windowChips()
         Text(
             stringResource(R.string.stats_corr_caption),
             style = MaterialTheme.typography.bodySmall,
@@ -79,10 +89,6 @@ fun CorrelationTab(
             return@Column
         }
         val series = data.series
-        if (series.size < 2) {
-            EmptyState(rememberNavGlyph("stats"), stringResource(R.string.stats_corr_empty))
-            return@Column
-        }
         val x = series.firstOrNull { it.key == xKey } ?: series[0]
         val y = series.firstOrNull { it.key == yKey } ?: series.first { it !== x }
         SeriesPicker("X", series, x) { xKey = it }

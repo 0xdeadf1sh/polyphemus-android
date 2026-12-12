@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import com.polyphemus.core.design.LocalPolyphemusFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.rememberNavGlyph
@@ -92,9 +93,12 @@ fun ModelsScreen(
             }
         }
         when {
-            tab == ModelsTab.FOUNDATION -> Column(Modifier.padding(16.dp)) {
-                SyncButton(syncing = false, onClick = onSyncFoundation)
-                EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_foundation_empty))
+            tab == ModelsTab.FOUNDATION -> Column(Modifier.fillMaxSize()) {
+                EmptyState(
+                    rememberNavGlyph("models"),
+                    stringResource(R.string.models_foundation_empty),
+                    actions = listOf(EmptyAction(stringResource(R.string.models_sync), onSyncFoundation)),
+                )
             }
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
@@ -185,6 +189,33 @@ private fun ForecastModels(
     }
     val shownRunning = remember(query, state.running, diabetic) {
         if (!diabetic) emptyList() else state.running.filter { matches(query, it.modelId) }
+    }
+    if (catalog.repos.isEmpty() && (!diabetic || (state.running.isEmpty() && zooModels.isEmpty()))) {
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!diabetic) Placeholder(R.string.models_forecasting_needs_diabetic, Modifier)
+            state.note?.let {
+                Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            importStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (catalog.offline) {
+                Text(
+                    stringResource(R.string.models_catalog_offline),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            val actions = buildList {
+                add(EmptyAction(stringResource(R.string.models_sync), onSync, enabled = !catalog.syncing))
+                if (diabetic) add(EmptyAction(stringResource(R.string.models_import_zip), onImport))
+            }
+            EmptyState(
+                rememberNavGlyph("models"),
+                stringResource(R.string.models_none_installed),
+                Modifier.weight(1f),
+                actions = actions,
+            )
+        }
+        return
     }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -289,23 +320,17 @@ private fun ForecastModels(
                 HorizontalDivider()
             }
 
-            if (catalog.repos.isEmpty() && shownRunning.isEmpty() && shownZoo.isEmpty() && query.isBlank()) {
-                item {
-                    EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_none_installed))
-                }
-            } else {
-                items(shownRunning, key = { it.modelId }) { model ->
-                    ModelRow(
-                        model = model,
-                        prediction = state.predictions.firstOrNull { it.modelId == model.modelId },
-                        meta = state.metaOf(model.modelId),
-                        onSelect = onSelect,
-                        onOpen = onOpen,
-                        onRequestDelete = { confirmDelete = Removal.Model(it) },
-                        onOpenAdapters = onOpenAdapters,
-                    )
-                    HorizontalDivider()
-                }
+            items(shownRunning, key = { it.modelId }) { model ->
+                ModelRow(
+                    model = model,
+                    prediction = state.predictions.firstOrNull { it.modelId == model.modelId },
+                    meta = state.metaOf(model.modelId),
+                    onSelect = onSelect,
+                    onOpen = onOpen,
+                    onRequestDelete = { confirmDelete = Removal.Model(it) },
+                    onOpenAdapters = onOpenAdapters,
+                )
+                HorizontalDivider()
             }
         }
         confirmDelete?.let { target ->

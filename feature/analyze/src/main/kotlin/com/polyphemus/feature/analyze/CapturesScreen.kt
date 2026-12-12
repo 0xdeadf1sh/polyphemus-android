@@ -153,10 +153,8 @@ fun CapturesScreen(
             }
         }
         if (captures.isEmpty()) {
-            val style = rememberIconStyle()
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                EmptyState(remember(style) { capturesIcon(style) }, stringResource(R.string.captures_empty))
-            }
+            val iconStyle = rememberIconStyle()
+            EmptyState(remember(iconStyle) { capturesIcon(iconStyle) }, stringResource(R.string.captures_empty))
             return@Column
         }
         LazyVerticalGrid(

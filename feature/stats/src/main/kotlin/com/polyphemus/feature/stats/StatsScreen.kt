@@ -102,7 +102,7 @@ fun StatsScreen(
                 )
             }
         }
-        Row(
+        if (!(tab.glucose && state.emptyReason != null)) Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -151,6 +151,18 @@ private fun GlucoseTab(
     onRecompute: () -> Unit,
     onOpenCgm: (() -> Unit)?,
 ) {
+    if (state.composite != null && state.emptyReason != null) {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            WindowSwitcher(state.window, onSelectWindow)
+            EmptyState(
+                glyph = rememberNavGlyph("stats"),
+                text = state.emptyReason.text(),
+                modifier = Modifier.weight(1f),
+                actions = emptyActions(stringResource(R.string.stats_open_cgm) to onOpenCgm),
+            )
+        }
+        return
+    }
     // The busy indicator is a weightless overlay, so nothing shifts while it shows.
     val haptics = rememberPolyphemusHaptics()
     val scroll = rememberScrollState()
@@ -189,15 +201,6 @@ private fun GlucoseTab(
                 return@Column
             }
 
-            if (state.emptyReason != null) {
-                EmptyState(
-                    glyph = rememberNavGlyph("stats"),
-                    text = state.emptyReason.text(),
-                    actions = emptyActions(stringResource(R.string.stats_open_cgm) to onOpenCgm),
-                )
-                return@Column
-            }
-
             val local = composite.local
             val unit = composite.unitSpace
             val unitRisk = stringResource(R.string.stats_unit_risk)
@@ -220,7 +223,7 @@ private fun GlucoseTab(
                     )
                 }
             } else if (tab == StatsTab.PROFILE) {
-                EmptyState(rememberNavGlyph("stats"), stringResource(R.string.stats_no_local_history))
+                InfoCard(stringResource(R.string.stats_no_local_history))
             }
 
             val tirTitle = stringResource(

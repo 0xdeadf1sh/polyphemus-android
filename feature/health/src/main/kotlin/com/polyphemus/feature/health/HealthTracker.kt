@@ -88,12 +88,8 @@ fun HealthTrackerScreen(
         }) { open = null }
     }
 
-    LazyColumn(
-        modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (type.display.size > 1) item {
+    val unitChips = @Composable {
+        if (type.display.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 type.display.forEach { u ->
                     FilterChip(
@@ -104,29 +100,44 @@ fun HealthTrackerScreen(
                 }
             }
         }
-        item {
-            Column(Modifier.healthCard(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EntryFields(type, unit, draft, zone) { draft = it }
-                val result = parseEntry(type, unit, draft, zone, System.currentTimeMillis())
-                RefusalText(result)
-                Button(
-                    enabled = result is EntryResult.Ok,
-                    onClick = {
-                        (result as? EntryResult.Ok)?.let(onLog)
-                        draft = EntryDraft.now(System.currentTimeMillis(), zone)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text(stringResource(R.string.health_save)) }
-            }
+    }
+    val entryCard = @Composable {
+        Column(Modifier.healthCard(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            EntryFields(type, unit, draft, zone) { draft = it }
+            val result = parseEntry(type, unit, draft, zone, System.currentTimeMillis())
+            RefusalText(result)
+            Button(
+                enabled = result is EntryResult.Ok,
+                onClick = {
+                    (result as? EntryResult.Ok)?.let(onLog)
+                    draft = EntryDraft.now(System.currentTimeMillis(), zone)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.health_save)) }
         }
+    }
+
+    if (rows.isEmpty()) {
+        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            unitChips()
+            entryCard()
+            EmptyState(rememberHealthGlyph(), stringResource(R.string.health_none), Modifier.weight(1f))
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (type.display.size > 1) item { unitChips() }
+        item { entryCard() }
         item {
             TrendSection(type, unit, rows, window, { window = it }, now, heightCm)
         }
-        if (onExport != null && rows.isNotEmpty()) item {
+        if (onExport != null) item {
             TextButton(onClick = { haptics.perform(HapticEvent.Tap); onExport() }) { Text(stringResource(R.string.health_export)) }
-        }
-        if (rows.isEmpty()) item {
-            EmptyState(rememberHealthGlyph(), stringResource(R.string.health_none))
         }
         items(newestFirst, key = { it.id }) { row ->
             HistoryRow(row, type, unit, marked) {

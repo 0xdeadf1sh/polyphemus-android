@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.emptyActions
+import com.polyphemus.core.design.fillRestOf
 import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.TrendChart
 import com.polyphemus.core.design.labelRes
@@ -93,6 +95,8 @@ val TWIN_VITALS = TwinVital.entries.map { v ->
     TwinTrend(v.key, v.labelRes(), v.unit, v.digits, conf = { it.confidence(v) }) { it[v] }
 }
 
+private const val EMPTY_KEY = "twin_empty"
+
 /** Oldest first; [series] replaces a trend's scan points by key; [leading] follows the chips. */
 @Composable
 fun TwinTrendsContent(
@@ -133,8 +137,10 @@ fun TwinTrendsContent(
             },
         )
     }
+    val listState = rememberLazyListState()
     LazyColumn(
         modifier.fillMaxSize(),
+        state = listState,
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -149,10 +155,11 @@ fun TwinTrendsContent(
         }
         leading()
         if (shown.isEmpty()) {
-            item {
+            item(key = EMPTY_KEY) {
                 EmptyState(
                     glyph = rememberNavGlyph("twin"),
                     text = stringResource(R.string.twin_needs_scans),
+                    modifier = Modifier.fillRestOf(listState, EMPTY_KEY),
                     actions = emptyActions(stringResource(R.string.twin_open_scan) to onScan),
                 )
             }

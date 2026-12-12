@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="security_pair_device">Pair device</string>
+    <string name="security_nothing_paired">Nothing paired</string>
     <string name="security_device">Device</string>
     <string name="security_link">Link</string>
     <string name="security_records">Records</string>

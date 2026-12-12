@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.rememberNavGlyph
@@ -83,6 +84,30 @@ fun CgmScreen(
     var confirming by remember { mutableStateOf<CgmConfirm?>(null) }
     val scroll = rememberScrollState()
     val haptics = rememberPolyphemusHaptics()
+    if (state.sensors.isEmpty()) {
+        LaunchedEffect(state.lastError) {
+            if (state.lastError != null) haptics.perform(HapticEvent.Warn)
+        }
+        Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            UnidentifiedNote(state)
+            state.lastError?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            EmptyState(
+                rememberNavGlyph("cgm"),
+                stringResource(R.string.cgmscreen_no_sensors),
+                Modifier.weight(1f),
+                actions = listOf(
+                    EmptyAction(
+                        stringResource(if (state.scanning) R.string.cgmscreen_scanning else R.string.cgmscreen_scan),
+                        onScan,
+                        enabled = !state.scanning,
+                    ),
+                ),
+            )
+        }
+        return
+    }
     Column(
         Modifier.fillMaxSize().fadingEdges(scroll).verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -99,39 +124,25 @@ fun CgmScreen(
             enabled = !state.scanning,
         ) { Text(stringResource(if (state.scanning) R.string.cgmscreen_scanning else R.string.cgmscreen_scan)) }
 
-        // Bind flag rides a scan response absent at this range; else the panel stays silent.
-        if (state.unidentified > 0) {
-            val n = state.unidentified
-            Text(
-                state.unidentifiedRssiDbm
-                    ?.let { pluralStringResource(R.plurals.cgmscreen_unidentified_rssi, n, n, it) }
-                    ?: pluralStringResource(R.plurals.cgmscreen_unidentified, n, n),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
+        UnidentifiedNote(state)
 
-        if (state.sensors.isEmpty()) {
-            EmptyState(rememberNavGlyph("cgm"), stringResource(R.string.cgmscreen_no_sensors))
-        } else {
-            state.sensors.forEach { row ->
-                SensorCard(
-                    row = row,
-                    nowMs = nowMs,
-                    maxSessions = state.maxSessions,
-                    onMakeAuthoritative = onMakeAuthoritative,
-                    onStartReading = onStartReading,
-                    onReconnect = onReconnect,
-                    onFetchHistory = onFetchHistory,
-                    onRecoverKey = onRecoverKey,
-                    onRepairHistory = onRepairHistory,
-                    onProvision = onProvision,
-                    onOpenLog = onOpenLog,
-                    bodySpot = bodySpots[row.id],
-                    onPlaceOnBody = onPlaceOnBody,
-                    onRequest = { confirming = it },
-                )
-            }
+        state.sensors.forEach { row ->
+            SensorCard(
+                row = row,
+                nowMs = nowMs,
+                maxSessions = state.maxSessions,
+                onMakeAuthoritative = onMakeAuthoritative,
+                onStartReading = onStartReading,
+                onReconnect = onReconnect,
+                onFetchHistory = onFetchHistory,
+                onRecoverKey = onRecoverKey,
+                onRepairHistory = onRepairHistory,
+                onProvision = onProvision,
+                onOpenLog = onOpenLog,
+                bodySpot = bodySpots[row.id],
+                onPlaceOnBody = onPlaceOnBody,
+                onRequest = { confirming = it },
+            )
         }
 
         LaunchedEffect(state.lastError) {
@@ -160,6 +171,20 @@ fun CgmScreen(
             )
         }
     }
+}
+
+// Bind flag rides a scan response absent at this range; else the panel stays silent.
+@Composable
+private fun UnidentifiedNote(state: CgmPanelState) {
+    if (state.unidentified <= 0) return
+    val n = state.unidentified
+    Text(
+        state.unidentifiedRssiDbm
+            ?.let { pluralStringResource(R.plurals.cgmscreen_unidentified_rssi, n, n, it) }
+            ?: pluralStringResource(R.plurals.cgmscreen_unidentified, n, n),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+    )
 }
 
 /** Carries the row, not an id: the list is rebuilt from the registry under the open dialog. */

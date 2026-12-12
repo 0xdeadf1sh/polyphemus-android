@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.rememberHealthGlyph
@@ -76,6 +77,15 @@ fun MedicationsScreen(
     val rows = remember(meds, today, date) { doseRows(meds, today, date, zone) }
     val asNeeded = meds.filter { it.active && it.schedule.asNeeded }
     val cs = MaterialTheme.colorScheme
+    if (meds.isEmpty()) {
+        EmptyState(
+            rememberHealthGlyph(),
+            stringResource(R.string.meds_empty),
+            modifier,
+            actions = listOf(EmptyAction(stringResource(R.string.meds_add), onAdd)),
+        )
+        return
+    }
     LazyColumn(
         modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -97,9 +107,6 @@ fun MedicationsScreen(
                 }
                 TextButton(onClick = { onMark(m, null, IntakeStatus.TAKEN) }) { Text(stringResource(R.string.meds_take_now)) }
             }
-        }
-        if (meds.isEmpty()) item {
-            EmptyState(rememberHealthGlyph(), stringResource(R.string.meds_empty))
         }
         item {
             Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

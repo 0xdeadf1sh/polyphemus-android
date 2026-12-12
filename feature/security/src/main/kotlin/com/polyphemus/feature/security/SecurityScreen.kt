@@ -10,7 +10,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.runtime.LaunchedEffect
+import com.polyphemus.core.design.EmptyAction
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.PolyphemusHaptics
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.panelCardColors
@@ -37,6 +40,14 @@ fun SecurityScreen(
     onRotate: (String) -> Unit = {},
     onUnpair: (String) -> Unit = {},
 ) {
+    if (state.devices.isEmpty() && state.pairing == null) {
+        EmptyState(
+            glyph = rememberNavGlyph("security"),
+            text = stringResource(R.string.security_nothing_paired),
+            actions = listOf(EmptyAction(stringResource(R.string.security_pair_device), onPair)),
+        )
+        return
+    }
     val scroll = rememberScrollState()
     val haptics = rememberPolyphemusHaptics()
     Column(
