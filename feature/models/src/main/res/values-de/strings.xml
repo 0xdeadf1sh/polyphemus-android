@@ -17,6 +17,7 @@
     <string name="models_foundation_empty">Noch keine</string>
     <string name="models_forecasting_needs_diabetic">Diabetes-Modus in den Einstellungen aktivieren, um diese Modelle zu nutzen</string>
     <string name="models_download">Herunterladen</string>
+    <string name="models_sync">Synchronisieren</string>
     <string name="models_downloading">%1$d %%</string>
     <string name="models_download_failed">Download fehlgeschlagen</string>
     <string name="models_catalog_offline">Hugging Face nicht erreichbar</string>

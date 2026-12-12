@@ -18,6 +18,7 @@
     <string name="models_foundation_empty">None yet</string>
     <string name="models_forecasting_needs_diabetic">Enable diabetes mode in Settings to use these models</string>
     <string name="models_download">Download</string>
+    <string name="models_sync">Sync</string>
     <string name="models_downloading">%1$d %%</string>
     <string name="models_download_failed">Download failed</string>
     <string name="models_catalog_offline">Hugging Face unreachable</string>

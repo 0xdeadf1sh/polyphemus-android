@@ -37,6 +37,7 @@ class HfCatalog(
         val downloading: Map<String, Float> = emptyMap(),
         val offline: Boolean = false,
         val failed: Set<String> = emptySet(),
+        val syncing: Boolean = false,
     )
 
     private class Blob(val name: String, val size: Long, val sha256: String?, val gitSha1: String?)
@@ -56,16 +57,17 @@ class HfCatalog(
     }
 
     suspend fun refresh() = withContext(dispatchers.io) {
+        _state.update { it.copy(syncing = true) }
         val fetched = runCatching { parseCollection(get("$base/api/collections/$collection").readAll()) }
             .onFailure { Timber.tag(TAG).w("collection fetch failed: %s", it.message) }
             .getOrNull()
         if (fetched == null) {
-            _state.update { it.copy(offline = true) }
+            _state.update { it.copy(offline = true, syncing = false) }
             return@withContext
         }
         stateDir.mkdirs()
         runCatching { listFile.writeText(JSONArray(fetched).toString()) }
-        _state.update { it.copy(repos = fetched, offline = false) }
+        _state.update { it.copy(repos = fetched, offline = false, syncing = false) }
     }
 
     /** Every root descriptor and artifact of [repo], each hash-checked; the installed ids. */

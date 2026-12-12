@@ -1983,9 +1983,8 @@ class AppContainer(context: Context) {
         com.polyphemus.inference.HfCatalog(modelsDir, File(appContext.filesDir, "hf"), dispatchers)
     }
 
-    suspend fun refreshCatalog() {
-        hfCatalog.load()
-        hfCatalog.refresh()
+    fun syncCatalog() {
+        appScope.launch { hfCatalog.refresh() }
     }
 
     fun downloadForecaster(repo: String) {

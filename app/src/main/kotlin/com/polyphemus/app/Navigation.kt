@@ -1778,12 +1778,13 @@ private fun PolyphemusNavHost(
             val diabetic by container.settingsStore.diabeticMode.collectAsState(null)
             val hf by container.hfCatalog.state.collectAsState()
             val isDiabetic = diabetic ?: return@composable
-            // General mode never reaches Hugging Face.
-            LaunchedEffect(isDiabetic) { if (isDiabetic) container.refreshCatalog() }
+            // Disk only: Hugging Face is reached on Sync alone.
+            LaunchedEffect(Unit) { container.hfCatalog.load() }
             ModelsScreen(
                 state = inference,
                 diabetic = isDiabetic,
-                catalog = Catalog(hf.repos, hf.installed, hf.downloading, hf.failed, hf.offline),
+                catalog = Catalog(hf.repos, hf.installed, hf.downloading, hf.failed, hf.offline, hf.syncing),
+                onSync = container::syncCatalog,
                 onDownload = container::downloadForecaster,
                 onRemoveRepo = container::removeForecaster,
                 importStatus = importStatus,

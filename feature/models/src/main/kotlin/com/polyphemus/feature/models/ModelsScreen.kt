@@ -74,6 +74,8 @@ fun ModelsScreen(
     catalog: Catalog = Catalog(),
     onDownload: (String) -> Unit = {},
     onRemoveRepo: (String) -> Unit = {},
+    onSync: () -> Unit = {},
+    onSyncFoundation: () -> Unit = {},
 ) {
     val haptics = rememberPolyphemusHaptics()
     var tab by rememberSaveable { mutableStateOf(if (diabetic) ModelsTab.FORECASTING else ModelsTab.FOUNDATION) }
@@ -88,12 +90,15 @@ fun ModelsScreen(
             }
         }
         when {
-            tab == ModelsTab.FOUNDATION -> Placeholder(R.string.models_foundation_empty)
+            tab == ModelsTab.FOUNDATION -> Column(Modifier.padding(16.dp)) {
+                SyncButton(syncing = false, onClick = onSyncFoundation)
+                Placeholder(R.string.models_foundation_empty, Modifier.padding(top = 8.dp))
+            }
             !diabetic -> Placeholder(R.string.models_forecasting_needs_diabetic)
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
                 zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
-                catalog, onDownload, onRemoveRepo,
+                catalog, onDownload, onRemoveRepo, onSync,
             )
         }
     }
@@ -113,16 +118,25 @@ data class Catalog(
     val downloading: Map<String, Float> = emptyMap(),
     val failed: Set<String> = emptySet(),
     val offline: Boolean = false,
+    val syncing: Boolean = false,
 )
 
 @Composable
-private fun Placeholder(@StringRes text: Int) {
+private fun Placeholder(@StringRes text: Int, modifier: Modifier = Modifier.padding(16.dp)) {
     Text(
         stringResource(text),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(16.dp),
+        modifier = modifier,
     )
+}
+
+@Composable
+private fun SyncButton(syncing: Boolean, onClick: () -> Unit) {
+    val haptics = rememberPolyphemusHaptics()
+    OutlinedButton(onClick = { haptics.perform(HapticEvent.Tap); onClick() }, enabled = !syncing) {
+        Text(stringResource(R.string.models_sync))
+    }
 }
 
 private sealed interface Removal {
@@ -148,6 +162,7 @@ private fun ForecastModels(
     catalog: Catalog,
     onDownload: (String) -> Unit,
     onRemoveRepo: (String) -> Unit,
+    onSync: () -> Unit,
 ) {
     // Hoisted to the screen: a row recycling out of the viewport would drop a per-row confirmation.
     var confirmDelete by remember { mutableStateOf<Removal?>(null) }
@@ -180,8 +195,11 @@ private fun ForecastModels(
                 state.note?.let {
                     Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
-                OutlinedButton(onClick = { haptics.perform(HapticEvent.Tap); onImport() }) {
-                    Text(stringResource(R.string.models_import_zip))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SyncButton(catalog.syncing, onSync)
+                    OutlinedButton(onClick = { haptics.perform(HapticEvent.Tap); onImport() }) {
+                        Text(stringResource(R.string.models_import_zip))
+                    }
                 }
                 importStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (catalog.offline) {

@@ -17,6 +17,7 @@
     <string name="models_foundation_empty">Henüz yok</string>
     <string name="models_forecasting_needs_diabetic">Bu modelleri kullanmak için Ayarlar\'da diyabet modunu açın</string>
     <string name="models_download">İndir</string>
+    <string name="models_sync">Eşitle</string>
     <string name="models_downloading">%%%1$d</string>
     <string name="models_download_failed">İndirme başarısız</string>
     <string name="models_catalog_offline">Hugging Face\'e ulaşılamıyor</string>
