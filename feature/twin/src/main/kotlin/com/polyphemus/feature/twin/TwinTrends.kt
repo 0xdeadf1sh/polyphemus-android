@@ -33,7 +33,10 @@ import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.emptyActions
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.TrendChart
 import com.polyphemus.core.design.labelRes
 import com.polyphemus.core.design.rememberPolyphemusHaptics
@@ -102,6 +105,7 @@ fun TwinTrendsContent(
     modifier: Modifier = Modifier,
     series: Map<String, List<Pair<Long, Double>>> = emptyMap(),
     leading: LazyListScope.() -> Unit = {},
+    onScan: (() -> Unit)? = null,
 ) {
     val now = remember(scans, series) { System.currentTimeMillis() }
     val shown = remember(scans, range) { range.of(scans, now) }
@@ -145,7 +149,13 @@ fun TwinTrendsContent(
         }
         leading()
         if (shown.isEmpty()) {
-            item { NeedsScansCard() }
+            item {
+                EmptyState(
+                    glyph = rememberNavGlyph("twin"),
+                    text = stringResource(R.string.twin_needs_scans),
+                    actions = emptyActions(stringResource(R.string.twin_open_scan) to onScan),
+                )
+            }
         } else {
             items(trends, key = { it.key }) { TrendCard(it, shown, shownSeries[it.key]) }
         }
@@ -159,21 +169,6 @@ fun TwinTrendsContent(
             }
         }
     }
-}
-
-@Composable
-private fun NeedsScansCard() {
-    val cs = MaterialTheme.colorScheme
-    Text(
-        stringResource(R.string.twin_needs_scans),
-        Modifier
-            .fillMaxWidth()
-            .border(1.dp, cs.primary.copy(alpha = 0.25f), RoundedCornerShape(6.dp))
-            .background(cs.surface.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-            .padding(12.dp),
-        style = MaterialTheme.typography.bodyMedium,
-        color = cs.onSurfaceVariant,
-    )
 }
 
 @Composable

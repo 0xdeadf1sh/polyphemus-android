@@ -57,6 +57,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.polyphemus.analyze.AnalyzeState
+import com.polyphemus.core.design.EmptyState
+import com.polyphemus.core.design.capturesIcon
+import com.polyphemus.core.design.rememberIconStyle
 import com.polyphemus.analyze.Fail
 import com.polyphemus.analyze.JobInfo
 import com.polyphemus.analyze.Keys
@@ -150,7 +153,10 @@ fun CapturesScreen(
             }
         }
         if (captures.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.captures_empty)) }
+            val style = rememberIconStyle()
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(remember(style) { capturesIcon(style) }, stringResource(R.string.captures_empty))
+            }
             return@Column
         }
         LazyVerticalGrid(

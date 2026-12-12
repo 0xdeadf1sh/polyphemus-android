@@ -78,6 +78,7 @@
     <string name="dashboard_circadian_bins_value">%1$d x %2$s h</string>
     <string name="dashboard_circadian_uniform">Nahezu gleichverteilt (R ~ 0) - in diesem Zyklus keine starke zirkadiane Präferenz</string>
     <string name="dashboard_circadian_no_model">Modellzeit nicht verfügbar - kein Modell installiert</string>
+    <string name="dashboard_open_models">Modelle öffnen</string>
     <string name="dashboard_circadian_stub">Modellzeit nicht verfügbar - Stub-Backend hat keine zirkadiane Sonde</string>
     <string name="dashboard_circadian_no_time_section">Modellzeit nicht verfügbar - dieses Modell hat keine Zeitsektion</string>
     <string name="dashboard_circadian_warming_up">Modellzeit nicht verfügbar - Aufwärmphase; braucht ~8 h BG</string>

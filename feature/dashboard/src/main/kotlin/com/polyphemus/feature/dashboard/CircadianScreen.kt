@@ -29,8 +29,11 @@ import com.polyphemus.core.design.LocalPolyphemusFonts
 import com.polyphemus.core.design.rememberThemeTypeface
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
+import com.polyphemus.core.design.emptyActions
 import com.polyphemus.core.design.LocalPolyphemusSemantics
 import com.polyphemus.core.design.fadingEdges
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.model.PredictedTime
 import java.util.Calendar
 import kotlin.math.PI
@@ -48,6 +51,7 @@ fun CircadianScreen(
     warmingUp: Boolean = false,
     lowContext: Boolean = false,
     modifier: Modifier = Modifier,
+    onOpenModels: (() -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     Column(
@@ -65,7 +69,7 @@ fun CircadianScreen(
         )
 
         if (predictedTime == null) {
-            EmptyCircadian(realBackendAvailable, noModel, hasTimeSection, warmingUp)
+            EmptyCircadian(realBackendAvailable, noModel, hasTimeSection, warmingUp, onOpenModels)
         } else {
             if (lowContext) LowContextCaveat()
 
@@ -117,6 +121,7 @@ private fun EmptyCircadian(
     noModel: Boolean,
     hasTimeSection: Boolean,
     warmingUp: Boolean,
+    onOpenModels: (() -> Unit)?,
 ) {
     val msg = when {
         // First: with nothing installed the other three flags still hold the last model's values.
@@ -126,7 +131,13 @@ private fun EmptyCircadian(
         warmingUp -> R.string.dashboard_circadian_warming_up
         else -> R.string.dashboard_circadian_undecodable
     }
-    Text(stringResource(msg), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    EmptyState(
+        glyph = rememberNavGlyph("circadian"),
+        text = stringResource(msg),
+        actions = emptyActions(
+            stringResource(R.string.dashboard_open_models) to onOpenModels.takeIf { noModel },
+        ),
+    )
 }
 
 @Composable

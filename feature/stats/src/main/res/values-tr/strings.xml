@@ -84,6 +84,7 @@
     <string name="stats_corr_lag_0">Aynı gün</string>
     <string name="stats_corr_lag_1">X önceki günden</string>
     <string name="stats_corr_empty">Verisi olan iki günlük seri gerekir</string>
+    <string name="stats_open_cgm">CGM\'yi aç</string>
     <string name="stats_corr_constant">Sabit seri, r yok</string>
     <plurals name="stats_corr_more_days">
         <item quantity="one">r için %1$d gün daha</item>

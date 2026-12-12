@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="logs_empty">Noch nichts protokolliert</string>
+    <string name="logs_log_meal">Mahlzeit eintragen</string>
+    <string name="logs_log_insulin">Insulin eintragen</string>
     <string name="logs_mood">Stimmung</string>
     <string name="logs_edited">bearbeitet</string>
     <string name="logs_edit">Bearbeiten</string>

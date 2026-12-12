@@ -96,4 +96,5 @@
     <string name="twin_unit_years">y</string>
     <string name="twin_since_first">%1$s since first</string>
     <string name="twin_needs_scans">Needs 2 scans in range</string>
+    <string name="twin_open_scan">Scan</string>
 </resources>

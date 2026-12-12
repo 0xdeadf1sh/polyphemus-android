@@ -57,6 +57,7 @@
     <string name="meds_skipped">Atlandı</string>
     <string name="meds_take_now">Şimdi al</string>
     <string name="meds_add">İlaç ekle</string>
+    <string name="meds_empty">İlaç yok</string>
     <string name="meds_name">Ad</string>
     <string name="meds_dose">Doz</string>
     <string name="meds_add_time">Saat ekle</string>

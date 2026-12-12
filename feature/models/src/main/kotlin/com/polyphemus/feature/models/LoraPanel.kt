@@ -32,7 +32,9 @@ import com.polyphemus.core.design.LocalPolyphemusFonts
 import com.polyphemus.core.design.text
 import com.polyphemus.core.model.UiText
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.rememberHapticDetent
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import com.polyphemus.core.model.LoraObjective
@@ -187,7 +189,7 @@ fun LoraPanel(
         HorizontalDivider()
 
         if (state.adapters.isEmpty()) {
-            Text(stringResource(R.string.models_lora_none), style = MaterialTheme.typography.bodyMedium)
+            EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_lora_none))
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(state.adapters, key = { it.id }) { a ->

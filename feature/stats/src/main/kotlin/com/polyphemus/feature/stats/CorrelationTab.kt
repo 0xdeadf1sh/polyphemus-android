@@ -31,7 +31,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.ScatterChart
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.rememberPolyphemusHaptics
@@ -78,7 +80,7 @@ fun CorrelationTab(
         }
         val series = data.series
         if (series.size < 2) {
-            InfoCard(stringResource(R.string.stats_corr_empty))
+            EmptyState(rememberNavGlyph("stats"), stringResource(R.string.stats_corr_empty))
             return@Column
         }
         val x = series.firstOrNull { it.key == xKey } ?: series[0]

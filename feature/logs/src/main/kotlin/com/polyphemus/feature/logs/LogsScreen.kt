@@ -31,7 +31,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.polyphemus.core.design.DeleteLogDialog
 import com.polyphemus.core.design.EditLogDialog
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.emptyActions
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.LogEdit
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.logAmountLabel
@@ -60,6 +63,8 @@ fun LogsScreen(
     hasNext: Boolean = false,
     onPrev: () -> Unit = {},
     onNext: () -> Unit = {},
+    onLogMeal: (() -> Unit)? = null,
+    onLogInsulin: (() -> Unit)? = null,
 ) {
     // Held here, not per-row: the confirmation outlives the row once the list re-sorts under it.
     var pending by remember { mutableStateOf<LoggedEntry?>(null) }
@@ -82,10 +87,13 @@ fun LogsScreen(
             item(key = "mood") { MoodPicker(currentMood, onPickMood) }
             if (entries.isEmpty()) {
                 item(key = "empty") {
-                    Text(
-                        stringResource(R.string.logs_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    EmptyState(
+                        glyph = rememberNavGlyph("logs"),
+                        text = stringResource(R.string.logs_empty),
+                        actions = emptyActions(
+                            stringResource(R.string.logs_log_meal) to onLogMeal,
+                            stringResource(R.string.logs_log_insulin) to onLogInsulin,
+                        ),
                     )
                 }
             } else {

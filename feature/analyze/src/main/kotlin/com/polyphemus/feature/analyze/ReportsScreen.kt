@@ -44,7 +44,10 @@ import com.polyphemus.analyze.MetricKey
 import com.polyphemus.analyze.MetricPoint
 import com.polyphemus.analyze.MetricSeries
 import com.polyphemus.analyze.Outcome
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.LocalPolyphemusFonts
+import com.polyphemus.core.design.rememberIconStyle
+import com.polyphemus.core.design.reportsIcon
 import java.util.Locale
 import kotlin.math.min
 
@@ -100,7 +103,10 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, modifier: Modifier =
             }
         }
         if (data.decoded.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.reports_empty)) }
+            val style = rememberIconStyle()
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(remember(style) { reportsIcon(style) }, stringResource(R.string.reports_empty))
+            }
             return@Column
         }
         if (trends) {

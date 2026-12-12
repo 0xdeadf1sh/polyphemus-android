@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="graph_no_data">Aucune donnée de glycémie</string>
+    <string name="graph_open_cgm">Ouvrir le CGM</string>
     <string name="graph_carb">Gluc</string>
     <string name="graph_ins">Ins</string>
     <string name="graph_exr">Exo</string>

@@ -84,6 +84,7 @@
     <string name="stats_corr_lag_0">Same day</string>
     <string name="stats_corr_lag_1">X from day before</string>
     <string name="stats_corr_empty">Needs two daily series with data</string>
+    <string name="stats_open_cgm">Open CGM</string>
     <string name="stats_corr_constant">Constant series, no r</string>
     <plurals name="stats_corr_more_days">
         <item quantity="one">r after %1$d more day</item>

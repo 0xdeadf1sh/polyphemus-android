@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="graph_no_data">Henüz glukoz verisi yok</string>
+    <string name="graph_open_cgm">CGM\'yi aç</string>
     <string name="graph_carb">Karb</string>
     <string name="graph_ins">İns</string>
     <string name="graph_exr">Egz</string>

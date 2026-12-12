@@ -57,6 +57,7 @@
     <string name="meds_skipped">Ignoré</string>
     <string name="meds_take_now">Prendre maintenant</string>
     <string name="meds_add">Ajouter un médicament</string>
+    <string name="meds_empty">Aucun médicament</string>
     <string name="meds_name">Nom</string>
     <string name="meds_dose">Dose</string>
     <string name="meds_add_time">Ajouter une heure</string>

@@ -1432,6 +1432,7 @@ private fun PolyphemusNavHost(
                         container.refreshSensitivityIfStale()
                     }
                 },
+                onOpenCgm = { navController.navigate("cgm") { launchSingleTop = true } },
             )
         }
         composable("twin") {
@@ -1637,6 +1638,7 @@ private fun PolyphemusNavHost(
                     inference.lastCause == InferenceCause.COLLECTING_CONTEXT ||
                     inference.lastCycleTsMs == null,
                 lowContext = inference.circadianLowContext,
+                onOpenModels = { navController.navigate("models") { launchSingleTop = true } },
             )
         }
         composable("stats") {
@@ -1734,9 +1736,11 @@ private fun PolyphemusNavHost(
                         },
                         onReset = if (t == StatsTab.VITALS) container::resetTwinVitals else container::resetTwinBody,
                         series = if (t == StatsTab.VITALS) vitalSeries else emptyMap(),
+                        onScan = { navController.navigate("twin/scan") { launchSingleTop = true } },
                     )
                 },
                 correlationTab = { com.polyphemus.app.stats.CorrelationRoute(container, isDiabetic) },
+                onOpenCgm = { navController.navigate("cgm") { launchSingleTop = true } },
             )
         }
         composable("models/{modelId}/lora") { backStackEntry ->
@@ -2947,6 +2951,8 @@ private fun PolyphemusNavHost(
                 hasNext = page.hasNext,
                 onPrev = { if (logPage > 0) logPage -= 1 },
                 onNext = { logPage += 1 },
+                onLogMeal = { navController.navigate("meals") { launchSingleTop = true } },
+                onLogInsulin = { navController.navigate("insulin") { launchSingleTop = true } },
             )
         }
     }

@@ -39,8 +39,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
+import com.polyphemus.core.design.emptyActions
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.fadingEdges
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.panelCardColors
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import com.polyphemus.core.design.text
@@ -86,6 +89,7 @@ fun StatsScreen(
     exportStatus: String?,
     scanTab: @Composable (StatsTab) -> Unit,
     correlationTab: @Composable () -> Unit,
+    onOpenCgm: (() -> Unit)? = null,
 ) {
     val haptics = rememberPolyphemusHaptics()
     Column(Modifier.fillMaxSize()) {
@@ -124,7 +128,7 @@ fun StatsScreen(
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (tab.glucose) {
                 // Keyed so each tab opens at its top.
-                key(tab) { GlucoseTab(state, tab, kovatchevF, cuts, onSelectWindow, onSetUnitSpace, onSetTargetRange, onRecompute) }
+                key(tab) { GlucoseTab(state, tab, kovatchevF, cuts, onSelectWindow, onSetUnitSpace, onSetTargetRange, onRecompute, onOpenCgm) }
             } else if (tab == StatsTab.CORRELATION) {
                 correlationTab()
             } else {
@@ -145,6 +149,7 @@ private fun GlucoseTab(
     onSetUnitSpace: (UnitSpace) -> Unit,
     onSetTargetRange: (Int, Int) -> Unit,
     onRecompute: () -> Unit,
+    onOpenCgm: (() -> Unit)?,
 ) {
     // The busy indicator is a weightless overlay, so nothing shifts while it shows.
     val haptics = rememberPolyphemusHaptics()
@@ -185,7 +190,11 @@ private fun GlucoseTab(
             }
 
             if (state.emptyReason != null) {
-                InfoCard(state.emptyReason.text())
+                EmptyState(
+                    glyph = rememberNavGlyph("stats"),
+                    text = state.emptyReason.text(),
+                    actions = emptyActions(stringResource(R.string.stats_open_cgm) to onOpenCgm),
+                )
                 return@Column
             }
 
@@ -211,7 +220,7 @@ private fun GlucoseTab(
                     )
                 }
             } else if (tab == StatsTab.PROFILE) {
-                InfoCard(stringResource(R.string.stats_no_local_history))
+                EmptyState(rememberNavGlyph("stats"), stringResource(R.string.stats_no_local_history))
             }
 
             val tirTitle = stringResource(

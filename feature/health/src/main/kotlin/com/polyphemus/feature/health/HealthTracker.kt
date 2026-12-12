@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberHealthGlyph
 import com.polyphemus.core.design.TrendChart
 import com.polyphemus.core.design.hapticClickable
 import com.polyphemus.core.design.logTimeLabel
@@ -124,7 +126,7 @@ fun HealthTrackerScreen(
             TextButton(onClick = { haptics.perform(HapticEvent.Tap); onExport() }) { Text(stringResource(R.string.health_export)) }
         }
         if (rows.isEmpty()) item {
-            Text(stringResource(R.string.health_none), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            EmptyState(rememberHealthGlyph(), stringResource(R.string.health_none))
         }
         items(newestFirst, key = { it.id }) { row ->
             HistoryRow(row, type, unit, marked) {

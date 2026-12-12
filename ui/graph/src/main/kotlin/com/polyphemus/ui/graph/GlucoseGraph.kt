@@ -58,6 +58,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.polyphemus.core.design.EmptyState
+import com.polyphemus.core.design.emptyActions
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.LocalAnimationsEnabled
 import com.polyphemus.core.design.LocalPolyphemusFonts
@@ -65,6 +67,7 @@ import com.polyphemus.core.design.LocalPolyphemusHaptics
 import com.polyphemus.core.design.LocalPolyphemusSemantics
 import com.polyphemus.core.design.PolyphemusTheme
 import com.polyphemus.core.design.logMarkerIcon
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.rememberHapticDetent
 import com.polyphemus.core.model.AlertThresholds
 import com.polyphemus.core.model.CgmReading
@@ -190,6 +193,8 @@ fun GlucoseGraph(
     onViewportChange: ((startMs: Double, spanMs: Double) -> Unit)? = null,
     /** Where the RECORD begins, older than frame's first if the load was windowed; null = first. */
     domainFloorMs: Long? = null,
+    /** The empty panel's button; null shows none. */
+    onOpenCgm: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current
@@ -493,7 +498,12 @@ fun GlucoseGraph(
 
     if (frame.isEmpty) {
         Box(modifier.height(220.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.graph_no_data), color = cs.onSurface.copy(alpha = 0.6f), fontSize = 13.sp)
+            EmptyState(
+                glyph = rememberNavGlyph("cgm"),
+                text = stringResource(R.string.graph_no_data),
+                actions = emptyActions(stringResource(R.string.graph_open_cgm) to onOpenCgm),
+                glyphSize = 36.dp,
+            )
         }
         return
     }

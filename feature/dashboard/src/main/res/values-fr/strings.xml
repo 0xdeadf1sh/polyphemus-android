@@ -80,6 +80,7 @@
     <string name="dashboard_circadian_bins_value">%1$d x %2$s h</string>
     <string name="dashboard_circadian_uniform">Quasi uniforme (R ~ 0) - pas de préférence circadienne marquée ce cycle</string>
     <string name="dashboard_circadian_no_model">Heure du modèle indisponible - aucun modèle installé</string>
+    <string name="dashboard_open_models">Ouvrir les modèles</string>
     <string name="dashboard_circadian_stub">Heure du modèle indisponible - le backend stub n\'a pas de sonde circadienne</string>
     <string name="dashboard_circadian_no_time_section">Heure du modèle indisponible - ce modèle n\'a pas de section temporelle</string>
     <string name="dashboard_circadian_warming_up">Heure du modèle indisponible - préchauffage ; ~8 h de BG requises</string>

@@ -40,7 +40,9 @@ import androidx.compose.ui.res.stringResource
 import com.polyphemus.core.design.LocalPolyphemusFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.hapticClickable
 import com.polyphemus.core.design.rememberPolyphemusHaptics
@@ -92,7 +94,7 @@ fun ModelsScreen(
         when {
             tab == ModelsTab.FOUNDATION -> Column(Modifier.padding(16.dp)) {
                 SyncButton(syncing = false, onClick = onSyncFoundation)
-                Placeholder(R.string.models_foundation_empty, Modifier.padding(top = 8.dp))
+                EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_foundation_empty))
             }
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
@@ -289,10 +291,7 @@ private fun ForecastModels(
 
             if (catalog.repos.isEmpty() && shownRunning.isEmpty() && shownZoo.isEmpty() && query.isBlank()) {
                 item {
-                    Text(
-                        stringResource(R.string.models_none_installed),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_none_installed))
                 }
             } else {
                 items(shownRunning, key = { it.modelId }) { model ->

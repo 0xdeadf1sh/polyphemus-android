@@ -215,6 +215,7 @@ fun DashboardScreen(
     selectedModelId: String? = null,
     previewForecast: (suspend (String) -> ModelPrediction?)? = null,
     onCommitModel: ((String) -> Unit)? = null,
+    onOpenCgm: (() -> Unit)? = null,
 ) {
     var tapeId by remember { mutableStateOf<String?>(null) }
     // Any new selection, from the tape or the Models panel, hands the tape back to it.
@@ -607,6 +608,7 @@ fun DashboardScreen(
             futureExtentMs = FUTURE_VIEW_MS,
             reservedEndMs = reservedEndMs,
             domainFloorMs = historyFloorMs,
+            onOpenCgm = onOpenCgm,
             onViewportChange = { st, sp ->
                 viewStartMs = st
                 viewSpanMs = sp

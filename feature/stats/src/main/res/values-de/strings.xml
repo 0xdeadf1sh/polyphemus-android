@@ -84,6 +84,7 @@
     <string name="stats_corr_lag_0">Gleicher Tag</string>
     <string name="stats_corr_lag_1">X vom Vortag</string>
     <string name="stats_corr_empty">Braucht zwei Tagesreihen mit Daten</string>
+    <string name="stats_open_cgm">CGM öffnen</string>
     <string name="stats_corr_constant">Konstante Reihe, kein r</string>
     <plurals name="stats_corr_more_days">
         <item quantity="one">r nach %1$d weiterem Tag</item>

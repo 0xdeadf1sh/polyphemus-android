@@ -78,6 +78,7 @@
     <string name="dashboard_circadian_bins_value">%1$d x %2$s h</string>
     <string name="dashboard_circadian_uniform">Nearly uniform (R ~ 0) - no strong circadian preference this cycle</string>
     <string name="dashboard_circadian_no_model">Model time unavailable - no model installed</string>
+    <string name="dashboard_open_models">Open models</string>
     <string name="dashboard_circadian_stub">Model time unavailable - stub backend has no circadian probe</string>
     <string name="dashboard_circadian_no_time_section">Model time unavailable - this model has no time section</string>
     <string name="dashboard_circadian_warming_up">Model time unavailable - warming up; needs ~8 h BG</string>

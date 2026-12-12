@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.SignalBars
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.panelCardColors
@@ -110,7 +112,7 @@ fun CgmScreen(
         }
 
         if (state.sensors.isEmpty()) {
-            Text(stringResource(R.string.cgmscreen_no_sensors), style = MaterialTheme.typography.bodyMedium)
+            EmptyState(rememberNavGlyph("cgm"), stringResource(R.string.cgmscreen_no_sensors))
         } else {
             state.sensors.forEach { row ->
                 SensorCard(

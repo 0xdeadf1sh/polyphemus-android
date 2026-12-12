@@ -37,7 +37,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.polyphemus.core.design.CurveSparkline
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberNavGlyph
 import com.polyphemus.core.design.exerciseKindRes
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.logTimeLabel
@@ -86,11 +88,7 @@ fun ExerciseScreen(
         item(key = "mass") { BodyMassRow(bodyMassKg, onSetBodyMassKg) }
         if (sessions.isEmpty()) {
             item(key = "empty") {
-                Text(
-                    stringResource(R.string.exercise_nothing_recorded),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                )
+                EmptyState(rememberNavGlyph("exercise"), stringResource(R.string.exercise_nothing_recorded))
             }
         } else {
             items(sessions, key = { it.id }) { session ->

@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.rememberHealthGlyph
 import com.polyphemus.core.design.hapticClickable
 import com.polyphemus.core.design.logTimeLabel
 import com.polyphemus.core.design.rememberPolyphemusHaptics
@@ -95,6 +97,9 @@ fun MedicationsScreen(
                 }
                 TextButton(onClick = { onMark(m, null, IntakeStatus.TAKEN) }) { Text(stringResource(R.string.meds_take_now)) }
             }
+        }
+        if (meds.isEmpty()) item {
+            EmptyState(rememberHealthGlyph(), stringResource(R.string.meds_empty))
         }
         item {
             Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {

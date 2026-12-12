@@ -78,6 +78,7 @@
     <string name="dashboard_circadian_bins_value">%1$d x %2$s sa</string>
     <string name="dashboard_circadian_uniform">Neredeyse düzgün (R ~ 0) - bu döngüde güçlü bir sirkadiyen tercih yok</string>
     <string name="dashboard_circadian_no_model">Model saati yok - model kurulu değil</string>
+    <string name="dashboard_open_models">Modelleri aç</string>
     <string name="dashboard_circadian_stub">Model saati yok - stub arka ucunda sirkadiyen prob yok</string>
     <string name="dashboard_circadian_no_time_section">Model saati yok - bu modelde zaman bölümü yok</string>
     <string name="dashboard_circadian_warming_up">Model saati yok - ısınıyor; ~8 sa BG gerekli</string>
