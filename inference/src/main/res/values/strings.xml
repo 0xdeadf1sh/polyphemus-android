@@ -20,7 +20,7 @@
     </plurals>
     <string name="inference_note_refused">refused %1$s: %2$s</string>
     <string name="inference_note_refused_more">refused %1$s: %2$s (+%3$d more)</string>
-    <string name="inference_note_no_model">no model - import a model zip</string>
+    <string name="inference_note_no_model">no model - sync or import one</string>
     <string name="inference_note_pte_wont_load">no forecast - %1$s won\'t load</string>
     <string name="inference_note_pte_missing">no forecast - %1$s missing</string>
     <string name="inference_note_debug_degenerate">DEGENERATE forecast forced (debug) - ineligible for rails/alerts</string>

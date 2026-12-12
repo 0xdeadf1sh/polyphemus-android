@@ -20,7 +20,7 @@
     </plurals>
     <string name="inference_note_refused">reddedildi %1$s: %2$s</string>
     <string name="inference_note_refused_more">reddedildi %1$s: %2$s (+%3$d daha)</string>
-    <string name="inference_note_no_model">model yok - model zip dosyası içe aktarın</string>
+    <string name="inference_note_no_model">model yok - eşitleyin veya içe aktarın</string>
     <string name="inference_note_pte_wont_load">tahmin yok - %1$s yüklenmiyor</string>
     <string name="inference_note_pte_missing">tahmin yok - %1$s eksik</string>
     <string name="inference_note_debug_degenerate">BOZUK tahmin zorlandı (debug) - güvenlik sınırları/alarmlar için uygun değil</string>

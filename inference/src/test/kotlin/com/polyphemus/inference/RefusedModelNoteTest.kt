@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -45,6 +46,18 @@ class RefusedModelNoteTest {
         val controller = controller(tmp.newFolder("models"), RefusingCore(CRATE_REASON))
         controller.refreshModels()
 
+        assertEquals(UiText.res(R.string.inference_note_no_model), controller.state.value.note)
+    }
+
+    @Test
+    fun `a zoo model alone clears no model, and its removal restores it`() = runTest {
+        val controller = controller(tmp.newFolder("models"), RefusingCore(CRATE_REASON))
+        controller.refreshModels()
+        controller.onZoo(setOf("zoo-lstm"), emptyList())
+        assertNull(controller.state.value.note)
+        controller.refreshModels()
+        assertNull(controller.state.value.note)
+        controller.onZoo(emptySet(), emptyList())
         assertEquals(UiText.res(R.string.inference_note_no_model), controller.state.value.note)
     }
 

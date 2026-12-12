@@ -20,7 +20,7 @@
     </plurals>
     <string name="inference_note_refused">%1$s abgelehnt: %2$s</string>
     <string name="inference_note_refused_more">%1$s abgelehnt: %2$s (+%3$d weitere)</string>
-    <string name="inference_note_no_model">kein Modell - Modell-ZIP importieren</string>
+    <string name="inference_note_no_model">kein Modell - synchronisieren oder importieren</string>
     <string name="inference_note_pte_wont_load">keine Prognose - %1$s lässt sich nicht laden</string>
     <string name="inference_note_pte_missing">keine Prognose - %1$s fehlt</string>
     <string name="inference_note_debug_degenerate">DEGENERIERTE Prognose erzwungen (Debug) - nicht zulässig für Rails/Alarme</string>

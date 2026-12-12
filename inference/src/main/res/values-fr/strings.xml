@@ -22,7 +22,7 @@
     </plurals>
     <string name="inference_note_refused">%1$s refusé : %2$s</string>
     <string name="inference_note_refused_more">%1$s refusé : %2$s (+%3$d autres)</string>
-    <string name="inference_note_no_model">aucun modèle - importer un zip de modèle</string>
+    <string name="inference_note_no_model">aucun modèle - synchroniser ou importer</string>
     <string name="inference_note_pte_wont_load">pas de prévision - %1$s ne se charge pas</string>
     <string name="inference_note_pte_missing">pas de prévision - %1$s manquant</string>
     <string name="inference_note_debug_degenerate">prévision DÉGÉNÉRÉE forcée (debug) - inéligible aux garde-fous/alertes</string>

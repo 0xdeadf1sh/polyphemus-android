@@ -212,8 +212,9 @@ class InferenceController(
                     UiText.res(R.string.inference_note_refused, first.file, first.reason)
                 }
             }
-            discovered.isEmpty() ->
+            discovered.isEmpty() && zooIds.isEmpty() ->
                 UiText.res(R.string.inference_note_no_model)
+            discovered.isEmpty() -> null
             else -> noPteNote()
         }
         // runFromHistory returns at descAny == null before its own clear; nothing else drops these.
@@ -790,7 +791,14 @@ class InferenceController(
             zooSelected = preds.firstOrNull { it.modelId == selectedId }?.copy(selected = true)
             val sel = zooSelectedNow()
             sel?.let { lastPred[it.modelId] = it }
+            val noModel = UiText.res(R.string.inference_note_no_model)
+            val note = _state.value.note
             _state.value = _state.value.copy(
+                note = when {
+                    ids.isNotEmpty() && note == noModel -> null
+                    ids.isEmpty() && installed.isEmpty() && note == null -> noModel
+                    else -> note
+                },
                 running = runningModels(),
                 predictions = listOfNotNull(sel) + _state.value.predictions
                     .filterNot { it.modelId in ids }
