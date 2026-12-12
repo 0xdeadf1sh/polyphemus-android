@@ -10,6 +10,7 @@
         <item>Sun</item>
     </string-array>
     <string name="stats_not_enough_history">Not enough history for %1$s yet - still collecting readings</string>
+    <string name="stats_no_bg">No glucose data yet</string>
 
     <string name="stats_recomputing">Recomputing...</string>
     <string name="stats_recompute">Recompute</string>

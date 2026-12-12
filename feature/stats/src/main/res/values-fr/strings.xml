@@ -10,6 +10,7 @@
         <item>Dim</item>
     </string-array>
     <string name="stats_not_enough_history">Historique insuffisant pour %1$s - collecte des lectures en cours</string>
+    <string name="stats_no_bg">Aucune donnée de glycémie</string>
 
     <string name="stats_recomputing">Recalcul...</string>
     <string name="stats_recompute">Recalculer</string>

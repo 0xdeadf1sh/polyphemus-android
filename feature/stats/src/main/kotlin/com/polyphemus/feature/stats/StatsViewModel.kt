@@ -26,6 +26,8 @@ class StatsViewModel(
         val recomputing: Boolean = false,
         val composite: StatsComposite? = null,
         val emptyReason: UiText? = null,
+        /** False: no window has BG, so the window picker has nothing to offer. */
+        val hasAnyBg: Boolean = true,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -83,6 +85,7 @@ class StatsViewModel(
         return scope.launch {
             _state.update { it.copy(window = window, loading = true, recomputing = refresh) }
             val local = source.localStats(window, refresh)
+            val anyBg = !local.isEmpty || source.hasAnyBg()
             val unit = _state.value.unitSpace
             val target = _state.value.targetRange
             val composite = StatsComposite(
@@ -97,6 +100,7 @@ class StatsViewModel(
                     loading = false,
                     recomputing = false,
                     composite = composite,
+                    hasAnyBg = anyBg,
                     emptyReason = if (local.isEmpty) {
                         UiText.res(R.string.stats_not_enough_history, window.wire)
                     } else {

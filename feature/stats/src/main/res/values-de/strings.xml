@@ -10,6 +10,7 @@
         <item>So</item>
     </string-array>
     <string name="stats_not_enough_history">Noch zu wenig Verlauf für %1$s - Werte werden noch gesammelt</string>
+    <string name="stats_no_bg">Noch keine Glukosedaten</string>
 
     <string name="stats_recomputing">Berechne neu...</string>
     <string name="stats_recompute">Neu berechnen</string>

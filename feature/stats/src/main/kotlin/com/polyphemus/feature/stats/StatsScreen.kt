@@ -90,6 +90,8 @@ fun StatsScreen(
     scanTab: @Composable (StatsTab) -> Unit,
     correlationTab: @Composable () -> Unit,
     onOpenCgm: (() -> Unit)? = null,
+    /** Non-glucose tabs with no data at all; they show only their empty state. */
+    emptyTabs: Set<StatsTab> = emptySet(),
 ) {
     val haptics = rememberPolyphemusHaptics()
     Column(Modifier.fillMaxSize()) {
@@ -102,7 +104,7 @@ fun StatsScreen(
                 )
             }
         }
-        if (!(tab.glucose && state.emptyReason != null)) Row(
+        if (!(tab.glucose && state.emptyReason != null) && tab !in emptyTabs) Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -153,10 +155,10 @@ private fun GlucoseTab(
 ) {
     if (state.composite != null && state.emptyReason != null) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-            WindowSwitcher(state.window, onSelectWindow)
+            if (state.hasAnyBg) WindowSwitcher(state.window, onSelectWindow)
             EmptyState(
                 glyph = rememberNavGlyph("stats"),
-                text = state.emptyReason.text(),
+                text = if (state.hasAnyBg) state.emptyReason.text() else stringResource(R.string.stats_no_bg),
                 modifier = Modifier.weight(1f),
                 actions = emptyActions(stringResource(R.string.stats_open_cgm) to onOpenCgm),
             )

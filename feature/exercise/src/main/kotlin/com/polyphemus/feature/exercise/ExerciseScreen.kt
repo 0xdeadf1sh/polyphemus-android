@@ -20,12 +20,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -37,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.polyphemus.core.design.CurveSparkline
+import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.rememberNavGlyph
@@ -44,7 +43,6 @@ import com.polyphemus.core.design.exerciseKindRes
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.logTimeLabel
 import com.polyphemus.core.design.panelCardColors
-import com.polyphemus.core.design.rememberHapticDetent
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import com.polyphemus.core.model.ActiveExercise
 import com.polyphemus.core.model.ExerciseKind
@@ -60,7 +58,6 @@ fun ExerciseScreen(
     active: ActiveExercise? = null,
     degraded: UiText? = null,
     bodyMassKg: Double? = null,
-    onSetBodyMassKg: (Double) -> Unit = {},
     onStart: (ExerciseKind) -> Unit = {},
     onStop: () -> Unit = {},
     onOpen: (Long) -> Unit = {},
@@ -75,20 +72,17 @@ fun ExerciseScreen(
     // The whole session, not its index: the list is rebuilt under an open dialog.
     var confirming by remember { mutableStateOf<ExerciseSession?>(null) }
     var replaying by remember { mutableStateOf<ExerciseSession?>(null) }
-    if (sessions.isEmpty()) {
-        Column(
-            Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+    if (sessions.isEmpty() && active == null) {
+        var kind by remember { mutableStateOf(ExerciseKind.WALK) }
+        EmptyState(
+            glyph = rememberNavGlyph("exercise"),
+            text = stringResource(R.string.exercise_nothing_recorded),
+            actions = listOf(EmptyAction(stringResource(R.string.exercise_start), onClick = { onStart(kind) })),
         ) {
-            if (active != null) LiveCard(active, degraded, bodyMassKg, onStop)
-            else StartCard(degraded, onStart)
-            BodyMassRow(bodyMassKg, onSetBodyMassKg)
-            EmptyState(
-                rememberNavGlyph("exercise"),
-                stringResource(R.string.exercise_nothing_recorded),
-                Modifier.weight(1f),
-            )
-            footer()
+            KindChips(kind) { kind = it }
+            degraded?.let {
+                Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
         }
         return
     }
@@ -102,7 +96,6 @@ fun ExerciseScreen(
             if (active != null) LiveCard(active, degraded, bodyMassKg, onStop)
             else StartCard(degraded, onStart)
         }
-        item(key = "mass") { BodyMassRow(bodyMassKg, onSetBodyMassKg) }
         items(sessions, key = { it.id }) { session ->
             SessionRow(
                 session,
@@ -184,15 +177,7 @@ private fun StartCard(degraded: UiText?, onStart: (ExerciseKind) -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ExerciseKind.entries.forEach { k ->
-                    FilterChip(
-                        selected = k == kind,
-                        onClick = { haptics.perform(HapticEvent.SegmentTick); kind = k },
-                        label = { Text(kindLabel(k)) },
-                    )
-                }
-            }
+            KindChips(kind) { kind = it }
             degraded?.let {
                 Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
@@ -203,27 +188,17 @@ private fun StartCard(degraded: UiText?, onStart: (ExerciseKind) -> Unit) {
     }
 }
 
-/** Commit on release, not per drag sample: the value is kv-backed. */
 @Composable
-private fun BodyMassRow(bodyMassKg: Double?, onSet: (Double) -> Unit) {
-    var draft by remember(bodyMassKg) { mutableFloatStateOf((bodyMassKg ?: MASS_DEFAULT_KG).toFloat()) }
-    var touched by remember(bodyMassKg) { mutableStateOf(bodyMassKg != null) }
-    val detent = rememberHapticDetent()
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            stringResource(
-                R.string.exercise_body_mass,
-                if (touched) "${draft.roundToInt()} kg" else stringResource(R.string.exercise_na),
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Slider(
-            value = draft,
-            onValueChange = { detent.at(it.roundToInt()); draft = it; touched = true },
-            onValueChangeFinished = { onSet(draft.roundToInt().toDouble()) },
-            valueRange = MASS_MIN_KG..MASS_MAX_KG,
-            steps = (MASS_MAX_KG - MASS_MIN_KG).toInt() - 1,
-        )
+private fun KindChips(kind: ExerciseKind, onPick: (ExerciseKind) -> Unit) {
+    val haptics = rememberPolyphemusHaptics()
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ExerciseKind.entries.forEach { k ->
+            FilterChip(
+                selected = k == kind,
+                onClick = { haptics.perform(HapticEvent.SegmentTick); onPick(k) },
+                label = { Text(kindLabel(k)) },
+            )
+        }
     }
 }
 
@@ -374,8 +349,3 @@ internal fun summaryLine(session: ExerciseSession): String = buildList {
     distanceLabel(session.distanceM)?.let { add(it) }
     session.kcal?.let { add("$it kcal") }
 }.joinToString(" | ")
-
-// Slider travel, not a clinical bound; the store enforces the only floor that binds.
-private const val MASS_MIN_KG = 30f
-private const val MASS_MAX_KG = 200f
-private const val MASS_DEFAULT_KG = 70.0

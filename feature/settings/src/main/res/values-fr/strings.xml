@@ -341,6 +341,9 @@
     <string name="settings_curves_sec_exercise">Élimination par l\'exercice (gamma)</string>
     <string name="settings_curves_carb_equiv_label">Équivalent glucides</string>
     <string name="settings_curves_carb_equiv_sub">Grammes éliminés par minute d\'exercice ; la durée de la séance le met à l\'échelle</string>
+    <string name="settings_curves_body_mass_label">Masse corporelle</string>
+    <string name="settings_curves_body_mass_sub">Pour les kcal d\'une séance</string>
+    <string name="settings_curves_body_mass_na">n/d</string>
 
     <!-- CGM -->
     <string name="settings_cgm_active_source">Source active</string>

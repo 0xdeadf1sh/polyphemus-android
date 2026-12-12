@@ -1649,6 +1649,18 @@ private fun PolyphemusNavHost(
             val vitalSeries by container.cameraVitalSeries.collectAsState(emptyMap())
             val bodyTypes = STATS_BODY_TYPES.tracked(trackOn)
             val bodyRows by remember { container.measurements(STATS_BODY_TYPES.map { it.key }) }.collectAsState(emptyList())
+            val vitalRows by remember { container.measurements(STATS_VITAL_TYPES.map { it.key }) }.collectAsState(emptyList())
+            val allMeals by remember { container.mealIntakeSince(0L) }.collectAsState(emptyList())
+            var correlationEmpty by remember { mutableStateOf(false) }
+            val emptyTabs = buildSet {
+                val vitalKeys = STATS_VITAL_TYPES.tracked(trackOn).map { it.key }.toSet()
+                val bodyKeys = bodyTypes.map { it.key }.toSet()
+                if (scans.isEmpty() && bodyRows.none { it.type in bodyKeys } && allMeals.isEmpty()) add(StatsTab.BODY)
+                if (scans.isEmpty() && vitalRows.none { it.type in vitalKeys } && vitalSeries.values.all { it.isEmpty() }) {
+                    add(StatsTab.VITALS)
+                }
+                if (correlationEmpty) add(StatsTab.CORRELATION)
+            }
             val healthUnits by container.settingsStore.healthUnits.collectAsState(emptyMap())
             val heightCm by container.userHeightCm.collectAsState(null)
             val diabetic by container.settingsStore.diabeticMode.collectAsState(null)
@@ -1737,10 +1749,14 @@ private fun PolyphemusNavHost(
                         onReset = if (t == StatsTab.VITALS) container::resetTwinVitals else container::resetTwinBody,
                         series = if (t == StatsTab.VITALS) vitalSeries else emptyMap(),
                         onScan = { navController.navigate("twin/scan") { launchSingleTop = true } },
+                        allEmpty = t in emptyTabs,
                     )
                 },
-                correlationTab = { com.polyphemus.app.stats.CorrelationRoute(container, isDiabetic) },
+                correlationTab = {
+                    com.polyphemus.app.stats.CorrelationRoute(container, isDiabetic) { correlationEmpty = it }
+                },
                 onOpenCgm = { navController.navigate("cgm") { launchSingleTop = true } },
+                emptyTabs = emptyTabs,
             )
         }
         composable("models/{modelId}/lora") { backStackEntry ->
@@ -2123,7 +2139,6 @@ private fun PolyphemusNavHost(
                 active = active,
                 degraded = degraded,
                 bodyMassKg = bodyMassKg,
-                onSetBodyMassKg = { kg -> container.appScope.launch { container.exercise.setBodyMassKg(kg) } },
                 onStart = { kind ->
                     // A refusal must not outlive the attempt that produced it.
                     container.exerciseRefusal.value = null
@@ -2541,6 +2556,7 @@ private fun PolyphemusNavHost(
             val insulinCurve = remember(insEnc) { BezierCurve.decode(insEnc) ?: BezierCurve.default(300.0) }
             val carbEquiv by container.settingsStore.carbEquivPerMin
                 .collectAsState(ExerciseDisposal.DEFAULT_CARB_EQUIV_PER_MIN)
+            val bodyMassKg by container.exercise.bodyMassKg.collectAsState(null)
             val insulinPresets by produceState(emptyList<InsulinPresetSpec>()) { value = container.insulinPresetCatalog() }
             CurveParamsScreen(
                 params = CurveParams(
@@ -2559,6 +2575,8 @@ private fun PolyphemusNavHost(
                 onSetExerciseCarbEquivPerMin = { g ->
                     scope.launch { container.settingsStore.setCarbEquivPerMin(g) }
                 },
+                bodyMassKg = bodyMassKg,
+                onSetBodyMassKg = { kg -> container.appScope.launch { container.exercise.setBodyMassKg(kg) } },
             )
         }
         composable("settings/games") {

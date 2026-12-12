@@ -43,6 +43,8 @@ class StatsRepository(
         repository.putKv(KV_UNIT_SPACE, space.name, clock())
     }
 
+    suspend fun hasAnyBg(): Boolean = repository.hasAnyBg()
+
     /** AdvancedStats over [now-window,now]. agpBins divides 1440. Memoized, force recomputes. */
     suspend fun localStats(
         window: StatsWindow,

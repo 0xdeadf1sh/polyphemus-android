@@ -289,6 +289,9 @@ interface SampleDao {
     )
     suspend fun windowFingerprint(fromMs: Long, toMs: Long): SampleWindowFingerprint
 
+    @Query("SELECT EXISTS(SELECT 1 FROM sample WHERE bgMgdl IS NOT NULL)")
+    suspend fun hasAnyBg(): Boolean
+
     /** NULL buckets are skipped; an empty window is 0. */
     @Query("SELECT COALESCE(SUM(steps), 0) FROM sample WHERE ts BETWEEN :fromMs AND :toMs")
     suspend fun stepsInRange(fromMs: Long, toMs: Long): Int

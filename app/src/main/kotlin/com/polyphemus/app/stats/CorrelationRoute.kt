@@ -1,6 +1,7 @@
 package com.polyphemus.app.stats
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +42,7 @@ private const val DAY_MS = 86_400_000L
 
 /** Stats → Correlation: read local tables, reduce off the main thread, paint. */
 @Composable
-internal fun CorrelationRoute(container: AppContainer, diabetic: Boolean) {
+internal fun CorrelationRoute(container: AppContainer, diabetic: Boolean, onAllEmpty: (Boolean) -> Unit) {
     var window by rememberSaveable { mutableStateOf(CorrelationWindow.D90) }
     val trackers by container.trackers.collectAsState(null)
     val recordSteps by container.settingsStore.recordSteps.collectAsState(false)
@@ -56,7 +57,23 @@ internal fun CorrelationRoute(container: AppContainer, diabetic: Boolean) {
             loadCorrelation(container, window, on, recordSteps, range, diabetic, now, ZoneId.systemDefault())
         }
     }
-    CorrelationTab(data, window, { window = it }, unitSpace)
+    // The widest window decides: a narrower one may be empty while older days still pair up.
+    val allEmpty by produceState(false, data) {
+        val d = data ?: return@produceState
+        val on = trackers ?: return@produceState
+        val range = target ?: return@produceState
+        val widest = CorrelationWindow.entries.last()
+        value = when {
+            d.series.size >= 2 -> false
+            window == widest -> true
+            else -> withContext(container.dispatchers.default) {
+                val now = System.currentTimeMillis()
+                loadCorrelation(container, widest, on, recordSteps, range, diabetic, now, ZoneId.systemDefault())
+            }.series.size < 2
+        }
+    }
+    LaunchedEffect(allEmpty) { onAllEmpty(allEmpty) }
+    CorrelationTab(data, window, { window = it }, unitSpace, allEmpty)
 }
 
 private suspend fun loadCorrelation(

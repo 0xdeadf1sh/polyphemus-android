@@ -22,4 +22,7 @@ interface StatsSource {
 
     /** Off the main thread, memoized per window; [refresh] forces the reduction anyway. */
     suspend fun localStats(window: StatsWindow, refresh: Boolean = false): AdvancedStats
+
+    /** Whether any stored sample, in any window, carries BG. */
+    suspend fun hasAnyBg(): Boolean = true
 }

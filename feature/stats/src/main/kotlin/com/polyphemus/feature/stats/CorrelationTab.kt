@@ -50,6 +50,8 @@ fun CorrelationTab(
     window: CorrelationWindow,
     onWindow: (CorrelationWindow) -> Unit,
     unitSpace: UnitSpace,
+    /** No window pairs two series: the window chips have nothing to offer. */
+    allEmpty: Boolean = false,
 ) {
     val haptics = rememberPolyphemusHaptics()
     var xKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -68,7 +70,7 @@ fun CorrelationTab(
     }
     if (data != null && data.series.size < 2) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-            windowChips()
+            if (!allEmpty) windowChips()
             EmptyState(rememberNavGlyph("stats"), stringResource(R.string.stats_corr_empty), Modifier.weight(1f))
         }
         return

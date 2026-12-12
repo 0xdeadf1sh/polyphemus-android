@@ -7,8 +7,6 @@
     <string name="exercise_keep">Behalten</string>
     <string name="exercise_stop">Stopp</string>
     <string name="exercise_start">Start</string>
-    <string name="exercise_body_mass">Körpermasse %1$s</string>
-    <string name="exercise_na">k. A.</string>
     <string name="exercise_replay">Wiedergabe</string>
     <string name="exercise_disposal">Verbrauch - g pro 5 min</string>
     <string name="exercise_delete_bout">Einheit %1$s löschen</string>

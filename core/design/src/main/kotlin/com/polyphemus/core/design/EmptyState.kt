@@ -70,6 +70,8 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     actions: List<EmptyAction> = emptyList(),
     glyphSize: Dp = 72.dp,
+    /** Sits between [text] and [actions], e.g. the choice an action acts on. */
+    content: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
@@ -84,6 +86,7 @@ fun EmptyState(
             color = cs.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+        content?.invoke()
         if (actions.isNotEmpty()) {
             val haptics = rememberPolyphemusHaptics()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

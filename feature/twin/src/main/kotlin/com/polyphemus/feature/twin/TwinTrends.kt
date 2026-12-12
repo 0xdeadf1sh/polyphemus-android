@@ -110,7 +110,18 @@ fun TwinTrendsContent(
     series: Map<String, List<Pair<Long, Double>>> = emptyMap(),
     leading: LazyListScope.() -> Unit = {},
     onScan: (() -> Unit)? = null,
+    /** Nothing in any range: only the empty state shows. */
+    allEmpty: Boolean = false,
 ) {
+    if (allEmpty) {
+        EmptyState(
+            glyph = rememberNavGlyph("twin"),
+            text = stringResource(R.string.twin_needs_scans),
+            modifier = modifier,
+            actions = emptyActions(stringResource(R.string.twin_open_scan) to onScan),
+        )
+        return
+    }
     val now = remember(scans, series) { System.currentTimeMillis() }
     val shown = remember(scans, range) { range.of(scans, now) }
     val shownSeries = remember(series, range, now) {

@@ -7,8 +7,6 @@
     <string name="exercise_keep">Garder</string>
     <string name="exercise_stop">Arrêter</string>
     <string name="exercise_start">Démarrer</string>
-    <string name="exercise_body_mass">Masse corporelle %1$s</string>
-    <string name="exercise_na">n/d</string>
     <string name="exercise_replay">Rejouer</string>
     <string name="exercise_disposal">Élimination - g par 5 min</string>
     <string name="exercise_delete_bout">Supprimer la séance %1$s</string>

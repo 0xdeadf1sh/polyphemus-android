@@ -382,6 +382,8 @@ class PolyphemusRepository(
 
     suspend fun sampleAt(ts: Long): SampleEntity? = withContext(io) { samples.byTs(ts) }
 
+    suspend fun hasAnyBg(): Boolean = withContext(io) { samples.hasAnyBg() }
+
     /** Tenths mg/dL/min at one slot, authoritative source only (matches the number shown). */
     suspend fun authoritativeTrendAt(ts: Long): Int? = withContext(io) {
         val sourceId = sources.authoritativeSourceId() ?: return@withContext null

@@ -10,6 +10,7 @@
         <item>Paz</item>
     </string-array>
     <string name="stats_not_enough_history">%1$s için henüz yeterli geçmiş yok - okumalar toplanıyor</string>
+    <string name="stats_no_bg">Henüz glukoz verisi yok</string>
 
     <string name="stats_recomputing">Yeniden hesaplanıyor...</string>
     <string name="stats_recompute">Yeniden hesapla</string>

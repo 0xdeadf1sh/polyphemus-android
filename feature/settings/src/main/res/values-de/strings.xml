@@ -326,6 +326,9 @@
     <string name="settings_curves_sec_exercise">Sportverbrauch (Gamma)</string>
     <string name="settings_curves_carb_equiv_label">KH-Äquivalent</string>
     <string name="settings_curves_carb_equiv_sub">Gramm, die eine Minute Sport verbraucht; die Dauer der Einheit skaliert es</string>
+    <string name="settings_curves_body_mass_label">Körpermasse</string>
+    <string name="settings_curves_body_mass_sub">Für die kcal einer Einheit</string>
+    <string name="settings_curves_body_mass_na">k. A.</string>
 
     <string name="settings_cgm_active_source">Aktive Quelle</string>
     <string name="settings_cgm_none_yet">noch keine - Suche läuft</string>

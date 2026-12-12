@@ -340,6 +340,9 @@
     <string name="settings_curves_sec_exercise">Exercise disposal (gamma)</string>
     <string name="settings_curves_carb_equiv_label">Carb equivalent</string>
     <string name="settings_curves_carb_equiv_sub">Grams a minute of exercise disposes of; the bout\'s duration is what scales it</string>
+    <string name="settings_curves_body_mass_label">Body mass</string>
+    <string name="settings_curves_body_mass_sub">For a bout\'s kcal</string>
+    <string name="settings_curves_body_mass_na">n/a</string>
 
     <!-- CGM -->
     <string name="settings_cgm_active_source">Active source</string>

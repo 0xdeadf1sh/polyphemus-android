@@ -7,8 +7,6 @@
     <string name="exercise_keep">Sakla</string>
     <string name="exercise_stop">Durdur</string>
     <string name="exercise_start">Başlat</string>
-    <string name="exercise_body_mass">Vücut kütlesi %1$s</string>
-    <string name="exercise_na">yok</string>
     <string name="exercise_replay">Tekrar oynat</string>
     <string name="exercise_disposal">Tüketim - 5 dk başına g</string>
     <string name="exercise_delete_bout">Seansı sil: %1$s</string>

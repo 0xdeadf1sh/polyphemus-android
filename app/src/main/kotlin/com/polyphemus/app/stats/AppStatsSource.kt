@@ -22,6 +22,8 @@ class AppStatsSource(
 
     override fun kovatchevF(mgdl: Double): Double = native.kovatchevF(mgdl)
 
+    override suspend fun hasAnyBg(): Boolean = stats.hasAnyBg()
+
     override suspend fun localStats(window: StatsWindow, refresh: Boolean): AdvancedStats =
         stats.localStats(window, force = refresh)
 }

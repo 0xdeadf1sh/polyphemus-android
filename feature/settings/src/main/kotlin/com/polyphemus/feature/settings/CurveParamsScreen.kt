@@ -53,6 +53,8 @@ fun CurveParamsScreen(
     exerciseCarbEquivPerMin: Double,
     exerciseCarbEquivRange: ClosedFloatingPointRange<Double>,
     onSetExerciseCarbEquivPerMin: (Double) -> Unit,
+    bodyMassKg: Double?,
+    onSetBodyMassKg: (Double) -> Unit,
 ) {
     SettingsScaffold(SettingsScreenKey.CURVES) {
         SettingsNote(R.string.settings_curves_note_intro)
@@ -105,8 +107,40 @@ fun CurveParamsScreen(
             CarbEquivSlider(exerciseCarbEquivPerMin, exerciseCarbEquivRange, onSetExerciseCarbEquivPerMin)
         }
         Kv(stringResource(R.string.settings_curves_shape), "%.1f / %.0f".format(params.exerciseK, params.exerciseTheta))
+        SettingsAnchor(curveBodyMass) { BodyMassSlider(bodyMassKg, onSetBodyMassKg) }
     }
 }
+
+/** Commit on release, not per drag sample: the value is kv-backed. */
+@Composable
+private fun BodyMassSlider(bodyMassKg: Double?, onSet: (Double) -> Unit) {
+    var draft by remember(bodyMassKg) { mutableFloatStateOf((bodyMassKg ?: MASS_DEFAULT_KG).toFloat()) }
+    var touched by remember(bodyMassKg) { mutableStateOf(bodyMassKg != null) }
+    val detent = rememberHapticDetent()
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(curveBodyMass.label), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                if (touched) "${draft.roundToInt()} kg" else stringResource(R.string.settings_curves_body_mass_na),
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = LocalPolyphemusFonts.current.mono,
+            )
+        }
+        Slider(
+            value = draft,
+            onValueChange = { detent.at(it.roundToInt()); draft = it; touched = true },
+            onValueChangeFinished = { onSet(draft.roundToInt().toDouble()) },
+            valueRange = MASS_MIN_KG..MASS_MAX_KG,
+            steps = (MASS_MAX_KG - MASS_MIN_KG).toInt() - 1,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+// Slider travel, not a clinical bound; the store enforces the only floor that binds.
+private const val MASS_MIN_KG = 30f
+private const val MASS_MAX_KG = 200f
+private const val MASS_DEFAULT_KG = 70.0
 
 /** g/min, committed on release not per sample (kv-backed). [range] matches the writer's clamp. */
 @Composable
@@ -234,8 +268,18 @@ private val curveExerciseCarbEquiv = SettingsKnob(
     // Not "sensitivity": §5 keeps the post-exercise sensitivity boost a separate mechanism.
 )
 
+private val curveBodyMass = SettingsKnob(
+    id = "curves.body_mass",
+    screen = SettingsScreenKey.CURVES,
+    section = R.string.settings_curves_sec_exercise,
+    label = R.string.settings_curves_body_mass_label,
+    subtitle = R.string.settings_curves_body_mass_sub,
+    synonyms = listOf("body mass", "weight", "kg", "kcal", "calories", "energy", "exercise", "bout"),
+)
+
 internal val settingsCurveKnobs = listOf(
     curveCarbBezier,
     curveInsulinBezier,
     curveExerciseCarbEquiv,
+    curveBodyMass,
 )
