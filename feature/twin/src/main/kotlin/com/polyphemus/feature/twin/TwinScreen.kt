@@ -98,7 +98,7 @@ fun TwinScreen(
                             editing = !(editing && trait == it)
                             trait = it
                         },
-                        enabled = latest != null,
+                        enabled = true,
                     )
                 }
             }

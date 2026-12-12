@@ -13,18 +13,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.polyphemus.core.model.TwinScan
+import com.polyphemus.core.model.TwinSource
 import com.polyphemus.core.model.TwinTrait
 import java.util.Locale
 
 /** The traits a user may hand-tune; each reshapes the body. */
 internal val EDITABLE = listOf(TwinTrait.HEIGHT, TwinTrait.AGE, TwinTrait.SEX, TwinTrait.WEIGHT, TwinTrait.MUSCLE)
 
-/** [scan] with every [overrides] entry, then every [draft] entry, laid over its outputs. */
+/** [scan] under [overrides], then [draft]; with no scan, the hand-set values stand alone. */
 internal fun effectiveScan(scan: TwinScan?, overrides: Map<String, Double>, draft: Map<String, Double>): TwinScan? {
-    if (scan == null) return null
     if (overrides.isEmpty() && draft.isEmpty()) return scan
-    return scan.copy(outputs = scan.outputs + overrides + draft)
+    val base = scan ?: TwinScan(HAND_SET_ID, 0L, TwinSource.USER, emptyMap())
+    return base.copy(outputs = base.outputs + overrides + draft)
 }
+
+/** Never a stored row's id. */
+private const val HAND_SET_ID = -1L
 
 internal fun TwinTrait.mid(): Double = (min + max) / 2
 

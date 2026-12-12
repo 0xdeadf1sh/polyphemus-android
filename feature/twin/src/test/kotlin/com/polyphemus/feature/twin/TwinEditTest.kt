@@ -23,8 +23,12 @@ class TwinEditTest {
         assertEquals(scan.id, e.id)
     }
 
-    @Test fun `edits need a scan to land on`() {
-        assertNull(effectiveScan(null, mapOf("height_cm" to 180.0), emptyMap()))
+    @Test fun `edits stand alone without a scan`() {
+        assertNull(effectiveScan(null, emptyMap(), emptyMap()))
+        val e = effectiveScan(null, mapOf("height_cm" to 180.0), mapOf("weight_kg" to 82.0))!!
+        assertEquals(180.0, e[TwinTrait.HEIGHT]!!, 0.0)
+        assertEquals(82.0, e[TwinTrait.WEIGHT]!!, 0.0)
+        assertEquals(TwinSource.USER, e.source)
     }
 
     @Test fun `every editable trait drives a morph`() {

@@ -54,6 +54,9 @@ enum class TwinVital(val key: String, val label: String, val unit: String, val d
 object TwinSource {
     const val MOCK = "mock"
     const val SERVER = "server"
+
+    /** Hand-set values standing in for a scan; never stored. */
+    const val USER = "user"
 }
 
 /** [outputs] keyed by [TwinTrait.key]; unknown keys from a newer contract are kept, not dropped. */
