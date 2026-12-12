@@ -84,6 +84,10 @@ uniform float uHeadY;
 uniform float uHeadFade;
 // A wave from xyz, now at radius w; none at 0.
 uniform vec4 uPulse;
+// x > 0.5: the body is still forming; y, z: the wire and fill fronts, world y.
+uniform vec4 uForm;
+// A bright band at world y = x, of gain y.
+uniform vec2 uSweep;
 out vec4 o;
 const float PULSE_REACH = 22.0;
 const float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -97,6 +101,23 @@ void main() {
     float edge = 1.0 - smoothstep(0.0, fwidth(w) * 1.2, w);
     float flick = 0.94 + 0.06 * sin(uT * 37.0 + vW.y * 2.0);
     vec3 c = uC1 * (0.05 + 0.13 * diff) + uC1 * rim * 0.75 + uC1 * edge * 0.5;
+    if (uForm.x > 0.5) {
+        // Each cell of skin arrives a little early or late, so the fronts are ragged.
+        vec2 cell = floor(vW.xz * 2.5 + vW.y * 0.7);
+        float y = vW.y + (fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.9;
+        if (y > uForm.y) discard;
+        float dl = (uForm.y - y) / 0.4;
+        float df = (uForm.z - y) / 0.6;
+        float lead = exp(-min(dl * dl, 30.0));
+        float fill = exp(-min(df * df, 30.0));
+        if (y > uForm.z && edge < 0.4 && lead < 0.5) discard;
+        c = mix(c, uC1 * (0.25 + edge * 0.9), step(uForm.z, y));
+        c += (uC2 * 0.9 + uC1 * 0.5) * (lead * 1.4 + fill * 0.9) * (0.35 + edge);
+    }
+    if (uSweep.y > 0.0) {
+        float ds = (vW.y - uSweep.x) / 0.22;
+        c += (uC2 * 0.7 + uC1 * 0.6) * exp(-min(ds * ds, 30.0)) * uSweep.y * (0.35 + edge);
+    }
     // Zoomed to the face the head thins to its wireframe: screen-door, so depth stays opaque.
     float hf = smoothstep(uHeadY - 0.2, uHeadY + 0.3, vW.y) * uHeadFade;
     ivec2 q = ivec2(gl_FragCoord.xy) & 3;

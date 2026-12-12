@@ -137,6 +137,7 @@
     <string name="settings_display_sec_motion">Mouvement</string>
     <string name="settings_display_animations_label">Animations</string>
     <string name="settings_display_animations_sub">Désactive tout mouvement pour une interface statique</string>
+    <string name="settings_display_intro_label">Rejouer l\'intro</string>
     <string name="settings_display_sec_hardware_keys">Touches physiques</string>
     <string name="settings_display_note_volume">Désactivé rend les touches au volume. Elles restent le volume pendant une alarme dans les deux cas.</string>
     <string name="settings_display_volume_nav_label">Touches de volume vers un panneau</string>

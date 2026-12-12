@@ -55,6 +55,8 @@ fun TwinView(
     onPlace: ((SensorPlacement) -> Unit)? = null,
     /** Non-null: taps on the heart are counted towards a run, which then draws in this view. */
     run: TwinRunController? = null,
+    /** Non-null: the intro directs the scene, and the view takes no touch. */
+    stage: TwinStage? = null,
 ) {
     val context = LocalContext.current
     val body = remember { loadBody(context) }
@@ -98,6 +100,15 @@ fun TwinView(
     DisposableEffect(run) {
         run?.attach(view)
         onDispose { run?.detach(view) }
+    }
+    DisposableEffect(stage) {
+        view.renderer.stage = stage
+        view.locked = stage != null
+        view.kick()
+        onDispose {
+            if (view.renderer.stage === stage) view.renderer.stage = null
+            view.locked = false
+        }
     }
     val playing = run?.session != null
     view.playing = playing
@@ -196,6 +207,9 @@ internal class TwinTextureView(context: Context, body: TwinBody) : TextureView(c
             kick()
         }
     var onTap: ((x: Float, y: Float) -> Unit)? = null
+
+    /** True: touches pass through, so nothing turns or zooms the twin. */
+    var locked = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -276,6 +290,7 @@ internal class TwinTextureView(context: Context, body: TwinBody) : TextureView(c
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (locked) return false
         scale.onTouchEvent(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

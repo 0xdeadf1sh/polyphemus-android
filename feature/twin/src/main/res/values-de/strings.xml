@@ -93,4 +93,35 @@
     <string name="twin_since_first">%1$s seit erstem</string>
     <string name="twin_needs_scans">Braucht 2 Scans im Zeitraum</string>
     <string name="twin_open_scan">Scannen</string>
+
+    <!-- Intro -->
+    <string name="twin_intro_skip">Überspringen</string>
+    <string name="twin_intro_next">Weiter</string>
+    <string name="twin_intro_back">Zurück</string>
+    <string name="twin_intro_done">Fertig</string>
+    <string name="twin_intro_mode">Modus</string>
+    <string name="twin_intro_mode_general">Allgemein</string>
+    <string name="twin_intro_mode_general_sub">Öffnet auf Twin</string>
+    <string name="twin_intro_mode_diabetic">Diabetes</string>
+    <string name="twin_intro_mode_diabetic_sub">Öffnet auf BG</string>
+    <string name="twin_intro_sex">Geschlecht</string>
+    <string name="twin_intro_sex_female">Weiblich</string>
+    <string name="twin_intro_sex_male">Männlich</string>
+    <string name="twin_intro_layers">Schichten</string>
+    <string name="twin_intro_layer_heart">Herz</string>
+    <string name="twin_intro_layer_vessels">Gefäße</string>
+    <string name="twin_intro_layer_nerves">Nerven</string>
+    <string name="twin_intro_layer_brain">Gehirn</string>
+    <string name="twin_intro_privacy">Privatsphäre</string>
+    <string name="twin_intro_cipher_phone">Auf dem Handy verschlüsselt</string>
+    <string name="twin_intro_cipher_server">Server rechnet blind</string>
+    <string name="twin_intro_cipher_back">Nur dieses Handy entschlüsselt</string>
+    <string name="twin_intro_analyze">Verschlüsselte Analyse</string>
+    <string name="twin_intro_offline">Offline</string>
+    <string name="twin_intro_server">Server</string>
+    <string name="twin_intro_scan">Gesichtsscan</string>
+    <string name="twin_intro_scan_go">Gesicht scannen</string>
+    <string name="twin_intro_retry">Erneut versuchen</string>
+    <string name="twin_intro_link_ok">Server erreichbar</string>
+    <string name="twin_intro_link_checking">Server wird geprüft</string>
 </resources>

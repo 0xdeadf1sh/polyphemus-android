@@ -152,6 +152,12 @@ import com.polyphemus.feature.analyze.AnalyzeGate
 import com.polyphemus.feature.analyze.CapturesActions
 import com.polyphemus.feature.analyze.CapturesScreen
 import com.polyphemus.feature.analyze.PolyphemusAccount
+import com.polyphemus.analyze.Fail
+import com.polyphemus.feature.analyze.failLabel
+import com.polyphemus.feature.twin.IntroActions
+import com.polyphemus.feature.twin.IntroLink
+import com.polyphemus.feature.twin.IntroState
+import com.polyphemus.feature.twin.TwinIntro
 import com.polyphemus.feature.twin.TwinPlaceScreen
 import com.polyphemus.feature.twin.TwinRun
 import com.polyphemus.feature.twin.TwinScanScreen
@@ -324,14 +330,23 @@ private val DIABETIC_ROUTES = setOf("dashboard", "circadian", "insulin", "cgm")
 fun PolyphemusApp(container: AppContainer, openRoute: String? = null, onRouteOpened: () -> Unit = {}) {
     val navController = rememberNavController()
     val startRoute = rememberStartRoute(container)
-    LaunchedEffect(openRoute, startRoute) {
-        if (openRoute == null || startRoute == null) return@LaunchedEffect
+    // Null until decided; while true the intro stands in for the whole shell, graph included.
+    val introDue by container.introDue.collectAsState(initial = null as Boolean?)
+    var afterIntro by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(openRoute, startRoute, introDue) {
+        if (openRoute == null || startRoute == null || introDue != false) return@LaunchedEffect
         navController.navigate(openRoute) {
             launchSingleTop = true
             restoreState = true
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
         }
         onRouteOpened()
+    }
+    LaunchedEffect(afterIntro, startRoute, introDue) {
+        val route = afterIntro
+        if (route == null || startRoute == null || introDue != false) return@LaunchedEffect
+        navController.navigate(route) { launchSingleTop = true }
+        afterIntro = null
     }
     // The base is painted here so the motif can sit at a low alpha under a transparent Scaffold.
     val bgAlphaPct by container.settingsStore.backgroundAlphaPct
@@ -359,10 +374,14 @@ fun PolyphemusApp(container: AppContainer, openRoute: String? = null, onRouteOpe
             }
         }
     }
-    if (startRoute == null) {
+    if (startRoute == null || introDue == null) {
         Box(Modifier.fillMaxSize().background(LocalPolyphemusSemantics.current.background)) {
             ThemeBackdrop(bgAlphaPct, backdropBars)
         }
+        return
+    }
+    if (introDue == true) {
+        IntroRoute(container) { scan -> if (scan) afterIntro = "twin/scan" }
         return
     }
     // Seeded from the start route, so a diabetic user never sees the strip flash in.
@@ -463,6 +482,61 @@ private fun rememberRecordStepsSetter(container: AppContainer): (Boolean) -> Uni
             ctx.stepsGranted() -> container.appScope.launch { ss.setRecordSteps(true) }
             else -> launcher.launch(STEPS_PERMISSION)
         }
+    }
+}
+
+/** The intro in place of the shell; the server is asked only once a step calls for it. */
+@Composable
+private fun IntroRoute(container: AppContainer, onDone: (scan: Boolean) -> Unit) {
+    val ss = container.settingsStore
+    val ctl = container.analyzeController
+    val scans by container.twinScans.collectAsState(null)
+    val overrides by container.twinOverrides.collectAsState(null)
+    val diabetic by ss.diabeticMode.collectAsState(false)
+    val analyze by ss.analyze.collectAsState(false)
+    val offline by ss.offline.collectAsState(false)
+    val url by ss.analyzeUrl.collectAsState(null)
+    val cleartext by ss.analyzeCleartext.collectAsState(false)
+    val state by ctl.state.collectAsState()
+    var asked by remember { mutableIntStateOf(0) }
+    // First: whether an answer is in. Second: what stands in the way, null when nothing does.
+    val reach by produceState<Pair<Boolean, Fail?>>(false to null, analyze, offline, url, cleartext, asked) {
+        value = false to null
+        // The gate reads a missing address as off; here the switch is in view, so name the address.
+        if (asked > 0) value = true to if (analyze && url == null) Fail.NO_SERVER else ctl.reach()
+    }
+    val blocked = reach.second
+    val link = when {
+        !reach.first -> IntroLink(IntroLink.State.CHECKING)
+        blocked == null -> IntroLink(IntroLink.State.OK)
+        else -> IntroLink(IntroLink.State.BLOCKED, failLabel(blocked))
+    }
+    val actions = remember(container) {
+        IntroActions(
+            setMode = { on -> container.appScope.launch { ss.setDiabeticMode(on) } },
+            setTrait = { key, value -> container.setTwinOverride(key, value) },
+            setAnalyze = { on -> container.appScope.launch { ss.setAnalyze(on) } },
+            setOffline = { on -> container.appScope.launch { ss.setOffline(on) } },
+            saveServer = { u, plain -> container.appScope.launch { ctl.saveServer(u, plain) } },
+            checkLink = { asked++ },
+        )
+    }
+    Column(Modifier.fillMaxSize().background(LocalPolyphemusSemantics.current.background)) {
+        // Flavor-specific, as in the shell: the intro never stands in front of it.
+        Disclaimer()
+        val loaded = scans ?: return@Column
+        TwinIntro(
+            IntroState(
+                diabetic, loaded.lastOrNull(), overrides ?: return@Column, analyze, offline, url, cleartext,
+                serverLocked = state.signedIn, link = link,
+            ),
+            actions,
+            onDone = { scan ->
+                container.appScope.launch { ss.setIntroSeen(true) }
+                onDone(scan)
+            },
+            Modifier.weight(1f),
+        )
     }
 }
 
@@ -2447,6 +2521,7 @@ private fun PolyphemusNavHost(
                 onSetTemperatureUnit = { u -> scope.launch { container.setTemperatureUnit(u) } },
                 onSelectHaptic = { n -> scope.launch { ss.setHapticsLevel(HapticStrength.forKey(n)) } },
                 onPreviewHaptic = { n -> haptics.preview(HapticStrength.forKey(n), HapticEvent.Confirm) },
+                onReplayIntro = { scope.launch { ss.setIntroSeen(false) } },
             )
         }
         composable("settings/alarms") {

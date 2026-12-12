@@ -136,6 +136,7 @@
     <string name="settings_display_sec_motion">Motion</string>
     <string name="settings_display_animations_label">Animations</string>
     <string name="settings_display_animations_sub">Turn off all motion for a static UI</string>
+    <string name="settings_display_intro_label">Replay intro</string>
     <string name="settings_display_sec_hardware_keys">Hardware keys</string>
     <string name="settings_display_note_volume">Off returns the keys to the volume. They stay the volume during an alarm either way.</string>
     <string name="settings_display_volume_nav_label">Volume keys jump to a panel</string>

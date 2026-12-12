@@ -2083,6 +2083,18 @@ class AppContainer(context: Context) {
 
     val twinScans: Flow<List<com.polyphemus.core.model.TwinScan>> get() = repository.observeTwinScans()
 
+    /** Whether the intro shows. An install that predates it, or holds twin data, never sees it. */
+    val introDue: Flow<Boolean> = flow {
+        if (settingsStore.introSeen.first() == null) {
+            val info = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+            val used = info.firstInstallTime != info.lastUpdateTime ||
+                repository.latestTwinScan() != null || twinOverrides.first().isNotEmpty()
+            // Decided once: an intro left half-way is still due on the next launch.
+            settingsStore.setIntroSeen(used)
+        }
+        emitAll(settingsStore.introSeen.map { it != true })
+    }
+
     /** Stands in for the encrypted scan until the server contract settles. */
     fun mockTwinScan(vitals: Map<String, Double> = emptyMap()) {
         appScope.launch {

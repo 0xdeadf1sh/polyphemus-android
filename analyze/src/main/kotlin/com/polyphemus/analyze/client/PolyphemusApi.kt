@@ -145,6 +145,15 @@ class PolyphemusApi(
         return Me(o.i("jobs_left"), o.i("jobs_done"), o.s("keys"), o.keysId(), "keys_id" in o, committing, o.paramSet())
     }
 
+    /** One GET without the token; any answer below 500 means the server is up. */
+    suspend fun probe() {
+        try {
+            exec("GET", "/v1/models", auth = false, callTimeoutS = PROBE_TIMEOUT_S) { }
+        } catch (e: ApiException) {
+            if (e.status >= 500) throw e
+        }
+    }
+
     suspend fun models(): Manifest {
         val o = exec("GET", "/v1/models") { json(it) }
         val list = o["models"]?.jsonArray ?: throw ApiException(200, "bad_json", "models missing")
@@ -416,6 +425,7 @@ class PolyphemusApi(
         /** SPEC §3 Body timeouts: the server ends a job body after at most 120 s. */
         const val JOB_BODY_TIMEOUT_S = 120L
         const val JOB_REPLY_GRACE_S = 15L
+        const val PROBE_TIMEOUT_S = 8L
         val MODEL_IDS = listOf("face", "fundus", "eye", "skin", "tongue")
         const val GATE_BYTES = 4L * 1024 * 1024
         const val COMMIT_READ_TIMEOUT_S = 330L

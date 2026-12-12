@@ -73,6 +73,9 @@ internal class TwinRenderer(
     @Volatile var run: RunSession? = null
         private set
     @Volatile private var pendingRun: RunStart? = null
+
+    /** Non-null: the intro directs the camera, the build front and the layers. */
+    @Volatile var stage: TwinStage? = null
     @Volatile private var pulseNs = 0L
 
     /** Where the heart was last drawn, in the body's frame. */
@@ -137,6 +140,9 @@ internal class TwinRenderer(
     private var yaw = 0f
     private var pitch = 0.12f
     private var zoom = 1f
+    private var hold = 0f
+    private var pulsesSeen = 0
+    private var stageCy = 0f
     private var haloProg = 0
     private var puckVao = 0
     private val puck = puckMesh()
@@ -281,20 +287,33 @@ internal class TwinRenderer(
 
         stepMorph(dt)
 
-        val idleNow = !still && !frozen && now - lastTouchNs > IDLE_NS
+        val st = stage
+        if (st != null && st.pulses != pulsesSeen) {
+            pulsesSeen = st.pulses
+            pulseNs = now
+        }
+        val idleNow = st == null && !still && !frozen && now - lastTouchNs > IDLE_NS
         if (idleNow) yawAuto += dt * SPIN_RAD_S
         val ease = if (frozen) 0f else if (still) 1f else 1f - exp(-dt * CAMERA_RATE)
-        yaw += (yawAuto + yawTarget - yaw) * ease
-        pitch += (pitchTarget - pitch) * ease
-        zoom += (zoomTarget - zoom) * ease
+        yaw += ((st?.yaw ?: (yawAuto + yawTarget)) - yaw) * ease
+        pitch += ((st?.pitch ?: pitchTarget) - pitch) * ease
+        zoom += ((st?.zoom ?: zoomTarget) - zoom) * ease
         val bodyH = maxY - minY
         val z = zoom
-        val toFace = ((1f - z) / (1f - MIN_ZOOM)).coerceIn(0f, 1f)
+        // A stage frames a height of its own; leaving one eases back to the zoom's framing.
+        val held = hold
+        hold += ((if (st != null) 1f else 0f) - hold) * ease
+        val toFace = ((1f - z) / (1f - MIN_ZOOM)).coerceIn(0f, 1f) * (1f - hold)
         if (!frozen) idle.step(t, dt, still, idleNow, toFace)
         poseBody()
         // A fixed frame, not the body's own height, so a height change reads as one.
         val mid = minY + FRAME_H / 2f
-        val cy = mid + (maxY - bodyH * EYE_FROM_TOP - mid) * toFace
+        val free = mid + (maxY - bodyH * EYE_FROM_TOP - mid) * toFace
+        if (st != null) {
+            val goal = minY + bodyH * st.focus
+            stageCy = if (held < 1e-3f) goal else stageCy + (goal - stageCy) * ease
+        }
+        val cy = free + (stageCy - free) * hold
         val dist = FRAME_H * 0.62f / tan(Math.toRadians(FOV_DEG / 2.0).toFloat()) * z
         val ex = sin(yaw) * cos(pitch) * dist
         val ey = cy + sin(pitch) * dist
@@ -341,9 +360,21 @@ internal class TwinRenderer(
         glUniform1f(loc(bodyProg, "uT"), t)
         glUniform3fv(loc(bodyProg, "uC1"), 1, c.primary, 0)
         glUniform3fv(loc(bodyProg, "uC2"), 1, c.secondary, 0)
-        val inside = 1f - smoothstep(BRAIN_FULL_ZOOM, BRAIN_START_ZOOM, z)
+        val inside = st?.brain ?: (1f - smoothstep(BRAIN_FULL_ZOOM, BRAIN_START_ZOOM, z))
         glUniform1f(loc(bodyProg, "uHeadY"), headY)
         glUniform1f(loc(bodyProg, "uHeadFade"), inside)
+        val build = if (still) 1f else st?.build ?: 1f
+        val span = bodyH + FORM_MARGIN * 2f
+        glUniform4f(
+            loc(bodyProg, "uForm"),
+            if (build < 0.999f) 1f else 0f,
+            minY - FORM_MARGIN + span * (build / FORM_WIRE_END).coerceIn(0f, 1f),
+            minY - FORM_MARGIN + span * ((build - FORM_FILL_START) / (1f - FORM_FILL_START)).coerceIn(0f, 1f),
+            0f,
+        )
+        val sweep = st?.sweep ?: -1f
+        glUniform2f(loc(bodyProg, "uSweep"), minY + bodyH * sweep, if (still || sweep < 0f) 0f else 1f)
+        st?.let { mark(it, bodyH) }
         val wave = if (still || pulseNs == 0L) 0f else (now - pulseNs) / 1e9f * PULSE_DM_S
         glUniform4f(loc(bodyProg, "uPulse"), heartAt[0], heartAt[1], heartAt[2], if (wave < PULSE_REACH_DM) wave else 0f)
         glBindVertexArray(bodyVao)
@@ -353,8 +384,8 @@ internal class TwinRenderer(
         glEnable(GL_BLEND)
         glBlendFunc(GL_ONE, GL_ONE)
         glDepthMask(false)
-        drawOrgans(t, c, inside, ex, ey, ez)
-        drawSystems(t, c, inside, ex, ey, ez)
+        drawOrgans(t, c, inside, st?.heart ?: 1f, ex, ey, ez)
+        drawSystems(t, c, maxOf(inside, st?.nerves ?: 0f), st?.vessels ?: 1f, ex, ey, ez)
         drawSensors(t, dt, c, ex, ey, ez)
         glEnable(GL_DEPTH_TEST)
 
@@ -376,7 +407,7 @@ internal class TwinRenderer(
     }
 
     /** Heart beating at [BPM] under the chest; the brain and its sparks as [inside] rises. */
-    private fun drawOrgans(t: Float, c: TwinColors, inside: Float, ex: Float, ey: Float, ez: Float) {
+    private fun drawOrgans(t: Float, c: TwinColors, inside: Float, beat: Float, ex: Float, ey: Float, ez: Float) {
         glUseProgram(organProg)
         glUniformMatrix4fv(loc(organProg, "uMvp"), 1, false, mvp, 0)
         glUniform3f(loc(organProg, "uEye"), ex, ey, ez)
@@ -397,7 +428,7 @@ internal class TwinRenderer(
             glUniform1f(loc(organProg, "uAtria"), atria)
             glUniform1f(loc(organProg, "uVentricles"), ventricles)
             glUniform3fv(loc(organProg, "uColor"), 1, c.secondary, 0)
-            glUniform1f(loc(organProg, "uGain"), 0.6f + 0.5f * ventricles + 0.3f * atria)
+            glUniform1f(loc(organProg, "uGain"), (0.6f + 0.5f * ventricles + 0.3f * atria) * beat)
             glBindVertexArray(heartVao)
             glDrawArrays(GL_TRIANGLES, 0, h.tris.size)
         }
@@ -423,8 +454,8 @@ internal class TwinRenderer(
         glDrawArrays(GL_LINES, 0, sparkVerts)
     }
 
-    /** Vessels always; the cord and nerves only as [inside] brings the brain in. */
-    private fun drawSystems(t: Float, c: TwinColors, inside: Float, ex: Float, ey: Float, ez: Float) {
+    /** Vessels at gain [flow]; the cord and nerves only as [inside] brings them in. */
+    private fun drawSystems(t: Float, c: TwinColors, inside: Float, flow: Float, ex: Float, ey: Float, ez: Float) {
         if (systems.isEmpty()) return
         if (systemsDirty) {
             systemsDirty = false
@@ -443,7 +474,7 @@ internal class TwinRenderer(
         glUniform3f(loc(systemProg, "uEye"), ex, ey, ez)
         glUniform1f(loc(systemProg, "uT"), t)
         glUniform1f(loc(systemProg, "uBeat"), ((phase - SYSTOLE + 1f) % 1f) * 60f / BPM)
-        glUniform1f(loc(systemProg, "uVessels"), VESSEL_GAIN)
+        glUniform1f(loc(systemProg, "uVessels"), VESSEL_GAIN * flow)
         glUniform1f(loc(systemProg, "uNerves"), inside)
         glUniform3fv(loc(systemProg, "uC1"), 1, c.primary, 0)
         glUniform3fv(loc(systemProg, "uC2"), 1, c.secondary, 0)
@@ -572,6 +603,19 @@ internal class TwinRenderer(
         glBindTexture(GL_TEXTURE_2D, 0)
         bmp.recycle()
         return LabelTex(id, w.toFloat() / h, rows).also { labels[key] = it }
+    }
+
+    /** The body's axis at the floor, the crown and the stage's probe, for the intro's overlay. */
+    private fun mark(st: TwinStage, bodyH: Float) {
+        val m = st.marks
+        for (k in 0 until 3) {
+            val y = minY + bodyH * (if (k == 2) st.probe else k.toFloat())
+            val w = mvp[7] * y + mvp[15]
+            if (w <= 0f) return
+            m[k * 2] = (mvp[4] * y + mvp[12]) / w
+            m[k * 2 + 1] = (mvp[5] * y + mvp[13]) / w
+        }
+        st.marked = true
     }
 
     /** Unprojects the NDC point through the frame's [mvp] and casts it at the posed skin. */
@@ -772,6 +816,13 @@ internal class TwinRenderer(
         const val FLOOR_SIZE = 120f
         const val SPIN_RAD_S = 0.075f
         const val MORPH_RATE = 3f
+
+        /** The build fronts start below the feet and end above the crown by this much, dm. */
+        const val FORM_MARGIN = 1.2f
+
+        /** Share of the build at which the wire front is through, and the fill front starts. */
+        const val FORM_WIRE_END = 0.8f
+        const val FORM_FILL_START = 0.25f
         const val PARTICLES = 220
         const val BPM = 60f
 

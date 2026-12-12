@@ -38,6 +38,7 @@ fun DisplaySettingsScreen(
     onSetTemperatureUnit: (TempUnit) -> Unit,
     onSelectHaptic: (String) -> Unit,
     onPreviewHaptic: (String) -> Unit = {},
+    onReplayIntro: () -> Unit = {},
 ) {
     SettingsScaffold(SettingsScreenKey.DISPLAY) {
         ChipPicker(
@@ -95,6 +96,7 @@ fun DisplaySettingsScreen(
 
         SettingsSectionHeader(displayAnimations.section)
         ToggleRow(displayAnimations, animationsEnabled) { onSetAnimationsEnabled(it) }
+        SettingsNavRow(stringResource(displayIntro.label), onClick = onReplayIntro)
 
         SettingsSectionHeader(displayVolumeNav.section)
         SettingsNote(R.string.settings_display_note_volume)
@@ -239,6 +241,15 @@ private val displayAnimations = SettingsKnob(
     ),
 )
 
+private val displayIntro = SettingsKnob(
+    id = "display.intro",
+    screen = SettingsScreenKey.DISPLAY,
+    section = R.string.settings_display_sec_motion,
+    label = R.string.settings_display_intro_label,
+    synonyms = listOf("intro", "introduction", "tutorial", "onboarding", "welcome", "first run", "tour", "replay"),
+    anchored = false,
+)
+
 private val displayVolumeNav = SettingsKnob(
     id = "display.volume_nav",
     screen = SettingsScreenKey.DISPLAY,
@@ -276,6 +287,7 @@ internal val settingsDisplayKnobs = listOf(
     displayTemperatureUnit,
     displaySensorNames,
     displayAnimations,
+    displayIntro,
     displayVolumeNav,
     displayHaptics,
 )

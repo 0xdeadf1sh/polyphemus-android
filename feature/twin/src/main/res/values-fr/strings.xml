@@ -97,4 +97,35 @@
     <string name="twin_since_first">%1$s depuis le premier</string>
     <string name="twin_needs_scans">2 scans requis dans la période</string>
     <string name="twin_open_scan">Scanner</string>
+
+    <!-- Intro -->
+    <string name="twin_intro_skip">Passer</string>
+    <string name="twin_intro_next">Suivant</string>
+    <string name="twin_intro_back">Retour</string>
+    <string name="twin_intro_done">Terminé</string>
+    <string name="twin_intro_mode">Mode</string>
+    <string name="twin_intro_mode_general">Général</string>
+    <string name="twin_intro_mode_general_sub">S\'ouvre sur Twin</string>
+    <string name="twin_intro_mode_diabetic">Diabétique</string>
+    <string name="twin_intro_mode_diabetic_sub">S\'ouvre sur BG</string>
+    <string name="twin_intro_sex">Sexe</string>
+    <string name="twin_intro_sex_female">Femme</string>
+    <string name="twin_intro_sex_male">Homme</string>
+    <string name="twin_intro_layers">Couches</string>
+    <string name="twin_intro_layer_heart">Cœur</string>
+    <string name="twin_intro_layer_vessels">Vaisseaux</string>
+    <string name="twin_intro_layer_nerves">Nerfs</string>
+    <string name="twin_intro_layer_brain">Cerveau</string>
+    <string name="twin_intro_privacy">Confidentialité</string>
+    <string name="twin_intro_cipher_phone">Chiffré sur le téléphone</string>
+    <string name="twin_intro_cipher_server">Le serveur calcule à l\'aveugle</string>
+    <string name="twin_intro_cipher_back">Seul ce téléphone déchiffre</string>
+    <string name="twin_intro_analyze">Analyse chiffrée</string>
+    <string name="twin_intro_offline">Hors ligne</string>
+    <string name="twin_intro_server">Serveur</string>
+    <string name="twin_intro_scan">Scan du visage</string>
+    <string name="twin_intro_scan_go">Scanner le visage</string>
+    <string name="twin_intro_retry">Réessayer</string>
+    <string name="twin_intro_link_ok">Serveur joignable</string>
+    <string name="twin_intro_link_checking">Vérification du serveur</string>
 </resources>

@@ -5,9 +5,9 @@ import com.polyphemus.core.model.TwinTrait
 
 /** Scan outputs → morph weights; origin and span mirror `tools/twin-mesh/build.py`. */
 object TwinMorphs {
-    private const val REF_CM = 170.0
-    private const val REF_KG = 70.0
-    private const val REF_AGE = 40.0
+    internal const val REF_CM = 170.0
+    internal const val REF_KG = 70.0
+    internal const val REF_AGE = 40.0
     private const val SPAN = 10.0
 
     /** Morphs are linear in these features (fitted to ANSUR II and NHANES); missing = origin. */

@@ -93,4 +93,35 @@
     <string name="twin_since_first">İlkten beri %1$s</string>
     <string name="twin_needs_scans">Aralıkta 2 tarama gerekli</string>
     <string name="twin_open_scan">Tara</string>
+
+    <!-- Intro -->
+    <string name="twin_intro_skip">Geç</string>
+    <string name="twin_intro_next">İleri</string>
+    <string name="twin_intro_back">Geri</string>
+    <string name="twin_intro_done">Bitti</string>
+    <string name="twin_intro_mode">Mod</string>
+    <string name="twin_intro_mode_general">Genel</string>
+    <string name="twin_intro_mode_general_sub">Twin ile açılır</string>
+    <string name="twin_intro_mode_diabetic">Diyabetik</string>
+    <string name="twin_intro_mode_diabetic_sub">BG ile açılır</string>
+    <string name="twin_intro_sex">Cinsiyet</string>
+    <string name="twin_intro_sex_female">Kadın</string>
+    <string name="twin_intro_sex_male">Erkek</string>
+    <string name="twin_intro_layers">Katmanlar</string>
+    <string name="twin_intro_layer_heart">Kalp</string>
+    <string name="twin_intro_layer_vessels">Damarlar</string>
+    <string name="twin_intro_layer_nerves">Sinirler</string>
+    <string name="twin_intro_layer_brain">Beyin</string>
+    <string name="twin_intro_privacy">Gizlilik</string>
+    <string name="twin_intro_cipher_phone">Telefonda şifrelenir</string>
+    <string name="twin_intro_cipher_server">Sunucu görmeden hesaplar</string>
+    <string name="twin_intro_cipher_back">Yalnızca bu telefon çözer</string>
+    <string name="twin_intro_analyze">Şifreli analiz</string>
+    <string name="twin_intro_offline">Çevrimdışı</string>
+    <string name="twin_intro_server">Sunucu</string>
+    <string name="twin_intro_scan">Yüz taraması</string>
+    <string name="twin_intro_scan_go">Yüzü tara</string>
+    <string name="twin_intro_retry">Yeniden dene</string>
+    <string name="twin_intro_link_ok">Sunucuya ulaşılıyor</string>
+    <string name="twin_intro_link_checking">Sunucu denetleniyor</string>
 </resources>

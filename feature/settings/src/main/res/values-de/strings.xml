@@ -132,6 +132,7 @@
     <string name="settings_display_sec_motion">Bewegung</string>
     <string name="settings_display_animations_label">Animationen</string>
     <string name="settings_display_animations_sub">Jede Bewegung abschalten für eine statische UI</string>
+    <string name="settings_display_intro_label">Intro wiederholen</string>
     <string name="settings_display_sec_hardware_keys">Hardwaretasten</string>
     <string name="settings_display_note_volume">Aus gibt die Tasten an die Lautstärke zurück. Bei einem Alarm bleiben sie in jedem Fall Lautstärke.</string>
     <string name="settings_display_volume_nav_label">Lautstärketasten springen zu einem Panel</string>

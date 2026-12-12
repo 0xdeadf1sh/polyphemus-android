@@ -352,6 +352,19 @@ class AnalyzeController(
         _state.update { it.copy(error = null, fetchError = null, outcome = null) }
     }
 
+    /** Null when the server would answer now, else what stands in the way; the switches gate it. */
+    suspend fun reach(): Fail? {
+        if (!fhe.available) return Fail.NO_FHE
+        return try {
+            api.probe()
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            describe(e).kind
+        }
+    }
+
     /** Stops the running operation; a submitted job stays pending and is collected later. */
     fun cancel() {
         running?.cancel()

@@ -97,4 +97,35 @@
     <string name="twin_since_first">%1$s since first</string>
     <string name="twin_needs_scans">Needs 2 scans in range</string>
     <string name="twin_open_scan">Scan</string>
+
+    <!-- Intro -->
+    <string name="twin_intro_skip">Skip</string>
+    <string name="twin_intro_next">Next</string>
+    <string name="twin_intro_back">Back</string>
+    <string name="twin_intro_done">Done</string>
+    <string name="twin_intro_mode">Mode</string>
+    <string name="twin_intro_mode_general">General</string>
+    <string name="twin_intro_mode_general_sub">Opens on Twin</string>
+    <string name="twin_intro_mode_diabetic">Diabetic</string>
+    <string name="twin_intro_mode_diabetic_sub">Opens on BG</string>
+    <string name="twin_intro_sex">Sex</string>
+    <string name="twin_intro_sex_female">Female</string>
+    <string name="twin_intro_sex_male">Male</string>
+    <string name="twin_intro_layers">Layers</string>
+    <string name="twin_intro_layer_heart">Heart</string>
+    <string name="twin_intro_layer_vessels">Vessels</string>
+    <string name="twin_intro_layer_nerves">Nerves</string>
+    <string name="twin_intro_layer_brain">Brain</string>
+    <string name="twin_intro_privacy">Privacy</string>
+    <string name="twin_intro_cipher_phone">Encrypted on the phone</string>
+    <string name="twin_intro_cipher_server">Server computes blind</string>
+    <string name="twin_intro_cipher_back">Only this phone decrypts</string>
+    <string name="twin_intro_analyze">Encrypted analysis</string>
+    <string name="twin_intro_offline">Offline</string>
+    <string name="twin_intro_server">Server</string>
+    <string name="twin_intro_scan">Face scan</string>
+    <string name="twin_intro_scan_go">Scan face</string>
+    <string name="twin_intro_retry">Retry</string>
+    <string name="twin_intro_link_ok">Server reachable</string>
+    <string name="twin_intro_link_checking">Checking server</string>
 </resources>

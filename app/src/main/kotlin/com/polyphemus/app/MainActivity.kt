@@ -42,6 +42,7 @@ import com.polyphemus.core.design.PolyphemusFontId
 import com.polyphemus.core.design.PolyphemusTheme
 import com.polyphemus.core.design.resolvePalette
 import com.polyphemus.feature.settings.BackgroundFix
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -105,7 +106,11 @@ class MainActivity : AppCompatActivity() {
             },
         )
 
-        requestRuntimePermissions()
+        // After the intro, so no system dialog lands on top of it.
+        lifecycleScope.launch {
+            container.introDue.first { !it }
+            requestRuntimePermissions()
+        }
 
         setContent {
             val ss = container.settingsStore

@@ -442,6 +442,10 @@ class SettingsStore(
     val diabeticMode: Flow<Boolean> = boolFlow(K_UI_DIABETIC_MODE, false)
     suspend fun setDiabeticMode(on: Boolean) = put(K_UI_DIABETIC_MODE, if (on) "1" else "0")
 
+    // Not exportable: whether THIS install has shown the intro. Null: never decided.
+    val introSeen: Flow<Boolean?> = repository.observeKv(K_INTRO_SEEN).map { it?.let { s -> s == "1" } }
+    suspend fun setIntroSeen(seen: Boolean) = put(K_INTRO_SEEN, if (seen) "1" else "0")
+
     // Measurement type key -> display unit key; display-only, storage stays canonical.
     val healthUnits: Flow<Map<String, String>> = repository.observeKv(K_UI_HEALTH_UNITS).map(::decodeHealthUnits)
 
@@ -878,6 +882,7 @@ class SettingsStore(
 
         private const val K_UI_ANIMATIONS = "ui.animations"
         private const val K_UI_DIABETIC_MODE = "ui.diabetic_mode"
+        private const val K_INTRO_SEEN = "intro.seen"
         private const val K_UI_HEALTH_UNITS = "ui.health_units"
 
         /** `type=unit;…`; a malformed pair is dropped and its type shows the default unit. */

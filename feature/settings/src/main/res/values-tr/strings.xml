@@ -132,6 +132,7 @@
     <string name="settings_display_sec_motion">Hareket</string>
     <string name="settings_display_animations_label">Animasyonlar</string>
     <string name="settings_display_animations_sub">Statik arayüz için tüm hareketi kapat</string>
+    <string name="settings_display_intro_label">Tanıtımı yeniden oynat</string>
     <string name="settings_display_sec_hardware_keys">Donanım tuşları</string>
     <string name="settings_display_note_volume">Kapalıyken tuşlar ses seviyesine döner. Alarm sırasında her iki durumda da ses seviyesidir.</string>
     <string name="settings_display_volume_nav_label">Ses tuşları bir panele atlar</string>

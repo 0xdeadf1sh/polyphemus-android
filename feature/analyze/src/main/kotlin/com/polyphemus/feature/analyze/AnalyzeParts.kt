@@ -549,6 +549,10 @@ internal fun modalityText(t: String) = when (t) {
     else -> R.string.analyze_mod_tbp
 }
 
+/** The line a failure is shown as, for a screen outside this module. */
+@Composable
+fun failLabel(f: Fail): String = stringResource(failText(f))
+
 @StringRes
 internal fun failText(f: Fail) = when (f) {
     Fail.OFF -> R.string.analyze_fail_off
