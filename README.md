@@ -11,6 +11,7 @@
 
 [Privacy](#privacy) |
 [Features](#features) |
+[Docs](#docs) |
 [Building](#building) |
 [Related projects](#related-projects) |
 [License](#license)
@@ -56,6 +57,15 @@ See [polyphemus.health](https://polyphemus.health) for more info.
   [polyphemus-kde](https://github.com/0xdeadf1sh/polyphemus-kde), over an encrypted Bluetooth link.
 - **Privacy preserving:** Every connection to the outside, from Nightscout to map
   tiles, has its own switch, and **Offline** takes the app off the network at once.
+
+
+## Docs
+
+| Document | About |
+| --- | --- |
+| [`docs/ANALYZE.md`](docs/ANALYZE.md) | Encrypted analysis: what is sent, and what the server can see. |
+| [`docs/INFERENCE.md`](docs/INFERENCE.md) | Glucose forecasting on the phone, and loading your own models. |
+| [`docs/LINK_BLE.md`](docs/LINK_BLE.md) | The encrypted Bluetooth link to the desktop. |
 
 
 ## Building
