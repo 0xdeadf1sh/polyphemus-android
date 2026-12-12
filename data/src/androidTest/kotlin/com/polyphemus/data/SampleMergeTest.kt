@@ -50,7 +50,6 @@ class SampleMergeTest {
                 bgProvenance = ReadingProvenance.MEASURED,
                 bgFlag = ReadingFlag.NORMAL,
                 steps = null,
-                mood = 4,
                 hr = null,
                 sleep = null,
                 exercise = 7.5,
@@ -64,7 +63,6 @@ class SampleMergeTest {
         assertEquals(250, row.steps)
         assertEquals(123, row.bgMgdl)
         assertEquals("src", row.bgSource)
-        assertEquals(4, row.mood)
         assertEquals(7.5, requireNotNull(row.exercise), 0.0)
         assertEquals("tz_offset is the row's, not the step writer's", 60, row.tzOffsetMin)
     }

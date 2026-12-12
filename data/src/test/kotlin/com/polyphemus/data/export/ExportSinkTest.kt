@@ -34,7 +34,7 @@ class ExportSinkTest {
 
     private fun sample(ts: Long, bg: Int?, provenance: ReadingProvenance?, tz: Int = 0, steps: Int? = null) = SampleEntity(
         ts = ts, tzOffsetMin = tz, bgMgdl = bg, bgSource = null, bgProvenance = provenance, bgFlag = ReadingFlag.NORMAL,
-        steps = steps, mood = null, hr = null, sleep = null, exercise = null, updatedAt = 0L,
+        steps = steps, hr = null, sleep = null, exercise = null, updatedAt = 0L,
     )
 
     @Test

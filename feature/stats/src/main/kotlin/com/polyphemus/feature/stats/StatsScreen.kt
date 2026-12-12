@@ -607,14 +607,11 @@ private fun perChannelMetrics(s: AdvancedStats): List<Triple<String, String, Str
     val bolusBasal = stringResource(R.string.stats_bolus_basal)
     val steps = stringResource(R.string.stats_steps)
     val per5 = stringResource(R.string.stats_unit_per_5min)
-    val mood = stringResource(R.string.stats_mood)
-    val moodN = s.mood?.let { stringResource(R.string.stats_n, it.n) }
     return buildList {
         if (s.totalCarbs > 0.0) add(Triple(carbsDay, fmt(s.meanDailyCarbs, 0), "g"))
         if (s.totalBolus > 0.0 || s.totalBasal > 0.0) add(Triple("TDD", fmt(s.tdd, 1), uPerDay))
         if (s.totalBasal > 0.0) add(Triple(bolusBasal, fmt(s.bolusBasalRatio, 2), ""))
         s.meanSteps?.let { add(Triple(steps, fmt(it, 0), per5)) }
-        s.mood?.let { add(Triple(mood, fmt(it.mean, 1), moodN.orEmpty())) }
     }
 }
 

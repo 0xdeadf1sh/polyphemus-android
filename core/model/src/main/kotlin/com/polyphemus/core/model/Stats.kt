@@ -10,7 +10,6 @@ data class StatSample(
     val bolusU: Double?,
     val basalU: Double?,
     val steps: Long?,
-    val mood: Int?,
 )
 
 /** Time-weighted, sums to 1; inRange uses target edges, veryLow/veryHigh the cuts below. */
@@ -55,9 +54,6 @@ data class HeatCell(val dow: Int, val hour: Int, val n: Int, val meanBg: Double,
 
 /** Display-only: both are always computed. */
 enum class HeatStat { Median, Mean }
-
-/** [n] counts only the samples that carried a mood score. */
-data class MoodSummary(val mean: Double, val n: Int, val min: Int, val max: Int)
 
 /** Sample-count, not time-weighted. [startMin] is 0/360/720/1080. */
 data class TodBucket(
@@ -113,7 +109,6 @@ data class AdvancedStats(
     val tdd: Double,
     val bolusBasalRatio: Double,
     val meanSteps: Double?,
-    val mood: MoodSummary?,
     val agp: List<AgpBin>,
     val modd: Double,
     val conga1: Double,
@@ -144,7 +139,7 @@ data class AdvancedStats(
             meanBg = 0.0, sd = 0.0, cv = 0.0, gmi = 0.0,
             totalCarbs = 0.0, totalBolus = 0.0, totalBasal = 0.0,
             meanDailyCarbs = 0.0, tdd = 0.0, bolusBasalRatio = 0.0,
-            meanSteps = null, mood = null, agp = emptyList(),
+            meanSteps = null, agp = emptyList(),
             modd = 0.0, conga1 = 0.0, conga2 = 0.0, conga4 = 0.0,
             jIndex = 0.0, mValue = 0.0, adrr = 0.0, dtdSd = 0.0,
             grade = GradeSplit.EMPTY, tod = emptyList(), histogram = emptyList(),

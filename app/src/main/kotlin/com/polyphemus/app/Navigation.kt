@@ -2934,13 +2934,9 @@ private fun PolyphemusNavHost(
             LaunchedEffect(page) {
                 if (page.entries.isEmpty() && page.start > 0) logPage = page.start / LOG_PAGE_ROWS - 1
             }
-            val mood by container.latestMood.collectAsState(null)
             val insulins by container.insulinChoices.collectAsState(emptyList())
             LogsScreen(
                 entries = page.entries,
-                currentMood = mood,
-                // Container scope: leaving the panel mid-write must not cancel the push.
-                onPickMood = { m -> container.appScope.launch { container.saveMood(m) } },
                 // Says nothing on success: the row leaving the list is the feedback.
                 onDelete = { entry ->
                     container.appScope.launch { container.deleteLoggedEntry(entry) }

@@ -231,7 +231,6 @@ object Archive {
         w.putOrSkip("pv", r.bgProvenance?.name)
         w.putOrSkip("fl", r.bgFlag?.name)
         w.putOrSkip("st", r.steps)
-        w.putOrSkip("md", r.mood)
         w.putOrSkip("hr", r.hr)
         w.putOrSkip("sl", r.sleep)
         // exg, not old ex: that held SECONDS/bucket; reading it as grams is 100x too large.
@@ -258,7 +257,6 @@ object Archive {
         bgFlag = o.str("fl")?.takeIf { keepBg }?.let(ReadingFlag::valueOf),
         bgMeasuredAtMs = o.long("bmat")?.takeIf { keepBg },
         steps = o.int("st"),
-        mood = o.int("md"),
         hr = o.int("hr"),
         sleep = o.int("sl"),
         exercise = o.dbl("exg"),

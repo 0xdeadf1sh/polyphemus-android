@@ -354,8 +354,6 @@
     <string name="app_pdf_kv_bolus_basal">Bolus : Basal</string>
     <string name="app_pdf_kv_steps">Schritte</string>
     <string name="app_pdf_steps">%1$s /5 min</string>
-    <string name="app_pdf_kv_mood">Stimmung</string>
-    <string name="app_pdf_mood">%1$s (n=%2$s)</string>
     <string name="app_pdf_unit_kovatchev">Kovatchev-Risiko</string>
     <string name="app_report_title">Gesundheitsbericht</string>
     <string name="app_report_range">%1$s - %2$s</string>

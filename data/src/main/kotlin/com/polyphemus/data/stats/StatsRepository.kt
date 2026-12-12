@@ -130,7 +130,6 @@ internal fun SampleEntity.toStatSample(): StatSample = StatSample(
     bolusU = null,
     basalU = null,
     steps = steps?.toLong(),
-    mood = mood,
 )
 
 private val NOT_MEASURED = setOf(ReadingProvenance.INTERPOLATED)

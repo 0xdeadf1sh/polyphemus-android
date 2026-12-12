@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,15 +44,9 @@ import com.polyphemus.core.design.rememberPolyphemusHaptics
 import com.polyphemus.core.model.InsulinChoice
 import com.polyphemus.core.model.LoggedEntry
 
-/** After the mood item. */
-private const val FIRST_ENTRY_INDEX = 1
-
 @Composable
 fun LogsScreen(
     entries: List<LoggedEntry> = emptyList(),
-    /** 1..5; null when none has been written. */
-    currentMood: Int? = null,
-    onPickMood: (Int) -> Unit = {},
     onDelete: (LoggedEntry) -> Unit = {},
     onEdit: (LoggedEntry, LogEdit) -> Unit = { _, _ -> },
     insulins: List<InsulinChoice> = emptyList(),
@@ -71,25 +63,17 @@ fun LogsScreen(
     var editing by remember { mutableStateOf<LoggedEntry?>(null) }
 
     val listState = rememberLazyListState()
-    // Scrolled into the rows: land on the new page's first. Still above them: stay put.
-    LaunchedEffect(firstRow) {
-        if (listState.firstVisibleItemIndex >= FIRST_ENTRY_INDEX) {
-            listState.scrollToItem(FIRST_ENTRY_INDEX)
-        }
-    }
+    // A new page opens at its first row.
+    LaunchedEffect(firstRow) { listState.scrollToItem(0) }
     if (entries.isEmpty()) {
-        Column(Modifier.fillMaxSize().padding(16.dp)) {
-            MoodPicker(currentMood, onPickMood)
-            EmptyState(
-                glyph = rememberNavGlyph("logs"),
-                text = stringResource(R.string.logs_empty),
-                modifier = Modifier.weight(1f),
-                actions = emptyActions(
-                    stringResource(R.string.logs_log_meal) to onLogMeal,
-                    stringResource(R.string.logs_log_insulin) to onLogInsulin,
-                ),
-            )
-        }
+        EmptyState(
+            glyph = rememberNavGlyph("logs"),
+            text = stringResource(R.string.logs_empty),
+            actions = emptyActions(
+                stringResource(R.string.logs_log_meal) to onLogMeal,
+                stringResource(R.string.logs_log_insulin) to onLogInsulin,
+            ),
+        )
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -99,7 +83,6 @@ fun LogsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(vertical = 16.dp),
         ) {
-            item(key = "mood") { MoodPicker(currentMood, onPickMood) }
             // `clientId` is unique across BOTH tables, so the key needs no kind.
             items(entries, key = { it.clientId }) { entry ->
                 EntryRow(entry, onDelete = { pending = entry }, onEdit = { editing = entry })
@@ -142,32 +125,6 @@ private fun PageBar(firstRow: Int, rows: Int, hasNext: Boolean, onPrev: () -> Un
         Text("${firstRow + 1}-${firstRow + rows}", style = MaterialTheme.typography.labelLarge)
         TextButton(onClick = { haptics.perform(HapticEvent.Tap); onNext() }, enabled = hasNext) {
             Text(">", style = MaterialTheme.typography.titleLarge)
-        }
-    }
-}
-
-/** 1..5, worst→best; the value written to `sample.mood`. */
-private val MOODS = listOf(1 to "--", 2 to "-", 3 to "0", 4 to "+", 5 to "++")
-
-/** The write is silent: mood overwrites the current bucket rather than appending a clinical row. */
-@Composable
-private fun MoodPicker(current: Int?, onPick: (Int) -> Unit) {
-    val haptics = rememberPolyphemusHaptics()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.logs_mood),style = MaterialTheme.typography.labelMedium)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MOODS.forEach { (value, glyph) ->
-                FilterChip(
-                    selected = current == value,
-                    onClick = { haptics.perform(HapticEvent.SegmentTick); onPick(value) },
-                    label = { Text(glyph, style = MaterialTheme.typography.titleLarge) },
-                    shape = CircleShape,
-                )
-            }
         }
     }
 }

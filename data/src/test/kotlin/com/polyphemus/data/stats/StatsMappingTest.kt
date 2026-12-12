@@ -32,7 +32,7 @@ class StatsMappingTest {
     @Test
     fun toStatSample_maps_null_bg_to_zero_and_keeps_channels() {
         // carbs/bolus/basal are event-reconstructed, always null here.
-        val row = sample(ts = 300_000L, bg = null, steps = 120, mood = 3)
+        val row = sample(ts = 300_000L, bg = null, steps = 120)
         val s = row.toStatSample()
         assertEquals(300_000L, s.tsMs)
         assertEquals(0.0, s.bgMgdl, 0.0) // excluded from BG metrics by the Rust
@@ -40,12 +40,11 @@ class StatsMappingTest {
         assertNull(s.bolusU)
         assertNull(s.basalU)
         assertEquals(120L, s.steps)
-        assertEquals(3, s.mood)
     }
 
     @Test
     fun toStatSample_preserves_present_bg() {
-        val s = sample(ts = 600_000L, bg = 142, steps = null, mood = null).toStatSample()
+        val s = sample(ts = 600_000L, bg = 142, steps = null).toStatSample()
         assertEquals(142.0, s.bgMgdl, 0.0)
         assertNull(s.carbsG)
         assertNull(s.steps)
@@ -54,13 +53,13 @@ class StatsMappingTest {
     @Test
     fun toStatSample_carries_the_rows_own_tz_offset() {
         // The row's own offset, not the phone's: they differ after travel or a DST change.
-        assertEquals(330, sample(ts = 0L, bg = 100, steps = null, mood = null, tz = 330).toStatSample().tzOffsetMin)
-        assertEquals(-300, sample(ts = 0L, bg = 100, steps = null, mood = null, tz = -300).toStatSample().tzOffsetMin)
+        assertEquals(330, sample(ts = 0L, bg = 100, steps = null, tz = 330).toStatSample().tzOffsetMin)
+        assertEquals(-300, sample(ts = 0L, bg = 100, steps = null, tz = -300).toStatSample().tzOffsetMin)
     }
 
     @Test
     fun toStatSample_drops_a_gap_fill_but_keeps_a_measurement() {
-        fun bg(p: ReadingProvenance?) = sample(ts = 0L, bg = 142, steps = null, mood = null, provenance = p)
+        fun bg(p: ReadingProvenance?) = sample(ts = 0L, bg = 142, steps = null, provenance = p)
             .toStatSample().bgMgdl
         assertEquals(0.0, bg(ReadingProvenance.INTERPOLATED), 0.0)
         assertEquals(142.0, bg(ReadingProvenance.MEASURED), 0.0)
@@ -71,7 +70,6 @@ class StatsMappingTest {
         ts: Long,
         bg: Int?,
         steps: Int?,
-        mood: Int?,
         tz: Int = 0,
         provenance: ReadingProvenance? = null,
     ) = SampleEntity(
@@ -81,7 +79,6 @@ class StatsMappingTest {
         bgProvenance = provenance,
         bgFlag = null,
         steps = steps,
-        mood = mood,
         hr = null,
         sleep = null,
         exercise = null,

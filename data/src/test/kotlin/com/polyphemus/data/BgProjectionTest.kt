@@ -25,11 +25,10 @@ class BgProjectionTest {
 
     @Test
     fun `the other channels of the row are left alone`() {
-        val base = empty(SLOT, updatedAt = SLOT).copy(steps = 412, mood = 3, hr = 68, exercise = 2.5)
+        val base = empty(SLOT, updatedAt = SLOT).copy(steps = 412, hr = 68, exercise = 2.5)
         val out = PolyphemusRepository.projectedBgSample(base, reading(bgMgdl = 96))
 
         assertEquals(412, out.steps)
-        assertEquals(3, out.mood)
         assertEquals(68, out.hr)
         assertEquals(2.5, out.exercise!!, 0.0)
         assertEquals(SLOT, out.ts)
@@ -100,7 +99,6 @@ class BgProjectionTest {
             bgProvenance = null,
             bgFlag = null,
             steps = null,
-            mood = null,
             hr = null,
             sleep = null,
             exercise = null,

@@ -124,7 +124,6 @@ data class SampleEntity(
     // Unsnapped instant of the projected reading; the bridge sends it. Null falls back to ts.
     val bgMeasuredAtMs: Long? = null,
     val steps: Int?,                   // from :sensors StepSource
-    val mood: Int?,                    // from the Logs panel's mood picker
     val hr: Int?,                      // wired-but-null until a source exists
     val sleep: Int?,
     // Carb-equiv grams, fractional (SPEC/invariants.md §3,§5); recordExerciseCurve writes it.
@@ -140,7 +139,6 @@ data class SampleWindowFingerprint(
     val maxUpdatedAt: Long,
     val nBg: Int,
     val nSteps: Int,
-    val nMood: Int,
     /** BG rows toStatSample drops; nBg minus this is what the stats count. */
     val nNotMeasured: Int,
 )

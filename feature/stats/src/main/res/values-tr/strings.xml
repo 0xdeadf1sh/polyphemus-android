@@ -76,7 +76,6 @@
     <string name="stats_bolus_basal">Bolus:bazal</string>
     <string name="stats_steps">Adım</string>
     <string name="stats_unit_per_5min">/5 dk</string>
-    <string name="stats_mood">Ruh hali</string>
     <string name="stats_n">n=%1$d</string>
 
     <string name="stats_tab_correlation">Korelasyon</string>

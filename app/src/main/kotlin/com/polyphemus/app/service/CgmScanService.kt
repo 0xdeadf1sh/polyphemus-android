@@ -546,9 +546,6 @@ class CgmScanService : LifecycleService() {
                 units = intent.getDoubleExtra(EXTRA_UNITS, 20.0),
                 tresiba = intent.getIntExtra(EXTRA_TRESIBA, 0) != 0,
             )
-            ACTION_LOG_MOOD -> lifecycleScope.launch {
-                container.saveMood(intent.getIntExtra(EXTRA_MOOD, 3))
-            }
             ACTION_LINK_PAIR -> { container.pairLink(); Timber.tag(TAG).i("LINK_PAIR") }
             // No EXTRA_DEVICE_ID confirms the pairing in progress; with it, that device's rotation.
             ACTION_LINK_CONFIRM -> {
@@ -813,7 +810,6 @@ class CgmScanService : LifecycleService() {
         const val ACTION_LOG_MEAL = "com.t1dm.app.LOG_MEAL"
         const val ACTION_LOG_BOLUS = "com.t1dm.app.LOG_BOLUS"
         const val ACTION_LOG_BASAL = "com.t1dm.app.LOG_BASAL"
-        const val ACTION_LOG_MOOD = "com.t1dm.app.LOG_MOOD"
         const val ACTION_LINK_PAIR = "com.t1dm.app.LINK_PAIR"
         const val ACTION_LINK_CONFIRM = "com.t1dm.app.LINK_CONFIRM"
         const val ACTION_LINK_ROTATE = "com.t1dm.app.LINK_ROTATE"
@@ -830,7 +826,6 @@ class CgmScanService : LifecycleService() {
         const val EXTRA_GRAMS = "grams"
         const val EXTRA_GI = "gi"
         const val EXTRA_UNITS = "units"
-        const val EXTRA_MOOD = "mood"
         const val EXTRA_START_BG = "startBg"
         const val EXTRA_END_BG = "endBg"
 

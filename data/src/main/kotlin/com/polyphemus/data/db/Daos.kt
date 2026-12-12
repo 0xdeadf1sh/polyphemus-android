@@ -283,7 +283,7 @@ interface SampleDao {
     /** `COALESCE` gives an empty window a defined `maxUpdatedAt` and `nNotMeasured`, not null. */
     @Query(
         "SELECT COUNT(*) AS n, COALESCE(MAX(updatedAt), 0) AS maxUpdatedAt, " +
-            "COUNT(bgMgdl) AS nBg, COUNT(steps) AS nSteps, COUNT(mood) AS nMood, " +
+            "COUNT(bgMgdl) AS nBg, COUNT(steps) AS nSteps, " +
             "COALESCE(SUM(bgMgdl IS NOT NULL AND bgProvenance = 'INTERPOLATED'), 0) " +
             "AS nNotMeasured FROM sample WHERE ts BETWEEN :fromMs AND :toMs",
     )
@@ -299,9 +299,6 @@ interface SampleDao {
             "AND steps IS NOT NULL ORDER BY ts",
     )
     suspend fun stepSeriesInRange(fromMs: Long, toMs: Long): List<StepBucketRow>
-
-    @Query("SELECT mood FROM sample WHERE mood IS NOT NULL ORDER BY ts DESC LIMIT 1")
-    fun observeLatestMood(): Flow<Int?>
 
     @Query("DELETE FROM sample")
     suspend fun deleteAll()

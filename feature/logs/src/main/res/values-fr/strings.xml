@@ -3,7 +3,6 @@
     <string name="logs_empty">Rien d\'enregistré</string>
     <string name="logs_log_meal">Saisir un repas</string>
     <string name="logs_log_insulin">Saisir l\'insuline</string>
-    <string name="logs_mood">Humeur</string>
     <string name="logs_edited">modifié</string>
     <string name="logs_edit">Modifier</string>
     <string name="logs_delete">Supprimer</string>

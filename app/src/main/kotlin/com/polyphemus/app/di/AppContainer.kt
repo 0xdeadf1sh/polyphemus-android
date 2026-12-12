@@ -352,7 +352,6 @@ private fun CgmReading.toStatSample() = com.polyphemus.core.model.StatSample(
     bolusU = null,
     basalU = null,
     steps = null,
-    mood = null,
 )
 
 
@@ -2337,9 +2336,6 @@ class AppContainer(context: Context) {
 
     val exercise: ExerciseSource get() = exerciseSource
 
-    /** The mood last folded into the wide sample. */
-    val latestMood: Flow<Int?> = repository.observeLatestMood()
-
     /** The exact carb appearance (Ra) curve the model will see for a GI. */
     val previewCarbCurve: suspend (Double, Double) -> DoubleArray = { grams, gi ->
         val (k, theta, dur) = CurveEngine.Presets.carbGammaForGi(gi)
@@ -3024,18 +3020,8 @@ class AppContainer(context: Context) {
     private fun fmtAmount(v: Double): String =
         if (v == Math.rint(v) && !v.isInfinite()) v.toLong().toString() else "%.1f".format(v)
 
-    /** Mood rides the six-scalar `POST /v1/ingest`; there is no separate curve push. */
-    suspend fun saveMood(mood: Int) {
-        val now = System.currentTimeMillis()
-        val tz = tzOffsetMin(now)
-        val gridTs = snapToGrid(now)
-        repository.recordMood(gridTs, tz, mood, now)
-    }
-
     private fun tzOffsetMin(nowMs: Long): Int =
         java.time.ZoneId.systemDefault().rules.getOffset(java.time.Instant.ofEpochMilli(nowMs)).totalSeconds / 60
-
-    private fun snapToGrid(ts: Long): Long = Math.floorDiv(ts + 150_000L, 300_000L) * 300_000L
 
     val authoritativeSource: Flow<CgmSourceDescriptor?> = repository.observeAuthoritativeSource()
 

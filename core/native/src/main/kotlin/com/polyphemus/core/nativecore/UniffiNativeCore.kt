@@ -31,7 +31,6 @@ import com.polyphemus.core.model.AdvancedStats
 import com.polyphemus.core.model.AgpBin
 import com.polyphemus.core.model.BasalDoseSpec
 import com.polyphemus.core.model.BasalSchedule
-import com.polyphemus.core.model.MoodSummary
 import com.polyphemus.core.model.EpisodeSummary
 import com.polyphemus.core.model.GradeSplit
 import com.polyphemus.core.model.ClinicalCuts
@@ -196,7 +195,6 @@ import uniffi.polyphemus_core.Forecast as UniffiForecast
 import uniffi.polyphemus_core.ForecastStatus as UniffiForecastStatus
 import uniffi.polyphemus_core.KovatchevParams as UniffiKovatchevParams
 import uniffi.polyphemus_core.ModelDescriptor as UniffiModelDescriptor
-import uniffi.polyphemus_core.MoodSummary as UniffiMoodSummary
 import uniffi.polyphemus_core.EpisodeSummary as UniffiEpisodeSummary
 import uniffi.polyphemus_core.GradeSplit as UniffiGradeSplit
 import uniffi.polyphemus_core.HeatCell as UniffiHeatCell
@@ -875,7 +873,6 @@ private fun StatSample.toUniffi(): UniffiStatSample = UniffiStatSample(
     bolusU = bolusU,
     basalU = basalU,
     steps = steps,
-    mood = mood,
 )
 
 private fun UniffiSubBands.toModel(): SubBands = SubBands(
@@ -886,10 +883,6 @@ private fun UniffiSubBands.toModel(): SubBands = SubBands(
 private fun UniffiAgpBin.toModel(): AgpBin = AgpBin(
     minuteOfDay = minuteOfDay.toInt(),
     p5 = p5, p25 = p25, p50 = p50, p75 = p75, p95 = p95,
-)
-
-private fun UniffiMoodSummary.toModel(): MoodSummary = MoodSummary(
-    mean = mean, n = n.toInt(), min = min, max = max,
 )
 
 private fun UniffiTodBucket.toModel(): TodBucket = TodBucket(
@@ -927,7 +920,6 @@ private fun UniffiAdvancedStats.toModel(): AdvancedStats = AdvancedStats(
     totalCarbs = totalCarbs, totalBolus = totalBolus, totalBasal = totalBasal,
     meanDailyCarbs = meanDailyCarbs, tdd = tdd, bolusBasalRatio = bolusBasalRatio,
     meanSteps = meanSteps,
-    mood = mood?.toModel(),
     agp = agp.map { it.toModel() },
     modd = modd,
     conga1 = conga1, conga2 = conga2, conga4 = conga4,

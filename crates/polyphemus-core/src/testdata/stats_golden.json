@@ -16,7 +16,6 @@
       "bolus_u": null,
       "basal_u": 20.0,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -26,7 +25,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -36,7 +34,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -46,7 +43,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -56,7 +52,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -66,7 +61,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -76,7 +70,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -86,7 +79,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -96,7 +88,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -106,7 +97,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -116,7 +106,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -126,7 +115,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -136,7 +124,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -146,7 +133,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -156,7 +142,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -166,7 +151,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -176,7 +160,6 @@
       "bolus_u": 6.0,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -186,7 +169,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -196,7 +178,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -206,7 +187,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -216,7 +196,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": 4,
       "tz_offset_min": 330
     },
     {
@@ -226,7 +205,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -236,7 +214,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -246,7 +223,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -256,7 +232,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -266,7 +241,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -276,7 +250,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -286,7 +259,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -296,7 +268,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -306,7 +277,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -316,7 +286,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -326,7 +295,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -336,7 +304,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -346,7 +313,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -356,7 +322,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -366,7 +331,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -376,7 +340,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -386,7 +349,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -396,7 +358,6 @@
       "bolus_u": 4.0,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -406,7 +367,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -416,7 +376,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": 3,
       "tz_offset_min": 330
     },
     {
@@ -426,7 +385,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -436,7 +394,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -446,7 +403,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -456,7 +412,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -466,7 +421,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -476,7 +430,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -486,7 +439,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -496,7 +448,6 @@
       "bolus_u": null,
       "basal_u": 20.0,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -506,7 +457,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -516,7 +466,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -526,7 +475,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -536,7 +484,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -546,7 +493,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -556,7 +502,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -566,7 +511,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -576,7 +520,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -586,7 +529,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -596,7 +538,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -606,7 +547,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -616,7 +556,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -626,7 +565,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -636,7 +574,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -646,7 +583,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -656,7 +592,6 @@
       "bolus_u": 6.0,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -666,7 +601,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -676,7 +610,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -686,7 +619,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -696,7 +628,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": 4,
       "tz_offset_min": 330
     },
     {
@@ -706,7 +637,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -716,7 +646,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -726,7 +655,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -736,7 +664,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -746,7 +673,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -756,7 +682,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -766,7 +691,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -776,7 +700,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -786,7 +709,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -796,7 +718,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -806,7 +727,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -816,7 +736,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -826,7 +745,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -836,7 +754,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -846,7 +763,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -856,7 +772,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -866,7 +781,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -876,7 +790,6 @@
       "bolus_u": 4.0,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -886,7 +799,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -896,7 +808,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": 3,
       "tz_offset_min": 330
     },
     {
@@ -906,7 +817,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -916,7 +826,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -926,7 +835,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -936,7 +844,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -946,7 +853,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -956,7 +862,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -966,7 +871,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -976,7 +880,6 @@
       "bolus_u": null,
       "basal_u": 20.0,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -986,7 +889,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -996,7 +898,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1006,7 +907,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1016,7 +916,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1026,7 +925,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1036,7 +934,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1046,7 +943,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1056,7 +952,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1066,7 +961,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1076,7 +970,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1086,7 +979,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1096,7 +988,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1106,7 +997,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1116,7 +1006,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1126,7 +1015,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1136,7 +1024,6 @@
       "bolus_u": 6.0,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1146,7 +1033,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1156,7 +1042,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1166,7 +1051,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1176,7 +1060,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": 4,
       "tz_offset_min": 330
     },
     {
@@ -1186,7 +1069,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1196,7 +1078,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1206,7 +1087,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1216,7 +1096,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1226,7 +1105,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1236,7 +1114,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1246,7 +1123,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1256,7 +1132,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1266,7 +1141,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1276,7 +1150,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1286,7 +1159,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1296,7 +1168,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1306,7 +1177,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1316,7 +1186,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1326,7 +1195,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1336,7 +1204,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1346,7 +1213,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1356,7 +1222,6 @@
       "bolus_u": 4.0,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1366,7 +1231,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1376,7 +1240,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": 3,
       "tz_offset_min": 330
     },
     {
@@ -1386,7 +1249,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1396,7 +1258,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1406,7 +1267,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": 300,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1416,7 +1276,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1426,7 +1285,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1436,7 +1294,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     },
     {
@@ -1446,7 +1303,6 @@
       "bolus_u": null,
       "basal_u": null,
       "steps": null,
-      "mood": null,
       "tz_offset_min": 330
     }
   ],
@@ -1477,12 +1333,6 @@
     "tdd": 30.20979020979021,
     "bolus_basal_ratio": 0.5,
     "mean_steps": 300.0,
-    "mood": {
-      "mean": 3.5,
-      "n": 6,
-      "min": 3,
-      "max": 4
-    },
     "agp": [
       {
         "minute_of_day": 0,

@@ -280,7 +280,6 @@ object StatsPdf {
             if (s.totalBolus > 0 || s.totalBasal > 0) p.kv("TDD", r.getString(R.string.app_pdf_u_per_day, d(s.tdd, 1)))
             if (s.totalBasal > 0) p.kv(r.getString(R.string.app_pdf_kv_bolus_basal), d(s.bolusBasalRatio, 2))
             s.meanSteps?.let { p.kv(r.getString(R.string.app_pdf_kv_steps), r.getString(R.string.app_pdf_steps, d(it, 0))) }
-            s.mood?.let { p.kv(r.getString(R.string.app_pdf_kv_mood), r.getString(R.string.app_pdf_mood, d(it.mean, 1), "${it.n}")) }
         }
     }
 

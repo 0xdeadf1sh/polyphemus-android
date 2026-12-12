@@ -155,7 +155,7 @@ class MigrationConstantsTest {
 
     @Test
     fun `the schema version, the last migration and the newest exported schema agree`() {
-        assertEquals(42, AppDatabase.SCHEMA_VERSION)
+        assertEquals(43, AppDatabase.SCHEMA_VERSION)
         assertEquals(AppDatabase.SCHEMA_VERSION, MigrationRunner.ALL.last().endVersion)
         schemaText(AppDatabase.SCHEMA_VERSION)
     }
@@ -482,6 +482,18 @@ class MigrationConstantsTest {
         assertTrue(sql.any { it.contains("`provenance` = 'RECONSTRUCTED'") })
         assertTrue(sql.any { it.contains("`bgProvenance` = 'RECONSTRUCTED'") })
         assertTrue(sql.any { it.contains("`kind` <> 'FORECAST'") })
+    }
+
+    @Test
+    fun `v43 rebuilds sample exactly as Room declares it, without mood`() {
+        val sql = MigrationRunner.SQL_42_43_DROP_MOOD
+        val ddl = createSqlOf(schemaText(43), "sample")
+        assertEquals(ddl.replace("`sample`", "`sample_new`"), sql.first())
+        assertFalse("sample still declares mood", ddl.contains("`mood`"))
+        assertTrue("v42 had mood", createSqlOf(schemaText(42), "sample").contains("`mood`"))
+        val copied = BACKTICKED.findAll(sql[1].substringAfter("SELECT")).map { it.groupValues[1] }.toList()
+        val declared = BACKTICKED.findAll(ddl.substringAfter("(")).map { it.groupValues[1] }.toSet()
+        assertEquals(declared, (copied - "sample").toSet())
     }
 
     @Test

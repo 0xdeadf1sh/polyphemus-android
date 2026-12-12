@@ -356,7 +356,7 @@ class PolyphemusRepository(
             val authoritative = sources.authoritativeSourceId()
             if (authoritative == reading.sourceId.value && reading.flag != ReadingFlag.INVALID) {
                 projectBg(reading)
-                // Fed here, not via mergeSampleInTx; else steps/mood re-queue unchanged BG.
+                // Fed here, not via mergeSampleInTx; else steps re-queue unchanged BG.
                 if (nightscoutBridgeEnabled) {
                     enqueueRow(
                         OutboxKind.NIGHTSCOUT,
@@ -409,9 +409,6 @@ class PolyphemusRepository(
     /** Steps arrive already bucketed on the 5-min grid by `:sensors` (SPEC §3.5). */
     suspend fun recordSteps(gridTs: Long, tzOffsetMin: Int, steps: Int, nowMs: Long) =
         mergeSample(gridTs, tzOffsetMin, nowMs) { it.copy(steps = steps) }
-
-    suspend fun recordMood(gridTs: Long, tzOffsetMin: Int, mood: Int, nowMs: Long) =
-        mergeSample(gridTs, tzOffsetMin, nowMs) { it.copy(mood = mood) }
 
     /** Grams/5min bucket (SPEC §3,§5); SET within a bout, ADDS across bouts, one transaction. */
     suspend fun recordExerciseCurve(buckets: List<ExerciseCurveBucket>, nowMs: Long) = withContext(io) {
@@ -628,9 +625,6 @@ class PolyphemusRepository(
             else -> maxOf(edited, deleted)
         }
     }
-
-    fun observeLatestMood(): Flow<Int?> = samples.observeLatestMood()
-
 
     /** Oldest-authored first (paint order); intersection not containment, wide strokes arrive. */
     fun observePaintStrokes(fromMs: Long, toMs: Long): Flow<List<PaintStroke>> =
@@ -1733,7 +1727,6 @@ class PolyphemusRepository(
             bgProvenance = null,
             bgFlag = null,
             steps = null,
-            mood = null,
             hr = null,
             sleep = null,
             exercise = null,

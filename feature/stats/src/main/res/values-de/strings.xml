@@ -76,7 +76,6 @@
     <string name="stats_bolus_basal">Bolus:Basal</string>
     <string name="stats_steps">Schritte</string>
     <string name="stats_unit_per_5min">/5 min</string>
-    <string name="stats_mood">Stimmung</string>
     <string name="stats_n">n=%1$d</string>
 
     <string name="stats_tab_correlation">Korrelation</string>

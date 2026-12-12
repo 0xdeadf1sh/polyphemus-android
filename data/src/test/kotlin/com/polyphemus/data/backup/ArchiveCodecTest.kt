@@ -248,10 +248,10 @@ class ArchiveCodecTest {
         val s = SampleEntity(
             ts = 600_000L, tzOffsetMin = -120, bgMgdl = 98, bgSource = null,
             bgProvenance = ReadingProvenance.MEASURED, bgFlag = ReadingFlag.NORMAL,
-            steps = 4210, mood = 4, hr = null, sleep = null, exercise = null, updatedAt = 9L,
+            steps = 4210, hr = null, sleep = null, exercise = null, updatedAt = 9L,
         )
         assertEquals(s, Archive.readSample(parse(render { Archive.write(it, s) })))
-        val empty = s.copy(bgMgdl = null, bgProvenance = null, bgFlag = null, steps = null, mood = null)
+        val empty = s.copy(bgMgdl = null, bgProvenance = null, bgFlag = null, steps = null)
         assertEquals(empty, Archive.readSample(parse(render { Archive.write(it, empty) })))
     }
 
@@ -260,7 +260,7 @@ class ArchiveCodecTest {
         // Grams of carbohydrate equivalent, so fractional.
         val s = SampleEntity(
             ts = 600_000L, tzOffsetMin = 0, bgMgdl = null, bgSource = null,
-            bgProvenance = null, bgFlag = null, steps = null, mood = null, hr = null, sleep = null,
+            bgProvenance = null, bgFlag = null, steps = null, hr = null, sleep = null,
             exercise = 2.5, updatedAt = 9L,
         )
         assertEquals(s, Archive.readSample(parse(render { Archive.write(it, s) })))

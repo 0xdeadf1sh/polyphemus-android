@@ -100,7 +100,7 @@ class CorrelationTest {
     }
 
     @Test fun glucoseUsesMeasuredReadingsAndAnInclusiveRange() {
-        fun s(h: Long, bg: Double) = StatSample(day0Ms + h * hour, 0, bg, null, null, null, null, null)
+        fun s(h: Long, bg: Double) = StatSample(day0Ms + h * hour, 0, bg, null, null, null, null)
         val (mean, share) = dailyGlucose(listOf(s(1, 70.0), s(2, 180.0), s(3, 181.0), s(4, 69.0), s(5, 0.0)), TargetRange(70, 180))
         assertEquals(125.0, mean.getValue(day0), 1e-12)
         assertEquals(50.0, share.getValue(day0), 1e-12)

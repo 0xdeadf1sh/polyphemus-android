@@ -43,7 +43,6 @@ class NightscoutMappersTest {
         bgProvenance = bg?.let { ReadingProvenance.MEASURED },
         bgFlag = bg?.let { ReadingFlag.NORMAL },
         steps = 42,
-        mood = 3,
         hr = null,
         sleep = null,
         exercise = 12.5,

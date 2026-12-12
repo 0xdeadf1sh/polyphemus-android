@@ -58,7 +58,6 @@ class NightscoutDrainTest {
         bgProvenance = ReadingProvenance.MEASURED,
         bgFlag = ReadingFlag.NORMAL,
         steps = null,
-        mood = null,
         hr = null,
         sleep = null,
         exercise = null,

@@ -3,7 +3,6 @@
     <string name="logs_empty">Nothing logged yet</string>
     <string name="logs_log_meal">Log meal</string>
     <string name="logs_log_insulin">Log insulin</string>
-    <string name="logs_mood">Mood</string>
     <string name="logs_edited">edited</string>
     <string name="logs_edit">Edit</string>
     <string name="logs_delete">Delete</string>

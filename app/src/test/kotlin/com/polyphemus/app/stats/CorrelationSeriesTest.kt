@@ -30,13 +30,13 @@ class CorrelationSeriesTest {
 
     @Test fun onlySeriesWithDataAreOffered() {
         assertEquals(emptyList<String>(), keys())
-        val bg = listOf(StatSample(ms, 0, 120.0, null, null, null, 300L, null))
+        val bg = listOf(StatSample(ms, 0, 120.0, null, null, null, 300L))
         assertEquals(listOf("bg_mean", "bg_in_range"), keys(samples = bg))
         assertEquals(listOf("bg_mean", "bg_in_range", "steps"), keys(samples = bg, recordSteps = true))
     }
 
     @Test fun generalModeOffersNoGlucose() {
-        val bg = listOf(StatSample(ms, 0, 120.0, null, null, null, 300L, null))
+        val bg = listOf(StatSample(ms, 0, 120.0, null, null, null, 300L))
         assertEquals(listOf("steps"), keys(samples = bg, recordSteps = true, glucose = false))
     }
 
@@ -55,7 +55,7 @@ class CorrelationSeriesTest {
     }
 
     @Test fun dataBeforeTheLagDayIsDropped() {
-        val bg = listOf(StatSample(ms - 2 * 86_400_000L, 0, 120.0, null, null, null, null, null))
+        val bg = listOf(StatSample(ms - 2 * 86_400_000L, 0, 120.0, null, null, null, null))
         assertEquals(emptyList<String>(), keys(samples = bg))
         assertEquals(listOf("bg_mean", "bg_in_range"), keys(samples = bg, fromDay = day - 1))
     }

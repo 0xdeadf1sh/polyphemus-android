@@ -36,7 +36,6 @@ pub struct StatSample {
     pub bolus_u: Option<f64>,
     pub basal_u: Option<f64>,
     pub steps: Option<i64>,
-    pub mood: Option<i32>,
 }
 
 /// Time-weighted band fractions sum to 1; 54/250 cuts clamp to target edge to stay disjoint.
@@ -83,14 +82,6 @@ pub struct ClinicalCuts {
 #[uniffi::export]
 pub fn clinical_cuts() -> ClinicalCuts {
     ClinicalCuts { very_low_mgdl: VERY_LOW, very_high_mgdl: VERY_HIGH }
-}
-
-#[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct MoodSummary {
-    pub mean: f64,
-    pub n: u32,
-    pub min: i32,
-    pub max: i32,
 }
 
 /// Sample-count TIR/TBR/TAR per fixed 6h bucket, not time-weighted; empty buckets carry n == 0.
@@ -173,8 +164,6 @@ pub struct AdvancedStats {
     pub bolus_basal_ratio: f64,
     /// `None` if no sample carried steps.
     pub mean_steps: Option<f64>,
-    /// `None` if no sample carried a mood.
-    pub mood: Option<MoodSummary>,
     /// One entry per populated bin, ascending.
     pub agp: Vec<AgpBin>,
     pub modd: f64,
@@ -227,7 +216,6 @@ impl AdvancedStats {
             tdd: 0.0,
             bolus_basal_ratio: 0.0,
             mean_steps: None,
-            mood: None,
             agp: Vec::new(),
             modd: 0.0,
             conga1: 0.0,
@@ -673,19 +661,6 @@ pub fn advanced_stats(
     let mean_steps =
         if step_vals.is_empty() { None } else { Some(step_vals.iter().sum::<f64>() / step_vals.len() as f64) };
 
-    let mood_vals: Vec<i32> = all.iter().filter_map(|s| s.mood).collect();
-    let mood = if mood_vals.is_empty() {
-        None
-    } else {
-        let n_m = mood_vals.len();
-        Some(MoodSummary {
-            mean: mood_vals.iter().map(|&m| m as f64).sum::<f64>() / n_m as f64,
-            n: n_m as u32,
-            min: *mood_vals.iter().min().unwrap(),
-            max: *mood_vals.iter().max().unwrap(),
-        })
-    };
-
     let bin_width = DAY_MIN / agp_bins; // minutes per bin
     let mut buckets: Vec<Vec<f64>> = vec![Vec::new(); agp_bins as usize];
     for s in &valid {
@@ -767,7 +742,6 @@ pub fn advanced_stats(
         tdd,
         bolus_basal_ratio,
         mean_steps,
-        mood,
         agp,
         modd: modd_v,
         conga1,
@@ -813,7 +787,6 @@ mod tests {
                 bolus_u: opt_f(&s["bolus_u"]),
                 basal_u: opt_f(&s["basal_u"]),
                 steps: s["steps"].as_i64(),
-                mood: s["mood"].as_i64().map(|m| m as i32),
             })
             .collect()
     }
@@ -867,12 +840,6 @@ mod tests {
         close(out.tdd, e["tdd"].as_f64().unwrap(), 1e-6, "tdd");
         close(out.bolus_basal_ratio, e["bolus_basal_ratio"].as_f64().unwrap(), 1e-9, "bolus_basal_ratio");
         close(out.mean_steps.unwrap(), e["mean_steps"].as_f64().unwrap(), 1e-9, "mean_steps");
-        let m = out.mood.unwrap();
-        let em = &e["mood"];
-        close(m.mean, em["mean"].as_f64().unwrap(), 1e-9, "mood.mean");
-        assert_eq!(m.n, em["n"].as_u64().unwrap() as u32);
-        assert_eq!(m.min, em["min"].as_i64().unwrap() as i32);
-        assert_eq!(m.max, em["max"].as_i64().unwrap() as i32);
 
         let ea = e["agp"].as_array().unwrap();
         assert_eq!(out.agp.len(), ea.len(), "agp bin count");
@@ -963,7 +930,7 @@ mod tests {
     }
 
     fn s(ts_ms: i64, bg: f64) -> StatSample {
-        StatSample { ts_ms, tz_offset_min: 0, bg_mgdl: bg, carbs_g: None, bolus_u: None, basal_u: None, steps: None, mood: None }
+        StatSample { ts_ms, tz_offset_min: 0, bg_mgdl: bg, carbs_g: None, bolus_u: None, basal_u: None, steps: None }
     }
 
     #[test]
@@ -1047,7 +1014,6 @@ mod tests {
                 bolus_u: None,
                 basal_u: None,
                 steps: None,
-                mood: None,
             })
             .collect();
         let s = advanced_stats(lows, 70, 180, 24).unwrap();
@@ -1065,7 +1031,6 @@ mod tests {
                 bolus_u: None,
                 basal_u: None,
                 steps: None,
-                mood: None,
             })
             .collect();
         let s = advanced_stats(highs, 70, 180, 24).unwrap();
@@ -1107,7 +1072,6 @@ mod tests {
                 bolus_u: None,
                 basal_u: None,
                 steps: None,
-                mood: None,
             })
             .collect();
         let s = advanced_stats(samples, 70, 180, 2).unwrap();
@@ -1126,9 +1090,9 @@ mod tests {
         // 100, 100 five min apart, then a 6h-later 300; without the clamp it'd carry all 6h weight.
         let s = advanced_stats(
             vec![
-                StatSample { ts_ms: 0, tz_offset_min: 0, bg_mgdl: 100.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None, mood: None },
-                StatSample { ts_ms: 300_000, tz_offset_min: 0, bg_mgdl: 100.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None, mood: None },
-                StatSample { ts_ms: 300_000 + 6 * 3_600_000, tz_offset_min: 0, bg_mgdl: 300.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None, mood: None },
+                StatSample { ts_ms: 0, tz_offset_min: 0, bg_mgdl: 100.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None },
+                StatSample { ts_ms: 300_000, tz_offset_min: 0, bg_mgdl: 100.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None },
+                StatSample { ts_ms: 300_000 + 6 * 3_600_000, tz_offset_min: 0, bg_mgdl: 300.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None },
             ],
             70,
             180,
@@ -1147,10 +1111,10 @@ mod tests {
     fn empty_and_degenerate_are_total() {
         let s = advanced_stats(vec![], 70, 180, 24).unwrap();
         assert_eq!(s.n_samples, 0);
-        assert!(s.agp.is_empty() && s.mean_steps.is_none() && s.mood.is_none());
+        assert!(s.agp.is_empty() && s.mean_steps.is_none());
         let bad = vec![
-            StatSample { ts_ms: 0, tz_offset_min: 0, bg_mgdl: f64::NAN, carbs_g: Some(1.0), bolus_u: None, basal_u: None, steps: None, mood: None },
-            StatSample { ts_ms: 1, tz_offset_min: 0, bg_mgdl: -5.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None, mood: None },
+            StatSample { ts_ms: 0, tz_offset_min: 0, bg_mgdl: f64::NAN, carbs_g: Some(1.0), bolus_u: None, basal_u: None, steps: None },
+            StatSample { ts_ms: 1, tz_offset_min: 0, bg_mgdl: -5.0, carbs_g: None, bolus_u: None, basal_u: None, steps: None },
         ];
         let s = advanced_stats(bad, 70, 180, 24).unwrap();
         assert_eq!(s.n_samples, 0);
@@ -1165,7 +1129,6 @@ mod tests {
             bolus_u: None,
             basal_u: None,
             steps: Some(10),
-            mood: Some(3),
         }];
         let s = advanced_stats(one, 70, 180, 24).unwrap();
         assert_eq!(s.n_samples, 1);
@@ -1183,7 +1146,6 @@ mod tests {
             bolus_u: None,
             basal_u: None,
             steps: None,
-            mood: None,
         }
     }
 
@@ -1319,7 +1281,6 @@ mod tests {
             bolus_u: None,
             basal_u: None,
             steps: None,
-            mood: None,
         }];
         assert!(advanced_stats(one.clone(), 180, 70, 24).is_err(), "low>high");
         assert!(advanced_stats(one.clone(), 100, 100, 24).is_err(), "low==high");

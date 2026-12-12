@@ -876,6 +876,26 @@ object MigrationRunner {
         }
     }
 
+    // Rebuilt, not ALTER … DROP COLUMN: that needs SQLite 3.35, and API 31 ships 3.32.
+    internal val SQL_42_43_DROP_MOOD: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `sample_new` (`ts` INTEGER NOT NULL, `tzOffsetMin` INTEGER NOT NULL, " +
+            "`bgMgdl` INTEGER, `bgSource` TEXT, `bgProvenance` TEXT, `bgFlag` TEXT, `bgMeasuredAtMs` INTEGER, " +
+            "`steps` INTEGER, `hr` INTEGER, `sleep` INTEGER, `exercise` REAL, `updatedAt` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`ts`))",
+        "INSERT INTO `sample_new` (`ts`,`tzOffsetMin`,`bgMgdl`,`bgSource`,`bgProvenance`,`bgFlag`," +
+            "`bgMeasuredAtMs`,`steps`,`hr`,`sleep`,`exercise`,`updatedAt`) " +
+            "SELECT `ts`,`tzOffsetMin`,`bgMgdl`,`bgSource`,`bgProvenance`,`bgFlag`," +
+            "`bgMeasuredAtMs`,`steps`,`hr`,`sleep`,`exercise`,`updatedAt` FROM `sample`",
+        "DROP TABLE `sample`",
+        "ALTER TABLE `sample_new` RENAME TO `sample`",
+    )
+
+    val MIGRATION_42_43 = object : Migration(42, 43) {
+        override fun migrate(connection: SQLiteConnection) {
+            SQL_42_43_DROP_MOOD.forEach(connection::execSQL)
+        }
+    }
+
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -918,6 +938,7 @@ object MigrationRunner {
         MIGRATION_39_40,
         MIGRATION_40_41,
         MIGRATION_41_42,
+        MIGRATION_42_43,
     )
 
     fun <T : RoomDatabase> configure(builder: RoomDatabase.Builder<T>): RoomDatabase.Builder<T> =
