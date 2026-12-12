@@ -1904,8 +1904,9 @@ private fun PolyphemusNavHost(
                 .collectAsState(emptyList())
             val totals = remember(intake) { dailyMealTotals(intake).takeLast(MEAL_TOTAL_DAYS) }
 
+            val diabetic by container.settingsStore.diabeticMode.collectAsState(false)
             MealsScreen(
-                iobCob = iobCob,
+                iobCob = iobCob.takeIf { diabetic },
                 sensitivity = sensitivity,
                 unit = glucoseUnit,
                 recentMeals = recent,
