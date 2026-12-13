@@ -1,6 +1,11 @@
 package com.polyphemus.feature.twin
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -87,43 +92,56 @@ fun TwinScreen(
 
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (effective != null) {
-                Box(Modifier.alpha(chrome)) {
-                    TwinTraitBar(
-                        effective,
-                        selected = trait.takeIf { editing },
-                        edited = edited,
-                        onPick = {
-                            haptics.perform(HapticEvent.Tap)
-                            editing = !(editing && trait == it)
-                            trait = it
-                        },
-                        enabled = true,
-                    )
-                }
-            }
-            TwinView(
-                effective,
-                Modifier.fillMaxWidth().weight(1f),
-                sensors = sensors,
-                staleAfterMs = staleAfterMs,
-                run = runner,
-            )
             Box(Modifier.alpha(chrome)) {
-                if (editing && effective != null) {
-                    BackHandler(enabled = session == null) { editing = false }
-                    TwinEditBar(
+                TwinTraitBar(
+                    effective,
+                    selected = trait.takeIf { editing },
+                    edited = edited,
+                    onPick = {
+                        haptics.perform(HapticEvent.Tap)
+                        editing = !(editing && trait == it)
+                        trait = it
+                    },
+                    enabled = true,
+                )
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                TwinView(
+                    effective,
+                    Modifier.fillMaxSize(),
+                    sensors = sensors,
+                    staleAfterMs = staleAfterMs,
+                    run = runner,
+                )
+                // Over the view, not beside it: the surface the body draws on never resizes.
+                androidx.compose.animation.AnimatedVisibility(
+                    editing && session == null,
+                    Modifier.align(Alignment.TopCenter),
+                    enter = fadeIn(tween(220)) + slideInVertically(tween(260)) { -it / 3 },
+                    exit = fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 3 },
+                ) {
+                    BackHandler { editing = false }
+                    TwinEditPanel(
                         selected = trait,
-                        value = effective[trait] ?: trait.mid(),
+                        value = effective?.get(trait) ?: trait.start(),
                         edited = edited,
                         onDrag = { draft[trait.key] = it },
-                        onCommit = { draft[trait.key]?.let { onOverride(trait.key, it) } },
+                        onCommit = {
+                            draft[trait.key]?.let {
+                                val v = trait.snap(it)
+                                draft[trait.key] = v
+                                onOverride(trait.key, v)
+                            }
+                        },
                         onReset = {
                             draft.clear()
                             onResetOverrides()
                         },
                     )
-                } else {
+                }
+            }
+            Box(Modifier.alpha(chrome)) {
+                Column {
                     val style = iconStyleForTheme(LocalPolyphemusSemantics.current.id)
                     TwinToolbar(
                         listOf(

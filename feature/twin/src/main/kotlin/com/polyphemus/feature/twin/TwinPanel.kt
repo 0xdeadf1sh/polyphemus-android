@@ -37,10 +37,10 @@ internal class PanelAction(
     val enabled: Boolean = true,
 )
 
-/** Editable traits, above the body; a tap opens the editor on that trait, a second closes it. */
+/** Editable traits, by name until set; a tap opens that trait's dial, a second closes it. */
 @Composable
 internal fun TwinTraitBar(
-    scan: TwinScan,
+    scan: TwinScan?,
     selected: TwinTrait?,
     edited: Set<String>,
     onPick: (TwinTrait) -> Unit,
@@ -51,7 +51,7 @@ internal fun TwinTraitBar(
     ChipRow(modifier) {
         EDITABLE.forEach { t ->
             val on = t == selected
-            val label = formatTrait(t, scan[t]) + if (t.key in edited) " *" else ""
+            val label = formatTrait(t, scan?.get(t)) + if (t.key in edited) " *" else ""
             Chip(label, if (on) cs.secondary else cs.primary, { onPick(t) }, enabled, selected = on)
         }
     }
@@ -117,7 +117,7 @@ private fun Chip(
 
 @Composable
 private fun formatTrait(t: TwinTrait, v: Double?): String = when {
-    v == null -> "-"
+    v == null -> traitName(t)
     t == TwinTrait.SEX -> "%.2f P(male)".format(Locale.ROOT, v)
     t == TwinTrait.MUSCLE -> stringResource(R.string.twin_trait_muscle, "%.2f".format(Locale.ROOT, v))
     else -> "%.1f %s".format(Locale.ROOT, v, t.unit)
