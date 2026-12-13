@@ -210,7 +210,7 @@ class SettingsStore(
     suspend fun setOffline(on: Boolean) = put(K_OFFLINE, if (on) "1" else "0")
 
     // Not exportable, like Offline. Encrypted analysis: off until switched on.
-    val analyze: Flow<Boolean> = boolFlow(AnalyzeKeys.ENABLED, false)
+    val analyze: Flow<Boolean> = boolFlow(AnalyzeKeys.ENABLED, true)
     suspend fun setAnalyze(on: Boolean) = put(AnalyzeKeys.ENABLED, if (on) "1" else "0")
     val analyzeUrl: Flow<String?> = repository.observeKv(AnalyzeKeys.URL).map { it?.ifBlank { null } }
     val analyzeCleartext: Flow<Boolean> = repository.observeKv(AnalyzeKeys.CLEARTEXT_HOST).map { !it.isNullOrBlank() }

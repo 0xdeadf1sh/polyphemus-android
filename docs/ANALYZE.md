@@ -6,7 +6,7 @@ homomorphic encryption scheme, through [OpenFHE](https://github.com/openfheorg/o
 
 ## How it works
 
-1. **Access code.** Analysis is off by default. Turning it on takes the server's address, set
+1. **Access code.** Analysis is on by default and sends nothing until it has the server's address, set
    under **Analysis server** in Settings, and a six-digit access code, entered under
    **Settings → Polyphemus server settings**.
 2. **Models.** The phone downloads the server's model packs and checks each file's SHA-256 before use.

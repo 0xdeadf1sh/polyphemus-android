@@ -6,7 +6,7 @@ import com.polyphemus.core.common.serverUrlValid
 
 /** One copy of each kv key. */
 object AnalyzeKeys {
-    /** The privacy switch; off unless "1". */
+    /** The privacy switch; on unless "0". */
     const val ENABLED = "privacy.analyze"
     const val URL = "analyze.url"
     const val CLEARTEXT_HOST = "analyze.cleartext_host"
@@ -26,7 +26,7 @@ class AnalyzeSettings(
     private val putKv: suspend (String, String, Long) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    suspend fun enabled(): Boolean = getKv(AnalyzeKeys.ENABLED) == "1"
+    suspend fun enabled(): Boolean = getKv(AnalyzeKeys.ENABLED) != "0"
 
     suspend fun url(): String? = getKv(AnalyzeKeys.URL)?.takeIf { it.isNotBlank() }
 
