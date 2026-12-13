@@ -105,6 +105,9 @@
     <string name="twin_intro_done">Done</string>
     <string name="twin_intro_welcome">WELCOME TO</string>
     <string name="twin_intro_pitch">Using homomorphic encryption, Polyphemus can analyze your health without seeing it.</string>
+    <string name="twin_intro_cipher_phone">Encrypted on the phone</string>
+    <string name="twin_intro_cipher_server">Server computes blind</string>
+    <string name="twin_intro_cipher_back">Only this phone decrypts</string>
     <string name="twin_intro_analysis">Encrypted analysis</string>
     <string name="twin_intro_analysis_sub">Results open only on this phone</string>
     <string name="twin_intro_scan_sub">Leaves the phone encrypted</string>

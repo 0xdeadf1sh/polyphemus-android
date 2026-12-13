@@ -101,6 +101,9 @@
     <string name="twin_intro_done">Fertig</string>
     <string name="twin_intro_welcome">WILLKOMMEN BEI</string>
     <string name="twin_intro_pitch">Mit homomorpher Verschlüsselung wertet Polyphemus die Gesundheit aus, ohne sie zu sehen.</string>
+    <string name="twin_intro_cipher_phone">Auf dem Handy verschlüsselt</string>
+    <string name="twin_intro_cipher_server">Server rechnet blind</string>
+    <string name="twin_intro_cipher_back">Nur dieses Handy entschlüsselt</string>
     <string name="twin_intro_analysis">Verschlüsselte Analyse</string>
     <string name="twin_intro_analysis_sub">Ergebnisse öffnet nur dieses Handy</string>
     <string name="twin_intro_scan_sub">Verlässt das Handy verschlüsselt</string>

@@ -257,12 +257,27 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                         .padding(start = 24.dp, end = 24.dp, top = 22.dp)
                         .graphicsLayer { alpha = if (step == IntroStep.PITCH) 0f else 1f },
                 )
-                Spacer(Modifier.weight(1f))
+                val since = { if (animate) clock.floatValue - stepAt.floatValue else SETTLED_S }
+                if (step == IntroStep.PITCH) {
+                    // All the room the panel leaves, with the part now playing named under it.
+                    val phase by remember(animate) { derivedStateOf { sealPhase(since()) } }
+                    SealedLoop(
+                        { clock.floatValue },
+                        since,
+                        Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                    )
+                    DecodeText(
+                        stringResource(CAPTIONS[phase]),
+                        TextStyle(fontFamily = mono, fontSize = 13.sp, letterSpacing = 1.sp),
+                        cs.secondary,
+                        Modifier.align(Alignment.CenterHorizontally),
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 Panel(step.ordinal, TITLES[step], bg) {
                     when (step) {
                         IntroStep.PITCH -> {
-                            val since = { if (animate) clock.floatValue - stepAt.floatValue else SETTLED_S }
-                            SealedLoop({ clock.floatValue }, since, Modifier.fillMaxWidth().height(132.dp))
                             DecodeText(
                                 stringResource(R.string.twin_intro_pitch),
                                 MaterialTheme.typography.titleLarge,
@@ -642,6 +657,13 @@ private val FEATURES = listOf(
     R.string.twin_intro_scan to R.string.twin_intro_scan_sub,
     R.string.twin_intro_twin to R.string.twin_intro_twin_sub,
     R.string.twin_intro_forecast to R.string.twin_intro_forecast_sub,
+)
+
+/** What each part of the sealed exchange is called, in the order sealPhase counts them. */
+private val CAPTIONS = listOf(
+    R.string.twin_intro_cipher_phone,
+    R.string.twin_intro_cipher_server,
+    R.string.twin_intro_cipher_back,
 )
 
 private val TITLES = mapOf(

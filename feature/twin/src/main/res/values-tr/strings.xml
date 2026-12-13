@@ -101,6 +101,9 @@
     <string name="twin_intro_done">Bitti</string>
     <string name="twin_intro_welcome">HOŞ GELDİNİZ</string>
     <string name="twin_intro_pitch">Homomorfik şifreleme sayesinde Polyphemus, sağlığınızı görmeden analiz edebilir.</string>
+    <string name="twin_intro_cipher_phone">Telefonda şifrelenir</string>
+    <string name="twin_intro_cipher_server">Sunucu görmeden hesaplar</string>
+    <string name="twin_intro_cipher_back">Yalnızca bu telefon çözer</string>
     <string name="twin_intro_analysis">Şifreli analiz</string>
     <string name="twin_intro_analysis_sub">Sonuçları yalnızca bu telefon açar</string>
     <string name="twin_intro_scan_sub">Telefondan şifreli çıkar</string>
