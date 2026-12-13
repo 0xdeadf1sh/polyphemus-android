@@ -8,14 +8,12 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -32,7 +30,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -51,15 +48,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What the overlay draws this frame; lengths in the unit the trait is stored in. */
-internal class HudState(
-    val step: IntroStep,
-    val beat: Int,
-    /** The findings the analysis beat calls out, head to waist. */
-    val labels: List<String>,
-    val cm: Float,
-    val kg: Float,
-    val blocked: Boolean,
-)
+internal class HudState(val step: IntroStep, val cm: Float, val kg: Float, val blocked: Boolean)
 
 /** Text resolves left to right out of scrambled hex, once per new [text]. */
 @Composable
@@ -101,22 +90,6 @@ internal fun scrambled(text: String, p: Float): String {
         append(text, 0, n)
         repeat(minOf(text.length - n, 3)) { k ->
             append(if (text[n + k] == ' ') ' ' else GLYPHS[(introHash(seed, k) * GLYPHS.length).toInt().coerceIn(0, GLYPHS.length - 1)])
-        }
-    }
-}
-
-/** A start-up log typed out line by line; [since] is seconds since it began. */
-@Composable
-internal fun BootLog(since: () -> Float, modifier: Modifier = Modifier) {
-    val typed by remember { derivedStateOf { (since() * BOOT_CPS).toInt() } }
-    val style = TextStyle(fontFamily = LocalPolyphemusFonts.current.mono, fontSize = 11.sp, lineHeight = 17.sp)
-    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
-    Column(modifier) {
-        var before = 0
-        BOOT_LINES.forEach { line ->
-            val n = (typed - before).coerceIn(0, line.length)
-            before += line.length
-            if (n > 0) Text(if (n < line.length) line.substring(0, n) + "_" else line, style = style, color = color)
         }
     }
 }
@@ -180,7 +153,7 @@ internal fun IntroFrame(now: () -> Float, modifier: Modifier = Modifier) {
     Canvas(modifier) { frame(now(), c) }
 }
 
-/** The intro's overlay, in the twin view's own pixels; [now] and [since] are seconds. */
+/** The measuring overlay, in the twin view's own pixels; [now] and [since] are seconds. */
 @Composable
 internal fun IntroHud(hud: HudState, stage: TwinStage, now: () -> Float, since: () -> Float, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -188,23 +161,10 @@ internal fun IntroHud(hud: HudState, stage: TwinStage, now: () -> Float, since: 
     val mono = LocalPolyphemusFonts.current.mono
     val small = TextStyle(color = cs.primary, fontFamily = mono, fontSize = 11.sp)
     val tag = TextStyle(color = cs.secondary, fontFamily = mono, fontSize = 15.sp)
-    val hex = remember(mono) {
-        val style = TextStyle(fontFamily = mono, fontSize = 13.sp)
-        GLYPHS.map { measurer.measure(it.toString(), style) }
-    }
-    val ink = Ink(cs.primary, cs.secondary, cs.error)
     Canvas(modifier) {
         val t = now()
         val u = since()
         frame(t, cs.primary)
-        if (hud.step == IntroStep.PITCH) {
-            pitch(hud.beat, t, u, ink, hex)
-            return@Canvas
-        }
-        if (hud.step == IntroStep.FEATURES && hud.beat == FEATURE_FORECAST) {
-            forecast(t, u, ink)
-            return@Canvas
-        }
         if (!stage.marked) return@Canvas
         val m = stage.marks
         val floor = Offset((m[0] * 0.5f + 0.5f) * size.width, (0.5f - m[1] * 0.5f) * size.height)
@@ -217,23 +177,188 @@ internal fun IntroHud(hud: HudState, stage: TwinStage, now: () -> Float, since: 
             IntroStep.WEIGHT -> girth(probe, bodyPx, hud.kg, t, reveal, cs.primary, cs.secondary)
             IntroStep.AGE -> reticle(probe, bodyPx * 0.085f, t, reveal, cs.primary)
             IntroStep.SCAN -> reticle(probe, bodyPx * 0.1f, t, reveal, if (hud.blocked) cs.error else cs.secondary)
-            IntroStep.FEATURES -> when (hud.beat) {
-                FEATURE_ANALYSIS -> hud.labels.forEachIndexed { i, label ->
-                    val own = u - 0.3f - i * FINDING_GAP_S
-                    if (own <= 0f) return@forEachIndexed
-                    val at = Offset(floor.x + (crown.x - floor.x) * FINDING_AT[i], floor.y - bodyPx * FINDING_AT[i])
-                    val text = scrambled(label, ((own - 0.4f) / 0.7f).coerceIn(0f, 1f))
-                    callout(at, text, (own / 0.4f).coerceIn(0f, 1f), i % 2 == 0, cs.secondary, measurer, tag)
-                }
-                FEATURE_SCAN -> reticle(probe, bodyPx * 0.1f, t, reveal, cs.secondary)
-                else -> Unit
-            }
             else -> Unit
         }
     }
 }
 
-private class Ink(val line: Color, val accent: Color, val bad: Color)
+/** Loops: a heartbeat is sealed on the phone, computed on by a blind server, opened back here. */
+@Composable
+internal fun SealedLoop(now: () -> Float, since: () -> Float, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer(cacheSize = 16)
+    val mono = LocalPolyphemusFonts.current.mono
+    val hex = remember(mono) {
+        val style = TextStyle(fontFamily = mono, fontSize = 13.sp)
+        GLYPHS.map { measurer.measure(it.toString(), style) }
+    }
+    Canvas(modifier) {
+        val t = now()
+        val u = since()
+        val line = cs.primary
+        val accent = cs.secondary
+        val cy = size.height / 2f
+        val ph = size.height * 0.47f
+        val pw = ph / 1.7f
+        val box = size.height * 0.3f
+        val phone = Offset(pw + 2.dp.toPx(), cy)
+        val server = Offset(size.width - box - 12.dp.toPx(), cy)
+        val enter = ease((u / 0.7f).coerceIn(0f, 1f))
+        val s = u % SEAL_S
+        val out = ((s - 0.4f) / 1.5f).coerceIn(0f, 1f)
+        val back = ((s - 3.6f) / 1.3f).coerceIn(0f, 1f)
+        val busy = out >= 1f && back <= 0f
+        val opened = back >= 1f
+        val fade = 1f - ((s - (SEAL_S - 0.4f)) / 0.4f).coerceIn(0f, 1f)
+
+        drawRoundRect(
+            line.copy(alpha = 0.9f * enter),
+            topLeft = Offset(phone.x - pw, phone.y - ph),
+            size = Size(pw * 2f, ph * 2f),
+            cornerRadius = CornerRadius(9.dp.toPx()),
+            style = Stroke(1.5.dp.toPx()),
+        )
+        pulseTrace(Offset(phone.x, phone.y - ph * 0.3f), pw * 0.8f, ph * 0.3f, t, line.copy(alpha = enter))
+        for (k in 0 until 3) {
+            val y = phone.y + ph * (0.28f + k * 0.2f)
+            val x = phone.x - pw * 0.75f
+            val len = pw * (1.5f - k * 0.35f)
+            if (opened) {
+                drawLine(accent.copy(alpha = fade), Offset(x, y), Offset(x + len, y), strokeWidth = 4.dp.toPx())
+            } else {
+                drawLine(line.copy(alpha = 0.3f * enter), Offset(x, y), Offset(x + len, y), strokeWidth = 2.dp.toPx())
+            }
+        }
+        if (opened) {
+            val k = ((s - 4.9f) / 0.8f).coerceIn(0f, 1f)
+            val grow = 10.dp.toPx() * k
+            drawRoundRect(
+                accent.copy(alpha = (1f - k) * 0.8f),
+                topLeft = Offset(phone.x - pw - grow, phone.y - ph - grow),
+                size = Size((pw + grow) * 2f, (ph + grow) * 2f),
+                cornerRadius = CornerRadius(12.dp.toPx()),
+                style = Stroke(2.dp.toPx()),
+            )
+        }
+
+        val tone = if (busy) accent else line
+        drawRoundRect(
+            tone.copy(alpha = 0.9f * enter),
+            topLeft = Offset(server.x - box, server.y - box),
+            size = Size(box * 2f, box * 2f),
+            cornerRadius = CornerRadius(4.dp.toPx()),
+            style = Stroke(1.5.dp.toPx()),
+        )
+        shutEye(Offset(server.x, server.y - box * 0.32f), box * 0.5f, tone.copy(alpha = enter))
+        if (out > 0.6f) {
+            for (k in 0 until 4) {
+                val g = hex[(introHash(k, (t * if (busy) 14f else 3f).toInt()) * hex.size).toInt().coerceIn(0, hex.size - 1)]
+                val x = server.x + (k - 1.5f) * 13.dp.toPx()
+                drawText(g, color = tone, topLeft = Offset(x - g.size.width / 2f, server.y + box * 0.5f - g.size.height / 2f), alpha = fade)
+            }
+        }
+        if (busy) {
+            rotate(t * 90f, server) {
+                val dash = PathEffect.dashPathEffect(floatArrayOf(12.dp.toPx(), 9.dp.toPx()))
+                drawCircle(accent.copy(alpha = 0.7f), box * 1.32f, server, style = Stroke(1.5.dp.toPx(), pathEffect = dash))
+            }
+        }
+
+        val from = phone.x + pw + 6.dp.toPx()
+        val to = server.x - box - 6.dp.toPx()
+        drawLine(line.copy(alpha = 0.25f * enter), Offset(from, cy), Offset(to, cy), strokeWidth = 1.dp.toPx())
+        // The lock every packet passes on its way out.
+        val gate = from + (to - from) * 0.22f
+        padlock(Offset(gate, cy), 7.dp.toPx(), accent.copy(alpha = enter))
+        val going = out > 0f && out < 1f
+        val coming = back > 0f && back < 1f
+        if (!going && !coming) return@Canvas
+        for (n in 0 until PACKETS) {
+            val q = ((if (going) out else back) * 1.5f - n * 0.08f).coerceIn(0f, 1f)
+            if (q <= 0f || q >= 1f) continue
+            val x = if (going) from + (to - from) * ease(q) else to - (to - from) * ease(q)
+            if (abs(x - gate) < 11.dp.toPx()) continue
+            if (x < gate) {
+                drawCircle(if (going) line else accent, 3.dp.toPx(), Offset(x, cy))
+            } else {
+                val g = hex[(introHash(n, (t * 10f).toInt()) * hex.size).toInt().coerceIn(0, hex.size - 1)]
+                drawText(g, color = if (going) line else accent, topLeft = Offset(x - g.size.width / 2f, cy - g.size.height / 2f))
+            }
+        }
+    }
+}
+
+/** A small moving mark for one feature row, in the order of the FEATURE_ indices. */
+@Composable
+internal fun FeatureGlyph(kind: Int, now: () -> Float, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Canvas(modifier) {
+        val t = now()
+        val c = cs.primary
+        val accent = cs.secondary
+        val mid = Offset(size.width / 2f, size.height / 2f)
+        val r = size.minDimension / 2f
+        val w = 1.5.dp.toPx()
+        when (kind) {
+            FEATURE_ANALYSIS -> {
+                padlock(Offset(mid.x, mid.y + r * 0.1f), r * 0.5f, c)
+                rotate(t * 60f, mid) {
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(r * 0.5f, r * 0.4f))
+                    drawCircle(accent.copy(alpha = 0.8f), r * 0.94f, mid, style = Stroke(w, pathEffect = dash))
+                }
+            }
+            FEATURE_SCAN -> {
+                val h = r * 0.82f
+                val arm = h * 0.4f
+                for (sx in -1..1 step 2) for (sy in -1..1 step 2) {
+                    val p = Offset(mid.x + sx * h, mid.y + sy * h)
+                    drawLine(c, p, Offset(p.x - sx * arm, p.y), strokeWidth = w)
+                    drawLine(c, p, Offset(p.x, p.y - sy * arm), strokeWidth = w)
+                }
+                drawOval(c, Offset(mid.x - r * 0.36f, mid.y - r * 0.48f), Size(r * 0.72f, r * 0.96f), style = Stroke(w))
+                val y = mid.y + h * 0.8f * sin(t * 2.4f)
+                drawLine(accent, Offset(mid.x - h, y), Offset(mid.x + h, y), strokeWidth = 2.dp.toPx())
+            }
+            FEATURE_TWIN -> {
+                // A torso that breathes between narrow and wide, as the twin does between bodies.
+                val k = 0.5f + 0.5f * sin(t * 1.8f)
+                val half = r * (0.26f + 0.2f * k)
+                drawCircle(c, r * 0.2f, Offset(mid.x, mid.y - r * 0.68f), style = Stroke(w))
+                drawRoundRect(
+                    c,
+                    topLeft = Offset(mid.x - half, mid.y - r * 0.38f),
+                    size = Size(half * 2f, r * 0.8f),
+                    cornerRadius = CornerRadius(r * 0.16f),
+                    style = Stroke(w),
+                )
+                for (sx in -1..1 step 2) {
+                    val x = mid.x + sx * half * 0.5f
+                    drawLine(c, Offset(x, mid.y + r * 0.42f), Offset(x, mid.y + r * 0.95f), strokeWidth = w, cap = StrokeCap.Round)
+                }
+                drawLine(accent, Offset(mid.x - half, mid.y), Offset(mid.x + half, mid.y), strokeWidth = 2.dp.toPx())
+            }
+            else -> {
+                fun level(f: Float) = mid.y - r * 0.5f * sin(f * 5f + t * 1.2f)
+                val past = Path()
+                val ahead = Path()
+                for (i in 0..12) {
+                    val f = i / 12f
+                    val x = mid.x - r + f * r * 2f
+                    if (i <= 7) {
+                        if (i == 0) past.moveTo(x, level(f)) else past.lineTo(x, level(f))
+                    }
+                    if (i >= 7) {
+                        if (i == 7) ahead.moveTo(x, level(f)) else ahead.lineTo(x, level(f))
+                    }
+                }
+                drawPath(past, c, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                val dash = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+                drawPath(ahead, accent, style = Stroke(2.dp.toPx(), pathEffect = dash))
+                drawCircle(accent, 2.5.dp.toPx(), Offset(mid.x - r + 7f / 12f * r * 2f, level(7f / 12f)))
+            }
+        }
+    }
+}
 
 private fun DrawScope.frame(t: Float, c: Color) {
     val inset = 14.dp.toPx()
@@ -323,147 +448,6 @@ private fun DrawScope.reticle(centre: Offset, half: Float, t: Float, reveal: Flo
     }
 }
 
-private fun DrawScope.callout(
-    anchor: Offset,
-    text: String,
-    reveal: Float,
-    right: Boolean,
-    c: Color,
-    measurer: TextMeasurer,
-    tag: TextStyle,
-) {
-    val dir = if (right) 1f else -1f
-    val elbow = Offset(anchor.x + dir * 40.dp.toPx() * reveal, anchor.y - 26.dp.toPx() * reveal)
-    val end = Offset(elbow.x + dir * 26.dp.toPx() * reveal, elbow.y)
-    val w = 1.5.dp.toPx()
-    drawCircle(c, 3.dp.toPx(), anchor)
-    drawCircle(c.copy(alpha = 0.3f), 9.dp.toPx() * reveal, anchor)
-    drawLine(c, anchor, elbow, strokeWidth = w)
-    drawLine(c, elbow, end, strokeWidth = w)
-    if (reveal < 1f || text.isEmpty()) return
-    val l = measurer.measure(text, tag)
-    val x = if (right) end.x + 8.dp.toPx() else end.x - 8.dp.toPx() - l.size.width
-    drawText(l, topLeft = Offset(x.coerceIn(0f, size.width - l.size.width), end.y - l.size.height / 2f))
-}
-
-/** Three beats: a phone holding a heartbeat, a server that reads it, a server that cannot. */
-private fun DrawScope.pitch(beat: Int, t: Float, u: Float, ink: Ink, hex: List<TextLayoutResult>) {
-    val cy = size.height * 0.31f
-    val away = if (beat == 0) 0f else if (beat == 1) ease((u / 0.8f).coerceIn(0f, 1f)) else 1f
-    val phone = Offset(size.width * (0.5f - 0.24f * away), cy)
-    val server = Offset(size.width * 0.77f, cy)
-    val enter = if (beat == 0) ease((u / 0.7f).coerceIn(0f, 1f)) else 1f
-    val pw = 50.dp.toPx() * (1.25f - 0.25f * away)
-    val ph = pw * 1.75f
-    val s = if (beat == 2) u % SEAL_S else 0f
-    val out = ((s - 0.5f) / 1.7f).coerceIn(0f, 1f)
-    val back = ((s - 4f) / 1.4f).coerceIn(0f, 1f)
-    val busy = beat == 2 && out >= 1f && back <= 0f
-    val opened = beat == 2 && back >= 1f
-    val fade = if (beat == 2) 1f - ((s - (SEAL_S - 0.4f)) / 0.4f).coerceIn(0f, 1f) else 1f
-
-    drawRoundRect(
-        ink.line.copy(alpha = 0.9f * enter),
-        topLeft = Offset(phone.x - pw, phone.y - ph),
-        size = Size(pw * 2f, ph * 2f),
-        cornerRadius = CornerRadius(10.dp.toPx()),
-        style = Stroke(1.5.dp.toPx()),
-    )
-    drawLine(
-        ink.line.copy(alpha = 0.6f * enter),
-        Offset(phone.x - pw * 0.25f, phone.y - ph + 7.dp.toPx()),
-        Offset(phone.x + pw * 0.25f, phone.y - ph + 7.dp.toPx()),
-        strokeWidth = 2.dp.toPx(),
-        cap = StrokeCap.Round,
-    )
-    pulseTrace(Offset(phone.x, phone.y - ph * 0.28f), pw * 0.8f, ph * 0.3f, t, ink.line.copy(alpha = enter))
-    for (k in 0 until 3) {
-        val y = phone.y + ph * (0.3f + k * 0.17f)
-        val x = phone.x - pw * 0.75f
-        val len = pw * (1.5f - k * 0.35f)
-        if (opened) {
-            drawLine(ink.accent.copy(alpha = fade), Offset(x, y), Offset(x + len, y), strokeWidth = 4.dp.toPx())
-        } else {
-            drawLine(ink.line.copy(alpha = 0.3f * enter), Offset(x, y), Offset(x + len, y), strokeWidth = 2.dp.toPx())
-        }
-    }
-    if (opened) {
-        val grow = 14.dp.toPx() * ((s - 5.4f) / 0.8f).coerceIn(0f, 1f)
-        drawRoundRect(
-            ink.accent.copy(alpha = (1f - grow / 14.dp.toPx()) * 0.8f),
-            topLeft = Offset(phone.x - pw - grow, phone.y - ph - grow),
-            size = Size((pw + grow) * 2f, (ph + grow) * 2f),
-            cornerRadius = CornerRadius(14.dp.toPx()),
-            style = Stroke(2.dp.toPx()),
-        )
-    }
-    if (beat == 0) return
-
-    val box = 36.dp.toPx()
-    val shown = away
-    val reads = beat == 1
-    val tone = if (reads) ink.bad else if (busy) ink.accent else ink.line
-    drawRoundRect(
-        tone.copy(alpha = 0.9f * shown),
-        topLeft = Offset(server.x - box, server.y - box),
-        size = Size(box * 2f, box * 2f),
-        cornerRadius = CornerRadius(4.dp.toPx()),
-        style = Stroke(1.5.dp.toPx()),
-    )
-    eye(Offset(server.x, server.y - box * 0.3f), box * 0.5f, reads, tone.copy(alpha = shown))
-    if (reads) {
-        // The server holds a copy of what it was sent: it has read it.
-        val seen = ((u - 1.6f) / 0.9f).coerceIn(0f, 1f)
-        pulseTrace(Offset(server.x, server.y + box * 0.5f), box * 0.75f, box * 0.32f, t, ink.bad.copy(alpha = seen))
-    } else if (out > 0.6f) {
-        for (k in 0 until 4) {
-            val g = hex[(introHash(k, (t * if (busy) 14f else 3f).toInt()) * hex.size).toInt().coerceIn(0, hex.size - 1)]
-            val x = server.x + (k - 1.5f) * 13.dp.toPx()
-            drawText(g, color = tone, topLeft = Offset(x - g.size.width / 2f, server.y + box * 0.5f - g.size.height / 2f), alpha = fade)
-        }
-    }
-    if (busy) {
-        rotate(t * 90f, server) {
-            drawCircle(
-                ink.accent.copy(alpha = 0.7f),
-                box * 1.4f,
-                server,
-                style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12.dp.toPx(), 9.dp.toPx()))),
-            )
-        }
-    }
-
-    val from = phone.x + pw + 6.dp.toPx()
-    val to = server.x - box - 6.dp.toPx()
-    drawLine(ink.line.copy(alpha = 0.25f * shown), Offset(from, cy), Offset(to, cy), strokeWidth = 1.dp.toPx())
-    if (shown < 1f) return
-    if (reads) {
-        for (n in 0 until PACKETS) {
-            val q = (t * 0.45f + n / PACKETS.toFloat()) % 1f
-            drawCircle(ink.line.copy(alpha = sin(q * 3.1416f)), 3.dp.toPx(), Offset(from + (to - from) * q, cy))
-        }
-        return
-    }
-    // The lock every packet passes on its way out.
-    val gate = from + 10.dp.toPx()
-    drawLine(ink.accent, Offset(gate, cy - 12.dp.toPx()), Offset(gate, cy + 12.dp.toPx()), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-    val going = out > 0f && out < 1f
-    val coming = back > 0f && back < 1f
-    if (!going && !coming) return
-    for (n in 0 until PACKETS) {
-        val k = if (going) out else back
-        val q = (k * 1.5f - n * 0.08f).coerceIn(0f, 1f)
-        if (q <= 0f || q >= 1f) continue
-        val x = if (going) from + (to - from) * ease(q) else to - (to - from) * ease(q)
-        if (going && x < gate) {
-            drawCircle(ink.line, 3.dp.toPx(), Offset(x, cy))
-        } else {
-            val g = hex[(introHash(n, (t * 10f).toInt()) * hex.size).toInt().coerceIn(0, hex.size - 1)]
-            drawText(g, color = if (going) ink.line else ink.accent, topLeft = Offset(x - g.size.width / 2f, cy - g.size.height / 2f))
-        }
-    }
-}
-
 /** A heartbeat trace running right to left through a box [halfW] by [amp] around [centre]. */
 private fun DrawScope.pulseTrace(centre: Offset, halfW: Float, amp: Float, t: Float, c: Color) {
     if (c.alpha <= 0f) return
@@ -488,17 +472,10 @@ private fun beatShape(p: Float): Float {
     return 0f
 }
 
-/** An eye [half] wide each side of [centre]: open with a pupil, or shut with lashes. */
-private fun DrawScope.eye(centre: Offset, half: Float, open: Boolean, c: Color) {
-    val stroke = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+/** A shut eye [half] wide each side of [centre]: one lid and its lashes. */
+private fun DrawScope.shutEye(centre: Offset, half: Float, c: Color) {
     val lid = Size(half * 2f, half * 1.5f)
-    // The lower lid: the bottom of an oval that sits above the centre.
-    drawArc(c, 20f, 140f, false, Offset(centre.x - half, centre.y - half * 1.1f), lid, style = stroke)
-    if (open) {
-        drawArc(c, 200f, 140f, false, Offset(centre.x - half, centre.y - half * 0.4f), lid, style = stroke)
-        drawCircle(c, half * 0.26f, centre)
-        return
-    }
+    drawArc(c, 20f, 140f, false, Offset(centre.x - half, centre.y - half * 1.1f), lid, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
     for (k in -2..2) {
         val x = centre.x + k * half * 0.36f
         val y = centre.y + half * (0.38f - abs(k) * 0.07f)
@@ -506,56 +483,18 @@ private fun DrawScope.eye(centre: Offset, half: Float, open: Boolean, c: Color) 
     }
 }
 
-/** A glucose trace drawn in from the left, then its forecast fanning out past now. */
-private fun DrawScope.forecast(t: Float, u: Float, ink: Ink) {
-    val left = 34.dp.toPx()
-    val right = size.width - 34.dp.toPx()
-    val mid = size.height * 0.34f
-    val amp = size.height * 0.09f
-    val nowAt = 0.58f
-    val drawn = ease((u / 1.4f).coerceIn(0f, 1f))
-    val fan = ease(((u - 1.4f) / 1.1f).coerceIn(0f, 1f))
-    val dots = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 6.dp.toPx()))
-    for (k in -1..1 step 2) {
-        val y = mid + k * amp * 1.5f
-        drawLine(ink.line.copy(alpha = 0.3f), Offset(left, y), Offset(right, y), strokeWidth = 1.dp.toPx(), pathEffect = dots)
-    }
-    fun x(f: Float) = left + (right - left) * f
-    fun level(f: Float) = mid - amp * (0.75f * sin(f * 5.2f + 0.6f) + 0.35f * sin(f * 11f))
-    val past = Path()
-    val steps = 60
-    for (i in 0..(drawn * steps).toInt()) {
-        val f = i / steps.toFloat() * nowAt
-        if (i == 0) past.moveTo(x(f), level(f)) else past.lineTo(x(f), level(f))
-    }
-    drawPath(past, ink.line, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    if (drawn < 1f) return
-    val at = Offset(x(nowAt), level(nowAt))
-    drawLine(ink.line.copy(alpha = 0.4f), Offset(at.x, mid - amp * 2f), Offset(at.x, mid + amp * 2f), strokeWidth = 1.dp.toPx())
-    drawCircle(ink.accent, 4.dp.toPx(), at)
-    drawCircle(ink.accent.copy(alpha = 0.3f), (8f + 3f * sin(t * 4f)).dp.toPx(), at)
-    val ahead = 40
-    val reach = (fan * ahead).toInt()
-    if (reach < 1) return
-    val band = Path()
-    val line = Path()
-    line.moveTo(at.x, at.y)
-    band.moveTo(at.x, at.y)
-    for (i in 1..reach) {
-        val g = i / ahead.toFloat()
-        val f = nowAt + g * (1f - nowAt)
-        line.lineTo(x(f), level(f))
-        band.lineTo(x(f), level(f) - amp * 0.9f * g)
-    }
-    for (i in reach downTo 1) {
-        val g = i / ahead.toFloat()
-        val f = nowAt + g * (1f - nowAt)
-        band.lineTo(x(f), level(f) + amp * 0.9f * g)
-    }
-    band.close()
-    drawPath(band, ink.accent.copy(alpha = 0.16f))
-    val dash = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 6.dp.toPx()))
-    drawPath(line, ink.accent, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, pathEffect = dash))
+/** A padlock [half] wide each side of [centre]: a filled body under a shackle. */
+private fun DrawScope.padlock(centre: Offset, half: Float, c: Color) {
+    drawRoundRect(c, Offset(centre.x - half, centre.y - half * 0.2f), Size(half * 2f, half * 1.5f), CornerRadius(half * 0.25f))
+    drawArc(
+        c,
+        180f,
+        180f,
+        false,
+        Offset(centre.x - half * 0.6f, centre.y - half * 1.1f),
+        Size(half * 1.2f, half * 1.6f),
+        style = Stroke(half * 0.3f),
+    )
 }
 
 private fun ease(x: Float): Float = x * x * (3f - 2f * x)
@@ -573,31 +512,15 @@ private const val PACKETS = 6
 private const val TRACE_N = 56
 
 /** One round of the sealed exchange: out, computed on, back, opened. */
-private const val SEAL_S = 6.8f
+private const val SEAL_S = 6.2f
 
 private val BEAT_X = floatArrayOf(0f, 0.08f, 0.13f, 0.18f, 0.22f, 0.25f, 0.29f, 0.33f, 0.42f, 0.5f, 0.58f, 1f)
 private val BEAT_Y = floatArrayOf(0f, 0f, 0.16f, 0f, -0.18f, 1f, -0.38f, 0f, 0f, 0.26f, 0f, 0f)
-
-private const val BOOT_CPS = 70f
-private val BOOT_LINES = listOf(
-    "> CORE ......... OK",
-    "> OPTICS ....... OK",
-    "> CIPHER ....... OK",
-    "> KEYS ......... LOCAL",
-    "> TWIN ......... OK",
-)
-
-/** Seconds the start-up log takes to type out. */
-internal val BOOT_LOG_S = BOOT_LINES.sumOf { it.length } / BOOT_CPS
 
 internal const val FEATURE_ANALYSIS = 0
 internal const val FEATURE_SCAN = 1
 internal const val FEATURE_TWIN = 2
 internal const val FEATURE_FORECAST = 3
-
-/** Where each finding is called out, as a share of stature, and the gap between them. */
-private val FINDING_AT = floatArrayOf(0.935f, 0.72f, 0.55f)
-private const val FINDING_GAP_S = 0.55f
 
 /** The middle of the face, as a share of stature. */
 internal const val FACE_AT = 0.935f

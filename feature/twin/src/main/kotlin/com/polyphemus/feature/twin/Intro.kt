@@ -35,7 +35,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +44,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -54,7 +52,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.polyphemus.core.design.HapticEvent
@@ -65,16 +62,14 @@ import com.polyphemus.core.design.PolyphemusEye
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import com.polyphemus.core.model.TwinScan
 import com.polyphemus.core.model.TwinTrait
-import com.polyphemus.core.model.TwinVital
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** In order. [BOOT] and [OUT] play alone; [PITCH] and [FEATURES] run in beats; the rest ask. */
-internal enum class IntroStep { BOOT, PITCH, FEATURES, SEX, AGE, HEIGHT, WEIGHT, GLUCOSE, SCAN, OUT }
+/** In order. [BOOT] and [OUT] play alone; [PITCH] is the one screen that tells; the rest ask. */
+internal enum class IntroStep { BOOT, PITCH, SEX, AGE, HEIGHT, WEIGHT, GLUCOSE, SCAN, OUT }
 
 /** Whether the analysis server answers now; [reason] is shown as is while [State.BLOCKED]. */
 class IntroLink(val state: State, val reason: String = "") {
@@ -104,9 +99,6 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
     val bg = LocalPolyphemusSemantics.current.background
     val mono = LocalPolyphemusFonts.current.mono
     var step by rememberSaveable { mutableStateOf(IntroStep.BOOT) }
-    var beat by rememberSaveable { mutableIntStateOf(0) }
-    // Beats play on by themselves until the user steps back through them.
-    var auto by rememberSaveable { mutableStateOf(true) }
     var scanAfter by remember { mutableStateOf(false) }
     var twinOn by remember { mutableStateOf(true) }
     val stage = remember { TwinStage() }
@@ -114,13 +106,9 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
     val clock = remember { mutableFloatStateOf(0f) }
     val stepAt = remember { mutableFloatStateOf(0f) }
     val draft = remember { mutableStateMapOf<String, Double>() }
-    // Shapes the twin shows off with; never stored.
-    val demo = remember { mutableStateMapOf<String, Double>() }
     val known = state.latest?.outputs.orEmpty() + state.overrides
     fun value(t: TwinTrait): Double = draft[t.key] ?: known[t.key] ?: DEFAULTS.getValue(t)
     val linked = state.link.state == IntroLink.State.OK
-    val faceBeat = step == IntroStep.FEATURES && beat == FEATURE_SCAN
-    val twinBeat = step == IntroStep.FEATURES && beat == FEATURE_TWIN
 
     SideEffect { stage.probe = if (step == IntroStep.WEIGHT) WAIST_AT else FACE_AT }
 
@@ -142,27 +130,14 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
     }
 
     fun forward() {
-        when {
-            beat < beatsOf(step) - 1 -> beat++
-            step == IntroStep.SCAN -> leave(false)
-            else -> {
-                step = IntroStep.entries[step.ordinal + 1]
-                beat = 0
-            }
-        }
+        if (step == IntroStep.SCAN) leave(false) else step = IntroStep.entries[step.ordinal + 1]
     }
 
     fun back() {
-        auto = false
-        if (beat > 0) {
-            beat--
-        } else if (step > IntroStep.PITCH) {
-            step = IntroStep.entries[step.ordinal - 1]
-            beat = beatsOf(step) - 1
-        }
+        if (step > IntroStep.PITCH) step = IntroStep.entries[step.ordinal - 1]
     }
 
-    LaunchedEffect(step, beat) {
+    LaunchedEffect(step) {
         stepAt.floatValue = clock.floatValue
         when (step) {
             IntroStep.BOOT -> {
@@ -186,18 +161,13 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                 if (step > IntroStep.PITCH) stage.pulses++
                 coroutineScope {
                     launch { d.ui.go(1f, 320, animate) }
-                    launch { d.scene(sceneOf(step, beat), animate) }
-                }
-                val hold = holdOf(step, beat)
-                if (auto && animate && hold > 0) {
-                    delay((hold - CUT_MS).toLong())
-                    forward()
+                    launch { d.scene(sceneOf(step), animate) }
                 }
             }
         }
     }
 
-    LaunchedEffect(step, faceBeat, linked, animate) {
+    LaunchedEffect(step, linked, animate) {
         if (!animate) {
             d.sweep.snapTo(-1f)
             return@LaunchedEffect
@@ -207,33 +177,12 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                 d.sweep.snapTo(0f)
                 d.sweep.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
             }
-            faceBeat || (step == IntroStep.SCAN && linked) -> while (true) {
+            step == IntroStep.SCAN && linked -> while (true) {
                 d.sweep.snapTo(0.86f)
                 d.sweep.animateTo(0.995f, tween(1300, easing = LinearEasing))
                 d.sweep.animateTo(0.86f, tween(1300, easing = LinearEasing))
             }
             else -> d.sweep.snapTo(-1f)
-        }
-    }
-
-    LaunchedEffect(twinBeat, animate) {
-        if (!twinBeat || !animate) return@LaunchedEffect
-        try {
-            coroutineScope {
-                launch {
-                    // The cut into this beat owns the yaw until it lands.
-                    delay(CUT_MS + 50L)
-                    while (true) d.yaw.animateTo(d.yaw.value + TURN, tween(TURN_MS, easing = LinearEasing))
-                }
-                var i = 0
-                while (true) {
-                    delay(if (i == 0) 500L else SHAPE_MS)
-                    demo.putAll(SHAPES[i % SHAPES.size])
-                    i++
-                }
-            }
-        } finally {
-            demo.clear()
         }
     }
 
@@ -250,23 +199,15 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
 
     BackHandler(enabled = step != IntroStep.BOOT && step != IntroStep.OUT) { back() }
 
-    val findings = listOf(
-        stringResource(R.string.twin_trend_age),
-        TwinVital.HEART_RATE.label,
-        stringResource(R.string.twin_trend_body_fat),
-    )
-
     Box(modifier.fillMaxSize().background(bg)) {
         if (twinOn) {
-            TwinView(effectiveScan(state.latest, state.overrides, draft + demo), Modifier.fillMaxSize(), stage = stage)
+            TwinView(effectiveScan(state.latest, state.overrides, draft), Modifier.fillMaxSize(), stage = stage)
         }
         // Over the view, not an alpha on it: a TextureView's own alpha is not dependable.
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - d.veil.value }.background(bg))
         IntroHud(
             HudState(
                 step,
-                beat,
-                findings,
                 value(TwinTrait.HEIGHT).toFloat(),
                 value(TwinTrait.WEIGHT).toFloat(),
                 state.link.state == IntroLink.State.BLOCKED,
@@ -280,10 +221,6 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
             val welcome by remember { derivedStateOf { d.logo.value > 0f } }
             Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { step = IntroStep.PITCH }) {
                 IntroFrame({ clock.floatValue }, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - d.veil.value })
-                BootLog(
-                    { clock.floatValue - stepAt.floatValue },
-                    Modifier.systemBarsPadding().padding(28.dp).graphicsLayer { alpha = 1f - d.veil.value },
-                )
                 if (welcome) {
                     Column(
                         Modifier.align(Alignment.Center).graphicsLayer {
@@ -311,30 +248,50 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
             }
         } else if (step != IntroStep.OUT) {
             Column(Modifier.fillMaxSize().systemBarsPadding().graphicsLayer { alpha = d.ui.value }) {
-                val asked = step.ordinal - IntroStep.SEX.ordinal
+                // The pitch is not one of the questions the pips count.
                 Pips(
-                    if (asked < 0) beat else asked,
-                    if (asked < 0) beatsOf(step) else IntroStep.OUT.ordinal - IntroStep.SEX.ordinal,
-                    Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 22.dp),
+                    step.ordinal - IntroStep.SEX.ordinal,
+                    IntroStep.OUT.ordinal - IntroStep.SEX.ordinal,
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 24.dp, end = 24.dp, top = 22.dp)
+                        .graphicsLayer { alpha = if (step == IntroStep.PITCH) 0f else 1f },
                 )
                 Spacer(Modifier.weight(1f))
-                Panel(step.ordinal * 8 + beat, TITLES[step], bg) {
+                Panel(step.ordinal, TITLES[step], bg) {
                     when (step) {
-                        IntroStep.PITCH -> DecodeText(
-                            stringResource(PITCH[beat]),
-                            MaterialTheme.typography.headlineSmall,
-                            cs.onBackground,
-                            Modifier.fillMaxWidth(),
-                            wrap = true,
-                            align = TextAlign.Center,
-                        )
-                        IntroStep.FEATURES -> {
-                            DecodeText(stringResource(FEATURES[beat].first), MaterialTheme.typography.headlineSmall, cs.primary)
-                            Text(
-                                stringResource(FEATURES[beat].second),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = cs.onBackground.copy(alpha = 0.8f),
+                        IntroStep.PITCH -> {
+                            val since = { if (animate) clock.floatValue - stepAt.floatValue else SETTLED_S }
+                            SealedLoop({ clock.floatValue }, since, Modifier.fillMaxWidth().height(132.dp))
+                            DecodeText(
+                                stringResource(R.string.twin_intro_pitch),
+                                MaterialTheme.typography.titleLarge,
+                                cs.onBackground,
+                                Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                wrap = true,
                             )
+                            FEATURES.forEachIndexed { i, (title, sub) ->
+                                Row(
+                                    Modifier.graphicsLayer {
+                                        // Each row arrives after the one above it.
+                                        val k = ((since() - FEATURES_AT_S - i * FEATURE_GAP_S) / 0.4f).coerceIn(0f, 1f)
+                                        alpha = k
+                                        translationX = (1f - k) * 24.dp.toPx()
+                                    },
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FeatureGlyph(i, { clock.floatValue }, Modifier.size(34.dp))
+                                    Column {
+                                        Text(stringResource(title), style = MaterialTheme.typography.titleMedium, color = cs.primary)
+                                        Text(
+                                            stringResource(sub),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onBackground.copy(alpha = 0.75f),
+                                        )
+                                    }
+                                }
+                            }
                         }
                         IntroStep.SEX -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             val p = draft[TwinTrait.SEX.key] ?: known[TwinTrait.SEX.key]
@@ -402,25 +359,18 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                         else -> Unit
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (step > IntroStep.PITCH || beat > 0) {
+                        if (step > IntroStep.PITCH) {
                             PanelButton(stringResource(R.string.twin_intro_back), false, Modifier.weight(1f)) {
                                 haptics.perform(HapticEvent.Tap)
                                 back()
                             }
                         }
                         val last = step == IntroStep.SCAN
-                        val hold = holdOf(step, beat)
                         PanelButton(
                             stringResource(if (last) R.string.twin_intro_done else R.string.twin_intro_next),
                             // On the last step the scan, when offered, is the main action.
                             !(last && linked),
                             Modifier.weight(2f),
-                            // How much of an unattended beat has played.
-                            progress = if (auto && animate && hold > 0) {
-                                { (clock.floatValue - stepAt.floatValue) * 1000f / hold }
-                            } else {
-                                null
-                            },
                         ) {
                             haptics.perform(HapticEvent.Tap)
                             commit()
@@ -448,7 +398,7 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
     }
 }
 
-/** A beat's title and controls, rising in over a scrim that fades the twin out behind them. */
+/** A step's title and controls, rising in over a scrim that fades the twin out behind them. */
 @Composable
 private fun Panel(key: Int, title: Int?, bg: Color, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val animate = LocalAnimationsEnabled.current
@@ -496,15 +446,8 @@ private fun Choice(title: String, sub: String?, selected: Boolean, modifier: Mod
     }
 }
 
-/** [progress], when given, fills the button left to right as 0..1. */
 @Composable
-private fun PanelButton(
-    label: String,
-    primary: Boolean,
-    modifier: Modifier = Modifier,
-    progress: (() -> Float)? = null,
-    onClick: () -> Unit,
-) {
+private fun PanelButton(label: String, primary: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(4.dp)
     Box(
@@ -512,10 +455,6 @@ private fun PanelButton(
             .height(52.dp)
             .clip(shape)
             .background(if (primary) cs.primary.copy(alpha = 0.2f) else Color.Transparent)
-            .drawBehind {
-                val p = progress?.invoke()?.coerceIn(0f, 1f) ?: return@drawBehind
-                drawRect(cs.primary.copy(alpha = 0.22f), size = Size(size.width * p, size.height))
-            }
             .border(if (primary) 2.dp else 1.dp, cs.primary.copy(alpha = if (primary) 1f else 0.5f), shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -552,7 +491,7 @@ private fun LinkRow(link: IntroLink, now: () -> Float) {
     }
 }
 
-/** One segment per beat or question: done, current, ahead. */
+/** One segment per question: done, current, ahead. */
 @Composable
 private fun Pips(current: Int, count: Int, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
@@ -608,9 +547,6 @@ private class Director {
     }
 
     suspend fun cut(s: Shot, ms: Int, animate: Boolean) = coroutineScope {
-        // A turn left over from the twin's showing-off is unwound the short way.
-        val turns = (yaw.value / TURN).roundToInt()
-        if (turns != 0) yaw.snapTo(yaw.value - turns * TURN)
         launch { focus.go(s.focus, ms, animate) }
         launch { zoom.go(s.zoom, ms, animate) }
         launch { yaw.go(s.yaw, ms, animate) }
@@ -631,14 +567,14 @@ private class Director {
         launch { layers(s.layers, LAYER_FADE_MS, animate) }
     }
 
-    /** The log, the eye and its welcome, then the body forming as the camera swings in. */
+    /** The eye and its welcome, then the body forming as the camera swings in. */
     suspend fun boot(animate: Boolean, onFormed: () -> Unit) {
         if (!animate) return
         focus.snapTo(WIDE.focus)
         zoom.snapTo(WIDE.zoom)
         yaw.snapTo(WIDE.yaw)
         pitch.snapTo(WIDE.pitch)
-        delay((BOOT_LOG_S * 1000f).toLong() + 250L)
+        delay(LOGO_WAIT_MS)
         logo.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
         delay(LOGO_HOLD_MS)
         coroutineScope {
@@ -659,27 +595,8 @@ private suspend fun Animatable<Float, AnimationVector1D>.go(to: Float, ms: Int, 
     if (animate) animateTo(to, tween(ms, easing = FastOutSlowInEasing)) else snapTo(to)
 }
 
-private fun beatsOf(step: IntroStep): Int = when (step) {
-    IntroStep.PITCH -> PITCH.size
-    IntroStep.FEATURES -> FEATURES.size
-    else -> 1
-}
-
-/** How long a beat plays before the next one starts by itself, in ms; 0 for a question. */
-private fun holdOf(step: IntroStep, beat: Int): Int = when (step) {
-    IntroStep.PITCH -> if (beat == PITCH.lastIndex) 9000 else 4800
-    IntroStep.FEATURES -> if (beat == FEATURE_TWIN) 7000 else 5200
-    else -> 0
-}
-
-private fun sceneOf(step: IntroStep, beat: Int): Scene = when (step) {
-    IntroStep.PITCH -> Scene(Shot(0.5f, 1.7f, 0.5f, 0.1f), twin = 0.16f)
-    IntroStep.FEATURES -> when (beat) {
-        FEATURE_ANALYSIS -> Scene(Shot(FULL.focus, FULL.zoom, 0.2f, FULL.pitch))
-        FEATURE_SCAN -> FACE
-        FEATURE_TWIN -> Scene(FULL)
-        else -> Scene(FULL, twin = 0.2f)
-    }
+private fun sceneOf(step: IntroStep): Scene = when (step) {
+    IntroStep.PITCH -> Scene(Shot(0.5f, 1.7f, 0.5f, 0.1f), twin = 0.14f)
     IntroStep.SEX -> Scene(Shot(FULL.focus, FULL.zoom, 0.3f, FULL.pitch))
     IntroStep.AGE -> Scene(Shot(0.835f, 0.42f, 0.35f, 0.05f))
     IntroStep.HEIGHT -> Scene(Shot(FULL.focus, FULL.zoom, -0.15f, FULL.pitch))
@@ -690,7 +607,12 @@ private fun sceneOf(step: IntroStep, beat: Int): Scene = when (step) {
 }
 
 private const val BRAND = "POLYPHEMUS"
+private const val LOGO_WAIT_MS = 350L
 private const val LOGO_HOLD_MS = 1700L
+
+/** When the first feature row arrives on the pitch, and the gap to each next one, in s. */
+private const val FEATURES_AT_S = 1.5f
+private const val FEATURE_GAP_S = 0.3f
 private const val FORM_MS = 2600
 private const val FORMED_HOLD_MS = 400L
 private const val CUT_MS = 950
@@ -699,11 +621,6 @@ private const val LAYER_FADE_MS = 700
 private const val HANDOFF_MS = 650
 private const val SWAY_RAD = 0.06f
 private const val WAIST_AT = 0.57f
-
-/** One full turn, and how long the twin takes over it while it shows off. */
-private const val TURN = (2 * PI).toFloat()
-private const val TURN_MS = 9000
-private const val SHAPE_MS = 1500L
 
 /** Stands in for the time since a step began when nothing animates: every reveal is done. */
 private const val SETTLED_S = 10f
@@ -718,8 +635,6 @@ private val REST = Layers(1f, 1f, 0f, 0f)
 
 /** The chest dimmed, so nothing under a face shot outshines the face. */
 private val FACE = Scene(Shot(0.82f, 0.5f, 0f, 0.05f), Layers(0.25f, 0.4f, 0f, 0f))
-
-private val PITCH = listOf(R.string.twin_intro_pitch_data, R.string.twin_intro_pitch_read, R.string.twin_intro_pitch_blind)
 
 /** Title and one line under it, in the order of the FEATURE_ indices. */
 private val FEATURES = listOf(
@@ -749,12 +664,4 @@ private val DEFAULTS = mapOf(
     TwinTrait.AGE to TwinMorphs.REF_AGE,
     TwinTrait.HEIGHT to TwinMorphs.REF_CM,
     TwinTrait.WEIGHT to TwinMorphs.REF_KG,
-)
-
-/** The bodies the twin turns into while it shows off. */
-private val SHAPES = listOf(
-    mapOf(TwinTrait.WEIGHT.key to 58.0, TwinTrait.HEIGHT.key to 164.0, TwinTrait.SEX.key to 0.0),
-    mapOf(TwinTrait.WEIGHT.key to 104.0, TwinTrait.HEIGHT.key to 184.0, TwinTrait.SEX.key to 1.0),
-    mapOf(TwinTrait.WEIGHT.key to 72.0, TwinTrait.HEIGHT.key to 196.0, TwinTrait.SEX.key to 1.0),
-    mapOf(TwinTrait.WEIGHT.key to 84.0, TwinTrait.HEIGHT.key to 158.0, TwinTrait.SEX.key to 0.0),
 )

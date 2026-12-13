@@ -104,9 +104,7 @@
     <string name="twin_intro_back">Back</string>
     <string name="twin_intro_done">Done</string>
     <string name="twin_intro_welcome">WELCOME TO</string>
-    <string name="twin_intro_pitch_data">Your health data is the most private thing you own.</string>
-    <string name="twin_intro_pitch_read">Every service that analyzes it reads it first.</string>
-    <string name="twin_intro_pitch_blind">Using homomorphic encryption, Polyphemus can analyze your health without seeing it.</string>
+    <string name="twin_intro_pitch">Using homomorphic encryption, Polyphemus can analyze your health without seeing it.</string>
     <string name="twin_intro_analysis">Encrypted analysis</string>
     <string name="twin_intro_analysis_sub">Results open only on this phone</string>
     <string name="twin_intro_scan_sub">Leaves the phone encrypted</string>
