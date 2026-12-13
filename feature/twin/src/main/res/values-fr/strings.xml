@@ -104,10 +104,7 @@
     <string name="twin_intro_back">Retour</string>
     <string name="twin_intro_done">Terminé</string>
     <string name="twin_intro_welcome">BIENVENUE DANS</string>
-    <string name="twin_intro_pitch">Grâce au chiffrement homomorphe, Polyphemus peut analyser votre santé sans la voir.</string>
-    <string name="twin_intro_cipher_phone">Chiffré sur le téléphone</string>
-    <string name="twin_intro_cipher_server">Le serveur calcule à l\'aveugle</string>
-    <string name="twin_intro_cipher_back">Seul ce téléphone déchiffre</string>
+    <string name="twin_intro_pitch">Polyphemus peut analyser votre santé sans la voir.</string>
     <string name="twin_intro_analysis">Analyse chiffrée</string>
     <string name="twin_intro_analysis_sub">Résultats lisibles sur ce téléphone seul</string>
     <string name="twin_intro_scan_sub">Quitte le téléphone chiffré</string>

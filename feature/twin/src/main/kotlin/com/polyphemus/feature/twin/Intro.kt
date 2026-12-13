@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -52,6 +54,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.polyphemus.core.design.HapticEvent
@@ -247,7 +250,8 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                 }
             }
         } else if (step != IntroStep.OUT) {
-            Column(Modifier.fillMaxSize().systemBarsPadding().graphicsLayer { alpha = d.ui.value }) {
+            // The panel pads the navigation bar itself, so its black runs to the screen's edge.
+            Column(Modifier.fillMaxSize().statusBarsPadding().graphicsLayer { alpha = d.ui.value }) {
                 // The pitch is not one of the questions the pips count.
                 Pips(
                     step.ordinal - IntroStep.SEX.ordinal,
@@ -259,31 +263,22 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                 )
                 val since = { if (animate) clock.floatValue - stepAt.floatValue else SETTLED_S }
                 if (step == IntroStep.PITCH) {
-                    // All the room the panel leaves, with the part now playing named under it.
-                    val phase by remember(animate) { derivedStateOf { sealPhase(since()) } }
-                    SealedLoop(
-                        { clock.floatValue },
-                        since,
-                        Modifier.fillMaxWidth().weight(1f).padding(start = 12.dp, end = 12.dp, top = 8.dp),
-                    )
-                    DecodeText(
-                        stringResource(CAPTIONS[phase]),
-                        TextStyle(fontFamily = mono, fontSize = 13.sp, letterSpacing = 1.sp),
-                        cs.secondary,
-                        Modifier.align(Alignment.CenterHorizontally),
-                    )
+                    // The eye looks about in all the room the panel leaves.
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        PolyphemusEye((minOf(maxWidth, maxHeight) * 0.78f).coerceIn(72.dp, 260.dp))
+                    }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
                 Panel(step.ordinal, TITLES[step], bg) {
                     when (step) {
                         IntroStep.PITCH -> {
-                            DecodeText(
+                            Text(
                                 stringResource(R.string.twin_intro_pitch),
-                                MaterialTheme.typography.titleLarge,
-                                cs.onBackground,
                                 Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                wrap = true,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = cs.onBackground,
+                                textAlign = TextAlign.Center,
                             )
                             FEATURES.forEachIndexed { i, (title, sub) ->
                                 Row(
@@ -426,6 +421,7 @@ private fun Panel(key: Int, title: Int?, bg: Color, content: @Composable android
         Modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.14f to bg.copy(alpha = 0.94f), 0.3f to bg, 1f to bg))
+            .navigationBarsPadding()
             .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 4.dp)
             .graphicsLayer {
                 alpha = enter.value
@@ -657,13 +653,6 @@ private val FEATURES = listOf(
     R.string.twin_intro_scan to R.string.twin_intro_scan_sub,
     R.string.twin_intro_twin to R.string.twin_intro_twin_sub,
     R.string.twin_intro_forecast to R.string.twin_intro_forecast_sub,
-)
-
-/** What each part of the sealed exchange is called, in the order sealPhase counts them. */
-private val CAPTIONS = listOf(
-    R.string.twin_intro_cipher_phone,
-    R.string.twin_intro_cipher_server,
-    R.string.twin_intro_cipher_back,
 )
 
 private val TITLES = mapOf(

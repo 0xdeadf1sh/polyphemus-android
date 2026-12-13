@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +33,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.polyphemus.core.design.HapticEvent
@@ -50,16 +48,9 @@ import kotlin.math.sin
 /** What the overlay draws this frame; lengths in the unit the trait is stored in. */
 internal class HudState(val step: IntroStep, val cm: Float, val kg: Float, val blocked: Boolean)
 
-/** Text resolves left to right out of scrambled hex, once per new [text]. */
+/** One line that resolves left to right out of scrambled hex, once per new [text]. */
 @Composable
-internal fun DecodeText(
-    text: String,
-    style: TextStyle,
-    color: Color,
-    modifier: Modifier = Modifier,
-    wrap: Boolean = false,
-    align: TextAlign? = null,
-) {
+internal fun DecodeText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
     val animate = LocalAnimationsEnabled.current
     val shown = remember { Animatable(0f) }
     LaunchedEffect(text) {
@@ -68,17 +59,9 @@ internal fun DecodeText(
             return@LaunchedEffect
         }
         shown.snapTo(0f)
-        shown.animateTo(1f, tween((200 + text.length * 22).coerceAtMost(if (wrap) 1500 else 720), easing = LinearEasing))
+        shown.animateTo(1f, tween((200 + text.length * 26).coerceAtMost(720), easing = LinearEasing))
     }
-    if (!wrap) {
-        Text(scrambled(text, shown.value), modifier, style = style, color = color, maxLines = 1, softWrap = false)
-        return
-    }
-    Box(modifier) {
-        // The whole text holds the room, so the lines under it never move while it resolves.
-        Text(text, style = style, color = Color.Transparent, textAlign = align)
-        Text(scrambled(text, shown.value), style = style, color = color, textAlign = align)
-    }
+    Text(scrambled(text, shown.value), modifier, style = style, color = color, maxLines = 1, softWrap = false)
 }
 
 /** [text] up to share [p], then up to three glyphs of noise where the next letters will be. */
@@ -180,173 +163,6 @@ internal fun IntroHud(hud: HudState, stage: TwinStage, now: () -> Float, since: 
             else -> Unit
         }
     }
-}
-
-/** Loops: a heartbeat is sealed on the phone, computed on by a blind server, opened back here. */
-@Composable
-internal fun SealedLoop(now: () -> Float, since: () -> Float, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val measurer = rememberTextMeasurer(cacheSize = 16)
-    val mono = LocalPolyphemusFonts.current.mono
-    val hex = remember(mono) {
-        val style = TextStyle(fontFamily = mono, fontSize = 13.sp)
-        GLYPHS.map { measurer.measure(it.toString(), style) }
-    }
-    Canvas(modifier) {
-        val t = now()
-        val u = since()
-        val line = cs.primary
-        val accent = cs.secondary
-        // Drawn for 340 x 250 dp and scaled to the room it is given.
-        val k = minOf(size.width / 340.dp.toPx(), size.height / 250.dp.toPx()).coerceIn(0.6f, 1.7f)
-        fun d(v: Float) = v.dp.toPx() * k
-        fun glyph(a: Int, b: Int) = hex[(introHash(a, b) * hex.size).toInt().coerceIn(0, hex.size - 1)]
-        val cy = size.height / 2f
-        val enter = ease((u / 0.7f).coerceIn(0f, 1f))
-        val s = u % SEAL_S
-        val out = ((s - 0.6f) / 2f).coerceIn(0f, 1f)
-        val work = ((s - SEAL_WORK_S) / (SEAL_BACK_S - SEAL_WORK_S)).coerceIn(0f, 1f)
-        val back = ((s - SEAL_BACK_S) / 1.6f).coerceIn(0f, 1f)
-        val busy = out >= 1f && work < 1f
-        val opened = back >= 1f
-        val fade = 1f - ((s - (SEAL_S - 0.4f)) / 0.4f).coerceIn(0f, 1f)
-
-        val gap = d(22f)
-        var gx = size.width % gap / 2f
-        while (gx < size.width) {
-            var gy = size.height % gap / 2f
-            while (gy < size.height) {
-                drawCircle(line.copy(alpha = 0.1f * enter), d(1f), Offset(gx, gy))
-                gy += gap
-            }
-            gx += gap
-        }
-
-        val pw = d(44f)
-        val ph = d(80f)
-        val phone = Offset(size.width / 2f - d(118f), cy)
-        drawRoundRect(
-            line.copy(alpha = 0.9f * enter),
-            topLeft = Offset(phone.x - pw, phone.y - ph),
-            size = Size(pw * 2f, ph * 2f),
-            cornerRadius = CornerRadius(d(10f)),
-            style = Stroke(d(1.5f)),
-        )
-        drawLine(
-            line.copy(alpha = 0.6f * enter),
-            Offset(phone.x - pw * 0.25f, phone.y - ph + d(7f)),
-            Offset(phone.x + pw * 0.25f, phone.y - ph + d(7f)),
-            strokeWidth = d(2f),
-            cap = StrokeCap.Round,
-        )
-        pulseTrace(Offset(phone.x, phone.y - ph * 0.45f), pw * 0.8f, ph * 0.22f, t, line.copy(alpha = enter))
-        if (opened) {
-            // The result, readable only here: bars rising where the sealed rows were.
-            val rise = ease(((s - SEAL_BACK_S - 1.6f) / 0.6f).coerceIn(0f, 1f))
-            for (i in 0 until 5) {
-                val x = phone.x - pw * 0.64f + i * pw * 0.32f
-                val h = ph * 0.46f * (0.35f + 0.65f * introHash(i, 3)) * rise
-                drawLine(accent.copy(alpha = fade), Offset(x, phone.y + ph * 0.42f), Offset(x, phone.y + ph * 0.42f - h), strokeWidth = d(6f))
-            }
-            val ring = ((s - SEAL_BACK_S - 1.6f) / 0.8f).coerceIn(0f, 1f)
-            drawRoundRect(
-                accent.copy(alpha = (1f - ring) * 0.8f),
-                topLeft = Offset(phone.x - pw - d(12f) * ring, phone.y - ph - d(12f) * ring),
-                size = Size((pw + d(12f) * ring) * 2f, (ph + d(12f) * ring) * 2f),
-                cornerRadius = CornerRadius(d(14f)),
-                style = Stroke(d(2f)),
-            )
-        } else {
-            for (i in 0 until 3) {
-                val y = phone.y + ph * (0f + i * 0.17f)
-                val x = phone.x - pw * 0.75f
-                drawLine(line.copy(alpha = 0.3f * enter), Offset(x, y), Offset(x + pw * (1.5f - i * 0.35f), y), strokeWidth = d(2f))
-            }
-        }
-        // The secret key never leaves the phone; it stirs as the result comes home.
-        val turn = sin(3.1416f * ((s - SEAL_BACK_S - 1.2f) / 0.9f).coerceIn(0f, 1f))
-        key(Offset(phone.x - d(3f), phone.y + ph * 0.72f), d(8f) * (1f + 0.4f * turn), accent.copy(alpha = enter))
-
-        val sw = d(50f)
-        val sh = d(72f)
-        val server = Offset(size.width / 2f + d(112f), cy)
-        val tone = if (busy) accent else line
-        drawRoundRect(
-            tone.copy(alpha = 0.9f * enter),
-            topLeft = Offset(server.x - sw, server.y - sh),
-            size = Size(sw * 2f, sh * 2f),
-            cornerRadius = CornerRadius(d(5f)),
-            style = Stroke(d(1.5f)),
-        )
-        shutEye(Offset(server.x, server.y - sh * 0.7f), d(15f), tone.copy(alpha = enter))
-        val holds = out > 0.7f && back < 0.6f
-        for (unit in 1..2) {
-            val top = server.y - sh + sh * 2f / 3f * unit
-            drawLine(tone.copy(alpha = 0.5f * enter), Offset(server.x - sw, top), Offset(server.x + sw, top), strokeWidth = d(1f))
-            val y = top + sh / 3f
-            for (j in 0..1) {
-                val lit = if (busy) introHash(unit * 5 + j, (t * 9f).toInt()) else 0.35f
-                drawCircle(tone.copy(alpha = lit * enter), d(2.5f), Offset(server.x - sw + d(10f) + j * d(9f), y))
-            }
-            for (j in 0 until 4) {
-                val g = glyph(unit * 7 + j, (t * if (busy) 14f else 2f).toInt())
-                val x = server.x - d(8f) + j * d(13f)
-                drawText(g, color = tone, topLeft = Offset(x - g.size.width / 2f, y - g.size.height / 2f), alpha = (if (holds) fade else 0.2f) * enter)
-            }
-        }
-        if (busy) {
-            val y = server.y - sh + sh * 2f * (t * 0.9f % 1f)
-            drawLine(accent.copy(alpha = 0.5f), Offset(server.x - sw, y), Offset(server.x + sw, y), strokeWidth = d(2f))
-        }
-        if (out >= 1f && back <= 0f) {
-            val y = server.y + sh + d(12f)
-            drawLine(line.copy(alpha = 0.25f), Offset(server.x - sw, y), Offset(server.x + sw, y), strokeWidth = d(3f))
-            drawLine(accent, Offset(server.x - sw, y), Offset(server.x - sw + sw * 2f * work, y), strokeWidth = d(3f))
-        }
-
-        val from = phone.x + pw + d(6f)
-        val to = server.x - sw - d(6f)
-        val yOut = cy - d(30f)
-        val yBack = cy + d(30f)
-        val dash = PathEffect.dashPathEffect(floatArrayOf(d(4f), d(5f)))
-        for (lane in 0..1) {
-            val y = if (lane == 0) yOut else yBack
-            val dir = if (lane == 0) 1f else -1f
-            drawLine(line.copy(alpha = 0.3f * enter), Offset(from, y), Offset(to, y), strokeWidth = d(1f), pathEffect = dash)
-            val tip = Offset((from + to) / 2f + dir * d(22f), y)
-            drawLine(line.copy(alpha = 0.6f * enter), tip, Offset(tip.x - dir * d(5f), y - d(4f)), strokeWidth = d(1.5f))
-            drawLine(line.copy(alpha = 0.6f * enter), tip, Offset(tip.x - dir * d(5f), y + d(4f)), strokeWidth = d(1.5f))
-        }
-        // The lock every packet passes on its way out.
-        val gate = from + (to - from) * 0.28f
-        padlock(Offset(gate, yOut), d(7f), accent.copy(alpha = enter))
-        fun block(x: Float, y: Float, c: Color, n: Int) {
-            drawRoundRect(c, Offset(x - d(8f), y - d(8f)), Size(d(16f), d(16f)), CornerRadius(d(3f)), style = Stroke(d(1.5f)))
-            val g = glyph(n, (t * 10f).toInt())
-            drawText(g, color = c, topLeft = Offset(x - g.size.width / 2f, y - g.size.height / 2f))
-        }
-        if (out > 0f && out < 1f) {
-            for (n in 0 until PACKETS) {
-                val q = (out * 1.6f - n * 0.1f).coerceIn(0f, 1f)
-                if (q <= 0f || q >= 1f) continue
-                val x = from + (to - from) * ease(q)
-                if (abs(x - gate) < d(12f)) continue
-                if (x < gate) drawCircle(line, d(3.5f), Offset(x, yOut)) else block(x, yOut, line, n)
-            }
-        }
-        if (back > 0f && back < 1f) {
-            for (n in 0 until PACKETS - 2) {
-                val q = (back * 1.5f - n * 0.12f).coerceIn(0f, 1f)
-                if (q > 0f && q < 1f) block(to - (to - from) * ease(q), yBack, accent, n + 20)
-            }
-        }
-    }
-}
-
-/** Which part of the sealed exchange is on at [u] seconds: 0 sealing, 1 computing, 2 opening. */
-internal fun sealPhase(u: Float): Int {
-    val s = u % SEAL_S
-    return if (s < SEAL_WORK_S) 0 else if (s < SEAL_BACK_S) 1 else 2
 }
 
 /** A small moving mark for one feature row, in the order of the FEATURE_ indices. */
@@ -509,41 +325,6 @@ private fun DrawScope.reticle(centre: Offset, half: Float, t: Float, reveal: Flo
     }
 }
 
-/** A heartbeat trace running right to left through a box [halfW] by [amp] around [centre]. */
-private fun DrawScope.pulseTrace(centre: Offset, halfW: Float, amp: Float, t: Float, c: Color) {
-    if (c.alpha <= 0f) return
-    val path = Path()
-    for (i in 0..TRACE_N) {
-        val f = i / TRACE_N.toFloat()
-        val x = centre.x - halfW + f * halfW * 2f
-        val y = centre.y - amp * beatShape((f * 1.6f + t * 0.7f) % 1f)
-        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-    }
-    drawPath(path, c, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
-
-/** One heartbeat over 0..1: a small wave, the spike and its dip, a slow wave, then flat. */
-private fun beatShape(p: Float): Float {
-    for (i in 1 until BEAT_X.size) {
-        if (p <= BEAT_X[i]) {
-            val k = (p - BEAT_X[i - 1]) / (BEAT_X[i] - BEAT_X[i - 1])
-            return BEAT_Y[i - 1] + (BEAT_Y[i] - BEAT_Y[i - 1]) * k
-        }
-    }
-    return 0f
-}
-
-/** A shut eye [half] wide each side of [centre]: one lid and its lashes. */
-private fun DrawScope.shutEye(centre: Offset, half: Float, c: Color) {
-    val lid = Size(half * 2f, half * 1.5f)
-    drawArc(c, 20f, 140f, false, Offset(centre.x - half, centre.y - half * 1.1f), lid, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
-    for (k in -2..2) {
-        val x = centre.x + k * half * 0.36f
-        val y = centre.y + half * (0.38f - abs(k) * 0.07f)
-        drawLine(c, Offset(x, y), Offset(x + k * 1.5.dp.toPx(), y + half * 0.32f), strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
-    }
-}
-
 /** A padlock [half] wide each side of [centre]: a filled body under a shackle. */
 private fun DrawScope.padlock(centre: Offset, half: Float, c: Color) {
     drawRoundRect(c, Offset(centre.x - half, centre.y - half * 0.2f), Size(half * 2f, half * 1.5f), CornerRadius(half * 0.25f))
@@ -558,18 +339,6 @@ private fun DrawScope.padlock(centre: Offset, half: Float, c: Color) {
     )
 }
 
-/** A key about [r] long: a ring, a shaft to its right, and two teeth. */
-private fun DrawScope.key(centre: Offset, r: Float, c: Color) {
-    val w = r * 0.3f
-    drawCircle(c, r * 0.55f, Offset(centre.x - r * 0.8f, centre.y), style = Stroke(w))
-    drawLine(c, Offset(centre.x - r * 0.25f, centre.y), Offset(centre.x + r * 1.4f, centre.y), strokeWidth = w)
-    for (x in listOf(0.8f, 1.3f)) {
-        drawLine(c, Offset(centre.x + r * x, centre.y), Offset(centre.x + r * x, centre.y + r * 0.55f), strokeWidth = w)
-    }
-}
-
-private fun ease(x: Float): Float = x * x * (3f - 2f * x)
-
 /** Deterministic 0..1 per (a, b), so noise changes on a beat rather than every frame. */
 internal fun introHash(a: Int, b: Int): Float {
     var h = a * 374761393 + b * 668265263
@@ -579,18 +348,6 @@ internal fun introHash(a: Int, b: Int): Float {
 
 private const val GLYPHS = "0123456789abcdef"
 private val DIAL_UNIT = 13.dp
-private const val PACKETS = 6
-private const val TRACE_N = 56
-
-/** One round of the sealed exchange: out, computed on, back, opened. */
-private const val SEAL_S = 8.2f
-
-/** When in a round the server starts computing, and when the result starts back, in s. */
-private const val SEAL_WORK_S = 2.6f
-private const val SEAL_BACK_S = 5f
-
-private val BEAT_X = floatArrayOf(0f, 0.08f, 0.13f, 0.18f, 0.22f, 0.25f, 0.29f, 0.33f, 0.42f, 0.5f, 0.58f, 1f)
-private val BEAT_Y = floatArrayOf(0f, 0f, 0.16f, 0f, -0.18f, 1f, -0.38f, 0f, 0f, 0.26f, 0f, 0f)
 
 internal const val FEATURE_ANALYSIS = 0
 internal const val FEATURE_SCAN = 1
