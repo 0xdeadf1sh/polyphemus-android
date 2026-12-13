@@ -3,11 +3,13 @@ package com.polyphemus.app
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.horizontalScroll
@@ -333,6 +335,8 @@ fun PolyphemusApp(container: AppContainer, openRoute: String? = null, onRouteOpe
     // Null until decided; while true the intro stands in for the whole shell, graph included.
     val introDue by container.introDue.collectAsState(initial = null as Boolean?)
     var afterIntro by remember { mutableStateOf<String?>(null) }
+    // The mode the intro left; it ends on Twin whichever that is.
+    var introMode by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(openRoute, startRoute, introDue) {
         if (openRoute == null || startRoute == null || introDue != false) return@LaunchedEffect
         navController.navigate(openRoute) {
@@ -381,13 +385,19 @@ fun PolyphemusApp(container: AppContainer, openRoute: String? = null, onRouteOpe
         return
     }
     if (introDue == true) {
-        IntroRoute(container) { scan -> if (scan) afterIntro = "twin/scan" }
+        IntroRoute(container) { scan, mode ->
+            afterIntro = if (scan) "twin/scan" else modeRoute(false)
+            introMode = mode
+        }
         return
     }
+    // The intro ends on a bare background; the shell comes up out of the same.
+    val arrive = remember { Animatable(if (introMode != null) 1f else 0f) }
+    LaunchedEffect(Unit) { arrive.animateTo(0f, tween(ARRIVE_MS)) }
     // Seeded from the start route, so a diabetic user never sees the strip flash in.
     val diabetic by container.settingsStore.diabeticMode.collectAsState(startRoute == modeRoute(true))
     VolumeKeyShortcuts(navController, container, haptics)
-    OpenStartOnModeChange(navController, container, startRoute)
+    OpenStartOnModeChange(navController, container, introMode ?: (startRoute == modeRoute(true)))
     Box(Modifier.fillMaxSize().background(LocalPolyphemusSemantics.current.background)) {
         ThemeBackdrop(bgAlphaPct, backdropBars)
         Scaffold(
@@ -444,8 +454,12 @@ fun PolyphemusApp(container: AppContainer, openRoute: String? = null, onRouteOpe
         }
         // Outside the Scaffold on purpose: the arc must paint over the content.
         if (diabetic) NavWheelArc(wheel, wheelMotion, ring, onWheelSelect)
+        val cover = LocalPolyphemusSemantics.current.background
+        Canvas(Modifier.fillMaxSize()) { if (arrive.value > 0f) drawRect(cover, alpha = arrive.value) }
     }
 }
+
+private const val ARRIVE_MS = 520
 
 private fun modeRoute(diabetic: Boolean) = if (diabetic) "dashboard" else "twin"
 
@@ -487,22 +501,21 @@ private fun rememberRecordStepsSetter(container: AppContainer): (Boolean) -> Uni
 
 /** The intro in place of the shell; the server is asked only once a step calls for it. */
 @Composable
-private fun IntroRoute(container: AppContainer, onDone: (scan: Boolean) -> Unit) {
+private fun IntroRoute(container: AppContainer, onDone: (scan: Boolean, diabetic: Boolean) -> Unit) {
     val ss = container.settingsStore
     val ctl = container.analyzeController
     val scans by container.twinScans.collectAsState(null)
     val overrides by container.twinOverrides.collectAsState(null)
     val diabetic by ss.diabeticMode.collectAsState(false)
-    val analyze by ss.analyze.collectAsState(false)
+    val analyze by ss.analyze.collectAsState(true)
     val offline by ss.offline.collectAsState(false)
     val url by ss.analyzeUrl.collectAsState(null)
     val cleartext by ss.analyzeCleartext.collectAsState(false)
-    val state by ctl.state.collectAsState()
     var asked by remember { mutableIntStateOf(0) }
     // First: whether an answer is in. Second: what stands in the way, null when nothing does.
     val reach by produceState<Pair<Boolean, Fail?>>(false to null, analyze, offline, url, cleartext, asked) {
         value = false to null
-        // The gate reads a missing address as off; here the switch is in view, so name the address.
+        // The gate reads a missing address as off; the switch is on, so name the address.
         if (asked > 0) value = true to if (analyze && url == null) Fail.NO_SERVER else ctl.reach()
     }
     val blocked = reach.second
@@ -515,9 +528,6 @@ private fun IntroRoute(container: AppContainer, onDone: (scan: Boolean) -> Unit)
         IntroActions(
             setMode = { on -> container.appScope.launch { ss.setDiabeticMode(on) } },
             setTrait = { key, value -> container.setTwinOverride(key, value) },
-            setAnalyze = { on -> container.appScope.launch { ss.setAnalyze(on) } },
-            setOffline = { on -> container.appScope.launch { ss.setOffline(on) } },
-            saveServer = { u, plain -> container.appScope.launch { ctl.saveServer(u, plain) } },
             checkLink = { asked++ },
         )
     }
@@ -526,14 +536,11 @@ private fun IntroRoute(container: AppContainer, onDone: (scan: Boolean) -> Unit)
         Disclaimer()
         val loaded = scans ?: return@Column
         TwinIntro(
-            IntroState(
-                diabetic, loaded.lastOrNull(), overrides ?: return@Column, analyze, offline, url, cleartext,
-                serverLocked = state.signedIn, link = link,
-            ),
+            IntroState(diabetic, loaded.lastOrNull(), overrides ?: return@Column, link),
             actions,
             onDone = { scan ->
                 container.appScope.launch { ss.setIntroSeen(true) }
-                onDone(scan)
+                onDone(scan, diabetic)
             },
             Modifier.weight(1f),
         )
@@ -585,8 +592,8 @@ private fun metricRoute(key: MetricKey) = "twin/metric/${Uri.encode(key.encode()
 private fun capturesRoute(id: String, ask: Boolean) = "twin/captures?open=$id" + if (ask) "&ask=$id" else ""
 
 @Composable
-private fun OpenStartOnModeChange(navController: NavHostController, container: AppContainer, startRoute: String) {
-    var shown by rememberSaveable { mutableStateOf(startRoute == modeRoute(true)) }
+private fun OpenStartOnModeChange(navController: NavHostController, container: AppContainer, diabetic: Boolean) {
+    var shown by rememberSaveable { mutableStateOf(diabetic) }
     LaunchedEffect(navController) {
         container.settingsStore.diabeticMode.distinctUntilChanged().collect { diabetic ->
             if (diabetic != shown) {
@@ -1562,7 +1569,7 @@ private fun PolyphemusNavHost(
             val ctl = container.analyzeController
             val store = container.captureStore
             val state by ctl.state.collectAsState()
-            val enabled by ss.analyze.collectAsState(false)
+            val enabled by ss.analyze.collectAsState(true)
             val offline by ss.offline.collectAsState(false)
             val url by ss.analyzeUrl.collectAsState(null)
             val cleartext by ss.analyzeCleartext.collectAsState(false)
@@ -2720,7 +2727,7 @@ private fun PolyphemusNavHost(
             val systemBackupE2eOnly by ss.systemBackupE2eOnly.collectAsState(true)
             val medHideNames by ss.medHideNames.collectAsState(true)
             val recordSteps by ss.recordSteps.collectAsState(false)
-            val analyze by ss.analyze.collectAsState(false)
+            val analyze by ss.analyze.collectAsState(true)
             val analyzeUrl by ss.analyzeUrl.collectAsState(null)
             val setRecordSteps = rememberRecordStepsSetter(container)
             // The secret is in the Keystore, not kv, so "sending" is asked of the config itself.
@@ -2782,7 +2789,7 @@ private fun PolyphemusNavHost(
             val ss = container.settingsStore
             val ctl = container.analyzeController
             val state by ctl.state.collectAsState()
-            val enabled by ss.analyze.collectAsState(false)
+            val enabled by ss.analyze.collectAsState(true)
             val offline by ss.offline.collectAsState(false)
             val url by ss.analyzeUrl.collectAsState(null)
             val cleartext by ss.analyzeCleartext.collectAsState(false)
