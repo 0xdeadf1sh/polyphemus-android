@@ -59,6 +59,8 @@ internal class ReportStyle(
     val surface: Color,
     val frame: Frame,
     val animate: Boolean,
+    val good: Color,
+    val bad: Color,
 )
 
 @Composable
@@ -73,7 +75,7 @@ internal fun rememberReportStyle(): ReportStyle {
             ThemeIds.MATRIX -> Frame.BRACKET
             else -> Frame.PLAIN
         }
-        ReportStyle(p.id, p.primary, p.secondary, p.ink, p.inkMuted, p.grid, p.surface, frame, on && p.id != ThemeIds.EINK)
+        ReportStyle(p.id, p.primary, p.secondary, p.ink, p.inkMuted, p.grid, p.surface, frame, on && p.id != ThemeIds.EINK, p.inRange, p.urgentLow)
     }
 }
 

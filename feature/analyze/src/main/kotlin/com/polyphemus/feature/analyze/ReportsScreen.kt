@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -192,7 +193,17 @@ private fun sectionOf(f: MetricFamily) = when (f) {
 private fun trendGroups(series: List<MetricSeries>): List<TrendGroup> =
     series.sortedWith(SERIES_ORDER)
         .groupBy { Triple(it.key.model, it.key.modality, sectionOf(it.key.family)) }
-        .map { (k, v) -> TrendGroup(k.first, k.second, k.third, v) }
+        .map { (k, v) -> TrendGroup(k.first, k.second, k.third, v.sortedWith(compareBy(Reliability.ORDER) { s -> seriesScore(s.key) })) }
+
+/** The test score of the output a metric tracks; null where unscored. */
+internal fun seriesScore(k: MetricKey): Double? = when (k.family) {
+    MetricFamily.AGE, MetricFamily.AGE_GAP -> Reliability.AGE
+    MetricFamily.BMI -> Reliability.BMI
+    MetricFamily.SURV -> Reliability.MORTALITY
+    MetricFamily.HEALTH -> Reliability.HEALTH
+    MetricFamily.SPEC -> Reliability.spec(k.name)
+    MetricFamily.TASK -> Reliability.task(k.model, k.modality, k.name)
+}
 
 @Composable
 private fun groupTitle(g: TrendGroup, plain: Boolean): String {
@@ -290,7 +301,11 @@ private fun TrendRow(style: ReportStyle, s: MetricSeries, plain: PlainFormat?, o
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(shortLabel(s.key, plain != null), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        Text(
+            shortLabel(s.key, plain != null), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall,
+            color = (if (plain == null) style.reliabilityTint(seriesScore(s.key)) else null) ?: Color.Unspecified,
+        )
         Sparkline(style, values, Modifier.size(84.dp, 30.dp), fill = true)
         Column(Modifier.widthIn(min = 54.dp), horizontalAlignment = Alignment.End) {
             Text(

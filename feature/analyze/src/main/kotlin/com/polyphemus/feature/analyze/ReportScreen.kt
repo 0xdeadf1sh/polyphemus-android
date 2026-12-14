@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -140,18 +141,19 @@ fun ReportScreen(
             is Outcome.Face -> {
                 val series = data.series
                 val open = actions.openMetric
+                // Most reliable first: age, BMI, sex, mortality, race, visible signs, health.
                 if (advanced) {
                     item { FaceHero(style, o.result, o.cov, series, open) }
-                    item { Race(style, o.result) }
                     item { Survival(style, o.result, series, open) }
-                    item { Logits(style, R.string.analyze_res_health, MetricFamily.HEALTH, o.result.health, series, open) }
+                    item { Race(style, o.result) }
                     item { Logits(style, R.string.analyze_res_spec, MetricFamily.SPEC, o.result.spec, series, open) }
+                    item { Logits(style, R.string.analyze_res_health, MetricFamily.HEALTH, o.result.health, series, open) }
                 } else {
                     item { FacePlain(style, o.result, o.cov, series, open) }
-                    item { RacePlain(style, o.result) }
                     item { SurvivalPlain(style, o.result, series, open) }
-                    item { Signals(style, R.string.std_health, MetricFamily.HEALTH, o.result.health, series, open) }
+                    item { RacePlain(style, o.result) }
                     item { Signals(style, R.string.std_spec, MetricFamily.SPEC, o.result.spec, series, open) }
+                    item { Signals(style, R.string.std_health, MetricFamily.HEALTH, o.result.health, series, open) }
                 }
                 item { Entered(style, d.report, o.cov) }
             }
@@ -256,13 +258,17 @@ internal fun MetricRow(
     onClick: (() -> Unit)?,
     zero: Float = 0f,
     valueWidth: Dp? = 50.dp,
+    tint: Color? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+        Text(
+            label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall, color = tint ?: Color.Unspecified,
+        )
         if (fraction != null) Bar(style, fraction, Modifier.width(80.dp), zero)
         Text(
             value,
@@ -303,17 +309,27 @@ private fun FaceHero(
                 Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_TICKS)
             }
         }
-        MetricRow(style, stringResource(R.string.analyze_res_age), f1(r.ageYears), null, series[age], { open(age) })
-        cov.age?.let { MetricRow(style, stringResource(R.string.report_age_gap), signed(r.ageYears - it), null, series[gap], { open(gap) }) }
-        MetricRow(style, stringResource(R.string.analyze_res_bmi), f1(r.bmi), null, series[bmi], { open(bmi) })
-        MetricRow(style, stringResource(R.string.analyze_res_female), f2(r.pFemale), r.pFemale.toFloat(), null, null)
+        val ageTint = style.reliabilityTint(Reliability.AGE)
+        MetricRow(style, stringResource(R.string.analyze_res_age), f1(r.ageYears), null, series[age], { open(age) }, tint = ageTint)
+        cov.age?.let {
+            MetricRow(style, stringResource(R.string.report_age_gap), signed(r.ageYears - it), null, series[gap], { open(gap) }, tint = ageTint)
+        }
+        MetricRow(
+            style, stringResource(R.string.analyze_res_bmi), f1(r.bmi), null, series[bmi], { open(bmi) },
+            tint = style.reliabilityTint(Reliability.BMI),
+        )
+        MetricRow(
+            style, stringResource(R.string.analyze_res_female), f2(r.pFemale), r.pFemale.toFloat(), null, null,
+            tint = style.reliabilityTint(Reliability.SEX),
+        )
     }
 }
 
 @Composable
 private fun Race(style: ReportStyle, r: FaceResult) {
+    val tint = style.reliabilityTint(Reliability.RACE)
     Card(style, stringResource(R.string.analyze_res_race)) {
-        r.race.forEach { (k, v) -> MetricRow(style, label(raceText(k), k), f2(v), v.toFloat(), null, null) }
+        r.race.forEach { (k, v) -> MetricRow(style, label(raceText(k), k), f2(v), v.toFloat(), null, null, tint = tint) }
     }
 }
 
@@ -339,12 +355,17 @@ private fun Survival(style: ReportStyle, r: FaceResult, series: Map<MetricKey, M
             MetricRow(
                 style, stringResource(R.string.analyze_res_years, t.toInt()), f3(s), s.toFloat(),
                 series[key].takeIf { tracked }, if (tracked) ({ open(key) }) else null,
+                tint = style.reliabilityTint(Reliability.MORTALITY),
             )
         }
     }
 }
 
-/** Ranked highest first; bars are signed around zero on the largest magnitude shown. */
+/** The test score of one face group's output. */
+private fun groupScore(family: MetricFamily, group: String): Double? =
+    if (family == MetricFamily.SPEC) Reliability.spec(group) else Reliability.HEALTH
+
+/** Most reliable first, then highest; bars are signed around zero on the largest magnitude. */
 @Composable
 private fun Logits(
     style: ReportStyle,
@@ -355,7 +376,9 @@ private fun Logits(
     open: (MetricKey) -> Unit,
 ) {
     if (logits.isEmpty()) return
-    val ranked = remember(logits) { logits.sortedByDescending { it.logit } }
+    val ranked = remember(logits) {
+        logits.sortedWith(compareBy(Reliability.ORDER) { l: Logit -> groupScore(family, l.group) }.thenByDescending { it.logit })
+    }
     val scale = remember(logits) { logits.maxOf { abs(it.logit) }.takeIf { it > 0.0 } ?: 1.0 }
     Card(style, stringResource(title)) {
         Note(stringResource(R.string.analyze_res_rank))
@@ -363,7 +386,7 @@ private fun Logits(
             val key = MetricKey(family, FACE, name = l.group)
             MetricRow(
                 style, label(groupText(l.group), l.group), f2(l.logit), (0.5 + 0.5 * l.logit / scale).toFloat(),
-                series[key], { open(key) }, zero = 0.5f,
+                series[key], { open(key) }, zero = 0.5f, tint = style.reliabilityTint(groupScore(family, l.group)),
             )
         }
     }
@@ -451,7 +474,8 @@ private fun Signals(
 ) {
     if (logits.isEmpty()) return
     val shown = remember(logits) {
-        logits.map { it to FaceDecode.sigmoid(it.logit) }.filter { band(it.second) != Band.LOW }.sortedByDescending { it.second }
+        logits.map { it to FaceDecode.sigmoid(it.logit) }.filter { band(it.second) != Band.LOW }
+            .sortedWith(compareBy(Reliability.ORDER) { (l, _): Pair<Logit, Double> -> groupScore(family, l.group) }.thenByDescending { it.second })
     }
     Card(style, stringResource(title)) {
         Note(stringResource(R.string.std_not_diagnosis))
@@ -465,13 +489,14 @@ private fun Signals(
 
 @Composable
 private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit, advanced: Boolean) {
+    val ranked = remember(o) { o.tasks.sortedWith(compareBy(Reliability.ORDER) { t: TaskResult -> Reliability.task(o.model, o.token, t.task) }) }
     Card(style, stringResource(R.string.analyze_res_output)) {
         if (!advanced) {
-            o.tasks.forEach { t -> TaskPlain(style, o, t, series, open) }
+            ranked.forEach { t -> TaskPlain(style, o, t, series, open) }
             return@Card
         }
         if (o.tasks.any { it.calibrated }) Note(stringResource(R.string.analyze_res_specialist_note))
-        o.tasks.forEach { t -> Task(style, o, t, series, open) }
+        ranked.forEach { t -> Task(style, o, t, series, open, style.reliabilityTint(Reliability.task(o.model, o.token, t.task))) }
     }
 }
 
@@ -504,24 +529,33 @@ private fun TaskPlain(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, 
 }
 
 @Composable
-private fun Task(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+private fun Task(
+    style: ReportStyle,
+    o: Outcome.Specialist,
+    t: TaskResult,
+    series: Map<MetricKey, MetricSeries>,
+    open: (MetricKey) -> Unit,
+    tint: Color?,
+) {
     fun key(sub: String = "") = MetricKey(MetricFamily.TASK, o.model, o.token, t.task, sub)
     val name = label(taskText(t.task), t.task)
+    @Composable
+    fun Heading() = Text(name, style = MaterialTheme.typography.labelLarge, color = tint ?: Color.Unspecified, modifier = Modifier.padding(top = 6.dp))
     when (t.kind) {
         "binary" -> {
             val v = t.values[0].second
-            MetricRow(style, name, f3(v), v.toFloat(), series[key()], { open(key()) })
+            MetricRow(style, name, f3(v), v.toFloat(), series[key()], { open(key()) }, tint = tint)
         }
-        "regression" -> MetricRow(style, name, f2(t.values[0].second), null, series[key()], { open(key()) })
+        "regression" -> MetricRow(style, name, f2(t.values[0].second), null, series[key()], { open(key()) }, tint = tint)
         "ordinal" -> {
-            Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            Heading()
             t.values.forEach { (k, v) ->
                 MetricRow(style, stringResource(R.string.analyze_res_level, k.toInt()), f3(v), v.toFloat(), null, null)
             }
             t.expected?.let { MetricRow(style, stringResource(R.string.analyze_res_expected), f2(it), null, series[key()], { open(key()) }) }
         }
         else -> {
-            Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            Heading()
             t.values.forEach { (k, v) ->
                 MetricRow(style, idLabel(k), f3(v), v.toFloat(), series[key(k)], { open(key(k)) })
             }
