@@ -1674,9 +1674,12 @@ private fun PolyphemusNavHost(
             val kind = CaptureKind.of(entry.arguments?.getString("kind").orEmpty()) ?: return@composable
             val scope = rememberCoroutineScope()
             val back = { navController.popBackStack("twin", inclusive = false) }
+            val closeUp = kind == CaptureKind.EYE || kind == CaptureKind.SKIN
             AnalyzeCamera(
                 front = false,
                 square = false,
+                zoom = if (closeUp) 2f else 1f,
+                checkSharp = closeUp,
                 onCaptured = { shot ->
                     scope.launch {
                         val c = runCatching { container.captureStore.add(kind, shot.jpeg, shot.bitmap, shot.rotation, emptyMap()) }

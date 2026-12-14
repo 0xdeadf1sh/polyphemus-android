@@ -35,6 +35,9 @@
     <string name="analyze_camera_flip">Çevir</string>
     <string name="analyze_camera_shoot">Çek</string>
     <string name="analyze_camera_tongue">Dil iç kareyi doldursun</string>
+    <string name="analyze_camera_blurry">Bulanık</string>
+    <string name="analyze_camera_retake">Yeniden çek</string>
+    <string name="analyze_camera_use">Yine de kullan</string>
     <string name="analyze_mb">%1$s / %2$s MB</string>
 
     <string name="analyze_step_connecting">Bağlanıyor</string>

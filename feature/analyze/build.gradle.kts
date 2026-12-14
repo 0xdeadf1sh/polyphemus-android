@@ -19,6 +19,8 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
+    // ListenableFuture for CameraControl; the APK already carries this Guava through MediaPipe.
+    compileOnly(libs.guava.android)
 
     testImplementation(libs.junit)
 }

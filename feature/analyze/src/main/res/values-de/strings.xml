@@ -35,6 +35,9 @@
     <string name="analyze_camera_flip">Wechseln</string>
     <string name="analyze_camera_shoot">Aufnehmen</string>
     <string name="analyze_camera_tongue">Zunge füllt das innere Quadrat</string>
+    <string name="analyze_camera_blurry">Unscharf</string>
+    <string name="analyze_camera_retake">Neu aufnehmen</string>
+    <string name="analyze_camera_use">Trotzdem nutzen</string>
     <string name="analyze_mb">%1$s / %2$s MB</string>
 
     <string name="analyze_step_connecting">Verbinde</string>

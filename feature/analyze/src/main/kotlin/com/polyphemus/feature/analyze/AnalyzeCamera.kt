@@ -4,10 +4,15 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageFormat
+import android.annotation.SuppressLint
 import android.util.Size
+import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
@@ -60,6 +65,10 @@ class CameraShot(val jpeg: ByteArray?, val bitmap: Bitmap?, val rotation: Int)
 fun AnalyzeCamera(
     front: Boolean,
     square: Boolean,
+    /** Close-ups start zoomed so the phone stays past the lens's minimum focus distance. */
+    zoom: Float = 1f,
+    /** Hold back a shot whose centre is out of focus until the user retakes or keeps it. */
+    checkSharp: Boolean = false,
     onCaptured: (CameraShot) -> Unit,
     onError: (Int) -> Unit,
     onCancel: () -> Unit,
@@ -99,6 +108,7 @@ fun AnalyzeCamera(
     DisposableEffect(Unit) { onDispose { executor.shutdown() } }
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     var busy by remember { mutableStateOf(false) }
+    var blurry by remember { mutableStateOf<CameraShot?>(null) }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     LaunchedEffect(Unit) {
         provider = runCatching { ProcessCameraProvider.awaitInstance(context) }.getOrElse {
@@ -118,6 +128,7 @@ fun AnalyzeCamera(
             val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             p.unbindAll()
             runCatching { p.bindToLifecycle(owner, selector, preview, capture) }
+                .onSuccess { cam -> aim(cam, previewView, zoom) }
                 .onFailure { onError(R.string.analyze_fail_camera) }
         }
         onDispose { p?.unbindAll() }
@@ -132,7 +143,24 @@ fun AnalyzeCamera(
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
             )
         }
-        Row(
+        val held = blurry
+        if (held != null) {
+            Column(
+                Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.analyze_camera_blurry), color = Color.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = {
+                        blurry = null
+                        onCaptured(held)
+                    }) { Text(stringResource(R.string.analyze_camera_use)) }
+                    Button(onClick = { blurry = null }) { Text(stringResource(R.string.analyze_camera_retake)) }
+                }
+            }
+        }
+        if (held == null) Row(
             Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         ) {
@@ -157,8 +185,12 @@ fun AnalyzeCamera(
                                         }
                                     }
                                 }
+                                val sharp = shot.getOrNull()?.let { s ->
+                                    !checkSharp || (runCatching { sharpness(s) }.getOrNull() ?: SHARP_MIN) >= SHARP_MIN
+                                } ?: true
+                                if (!sharp) blurry = shot.getOrNull()
                                 busy = false
-                                shot.onSuccess(onCaptured).onFailure { fail(R.string.analyze_fail_capture) }
+                                if (sharp) shot.onSuccess(onCaptured).onFailure { fail(R.string.analyze_fail_capture) }
                             }
 
                             override fun onError(exception: ImageCaptureException) {
@@ -170,6 +202,23 @@ fun AnalyzeCamera(
                 },
             ) { Text(stringResource(R.string.analyze_camera_shoot)) }
         }
+    }
+}
+
+/** Zooms to [zoom], focuses on the centre once, then locks focus wherever the preview is tapped. */
+@SuppressLint("ClickableViewAccessibility")
+private fun aim(cam: Camera, view: PreviewView, zoom: Float) {
+    val ctl = cam.cameraControl
+    if (zoom != 1f) {
+        val st = cam.cameraInfo.zoomState.value
+        ctl.setZoomRatio(st?.let { zoom.coerceIn(it.minZoomRatio, it.maxZoomRatio) } ?: zoom)
+    }
+    ctl.startFocusAndMetering(FocusMeteringAction.Builder(SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)).build())
+    view.setOnTouchListener { _, e ->
+        if (e.action == MotionEvent.ACTION_UP) {
+            ctl.startFocusAndMetering(FocusMeteringAction.Builder(view.meteringPointFactory.createPoint(e.x, e.y)).disableAutoCancel().build())
+        }
+        true
     }
 }
 

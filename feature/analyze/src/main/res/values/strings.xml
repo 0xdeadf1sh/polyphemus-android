@@ -35,6 +35,9 @@
     <string name="analyze_camera_flip">Flip</string>
     <string name="analyze_camera_shoot">Capture</string>
     <string name="analyze_camera_tongue">Tongue fills the inner square</string>
+    <string name="analyze_camera_blurry">Blurry</string>
+    <string name="analyze_camera_retake">Retake</string>
+    <string name="analyze_camera_use">Use anyway</string>
     <string name="analyze_mb">%1$s / %2$s MB</string>
 
     <string name="analyze_step_connecting">Connecting</string>

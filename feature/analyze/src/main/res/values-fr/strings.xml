@@ -35,6 +35,9 @@
     <string name="analyze_camera_flip">Basculer</string>
     <string name="analyze_camera_shoot">Prendre</string>
     <string name="analyze_camera_tongue">La langue remplit le carré intérieur</string>
+    <string name="analyze_camera_blurry">Flou</string>
+    <string name="analyze_camera_retake">Reprendre</string>
+    <string name="analyze_camera_use">Utiliser quand même</string>
     <string name="analyze_mb">%1$s / %2$s Mo</string>
 
     <string name="analyze_step_connecting">Connexion</string>
