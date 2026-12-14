@@ -110,4 +110,32 @@ class CarJuiceTest {
         j.observe(car(rest, rest), 0f)
         assertEquals(before, j.dropM, 0f)
     }
+
+    @Test
+    fun `the nitro flame swells while it burns and dies after`() {
+        val j = juice()
+        assertEquals(0f, j.boostK, 0f)
+        assertTrue(j.boostAgeS.isInfinite())
+        j.observe(car().copy(boosting = true), dt)
+        assertTrue("first frame ${j.boostK}", j.boostK > 0f && j.boostK < 1f)
+        repeat(6) { j.observe(car().copy(boosting = true), dt) }
+        assertEquals(1f, j.boostK, 0f)
+        repeat(15) { j.observe(car(), dt) }
+        assertEquals(0f, j.boostK, 0f)
+    }
+
+    @Test
+    fun `a flame lit from cold bursts and a flicker does not`() {
+        val j = juice()
+        j.observe(car().copy(boosting = true), dt)
+        assertEquals(0f, j.boostAgeS, 0f)
+        repeat(30) { j.observe(car().copy(boosting = true), dt) }
+        val age = j.boostAgeS
+        j.observe(car(), dt)
+        j.observe(car().copy(boosting = true), dt)
+        assertTrue("age ${j.boostAgeS}", j.boostAgeS > age)
+        repeat(30) { j.observe(car(), dt) }
+        j.observe(car().copy(boosting = true), dt)
+        assertEquals(0f, j.boostAgeS, 0f)
+    }
 }

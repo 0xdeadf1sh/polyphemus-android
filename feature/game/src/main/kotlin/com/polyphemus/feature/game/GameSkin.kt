@@ -10,9 +10,8 @@ private const val SKY_MID = 1
 private const val SKY_LOW = 2
 private const val RIDGE_0 = 3
 private const val GROUND = 7
-private const val SUN = 8
-private const val CLOUD = 9
-private const val ROWS = 10
+private const val CLOUD = 8
+private const val ROWS = 9
 
 /** Hours the keyframes hold and turn at. */
 private const val DAWN_FROM_H = 4.5f
@@ -55,7 +54,11 @@ class GameSkin(p: AppPalette) {
     private val ridges = IntArray(4)
     var ground = Color.Black
     var groundDeep = Color.Black
-    var sun = Color.White
+    /** Sun and moon hold their colours all day: a body that changes hue mid-arc reads as a bug. */
+    val sun: Color = mix(p.high, lightN, 0.30f)
+    val sunCore: Color = mix(p.high, lightN, 0.70f)
+    val moon: Color = mix(lightN, p.secondary, 0.10f)
+    val moonShade: Color = mix(lightN, darkN, 0.22f)
     var cloud = Color.White
     var star = Color.White
     var smoke = Color.White
@@ -104,6 +107,13 @@ class GameSkin(p: AppPalette) {
     val nitroLight: Color = mix(p.urgentHigh, lightN, 0.55f)
     val nitroDeep: Color = mix(p.urgentHigh, darkN, 0.35f)
     val flame: Color = p.high
+    val flameCore: Color = mix(p.high, lightN, 0.75f)
+
+    /** The car's shading over its flat fills: highlight, edge line, night shade, cab interior. */
+    val bodyLight: Color = mix(p.inRange, lightN, 0.42f)
+    val carLine: Color = mix(p.inRange, darkN, 0.78f)
+    val carShade: Color = darkN
+    val cabin: Color = mix(p.inRange, darkN, 0.82f)
 
     /** Pedals and the nitro button: metal plates on a dark sole, lit in the theme's primary. */
     val pedalSole: Color = mix(p.surface, darkN, if (p.dark) 0.55f else 0.78f).copy(alpha = 0.82f)
@@ -129,8 +139,8 @@ class GameSkin(p: AppPalette) {
         val nightTop = if (p.dark) mix(p.background, p.secondary, 0.04f) else mix(p.background, p.ink, 0.62f)
         val nightLow = if (p.dark) mix(p.background, p.secondary, 0.20f) else mix(p.background, p.ink, 0.40f)
         val soil = mix(mix(p.surfaceVariant, p.inRange, 0.35f), darkN, if (p.dark) 0.45f else 0.30f)
-        fill(day, dayTop, dayLow, 1f, soil, p.high, mix(lightN, dayTop, if (p.dark) 0.62f else 0.10f))
-        fill(night, nightTop, nightLow, 0.4f, mix(soil, darkN, 0.4f), mix(lightN, p.high, 0.12f), mix(nightLow, lightN, 0.12f))
+        fill(day, dayTop, dayLow, 1f, soil, mix(lightN, dayTop, if (p.dark) 0.62f else 0.10f))
+        fill(night, nightTop, nightLow, 0.4f, mix(soil, darkN, 0.4f), mix(nightLow, lightN, 0.12f))
         // Twilight is half way between the two, with the horizon lit in the theme's warm colour.
         for (r in 0 until ROWS) {
             val half = mix(Color(day[r]), Color(night[r]), 0.5f)
@@ -138,7 +148,6 @@ class GameSkin(p: AppPalette) {
                 SKY_TOP, GROUND -> 0f
                 SKY_MID -> 0.16f
                 SKY_LOW -> 0.50f
-                SUN -> 1f
                 else -> 0.14f
             }
             dawn[r] = mix(half, p.high, warm).toArgb()
@@ -147,7 +156,7 @@ class GameSkin(p: AppPalette) {
         at(12f)
     }
 
-    private fun fill(k: IntArray, top: Color, low: Color, hue: Float, soil: Color, sun: Color, cloud: Color) {
+    private fun fill(k: IntArray, top: Color, low: Color, hue: Float, soil: Color, cloud: Color) {
         k[SKY_TOP] = top.toArgb()
         k[SKY_MID] = mix(top, low, 0.5f).toArgb()
         k[SKY_LOW] = low.toArgb()
@@ -155,7 +164,6 @@ class GameSkin(p: AppPalette) {
             k[RIDGE_0 + i] = mix(mix(low, body, RIDGE_HUE[i] * hue), darkN, RIDGE_DARK[i]).toArgb()
         }
         k[GROUND] = soil.toArgb()
-        k[SUN] = sun.toArgb()
         k[CLOUD] = cloud.toArgb()
     }
 
@@ -183,7 +191,6 @@ class GameSkin(p: AppPalette) {
         for (i in 0 until 4) ridges[i] = key(RIDGE_0 + i).toArgb()
         ground = key(GROUND)
         groundDeep = mix(ground, darkN, 0.45f)
-        sun = key(SUN)
         cloud = key(CLOUD)
         star = lightN.copy(alpha = 0.85f * night01)
         smoke = mix(skyLow, lightN, 0.4f)

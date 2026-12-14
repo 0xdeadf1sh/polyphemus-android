@@ -95,6 +95,10 @@ class CarFrame : WorldFrame() {
     /** Hub extension below the chassis underside at rest, metres. */
     var restExtM = 0f
 
+    /** Nitro's drawn strength in [0, 1], and simulated seconds since it last lit. */
+    var boostK = 0f
+    var boostAgeS = Float.POSITIVE_INFINITY
+
     /** The latest spark shower: its [fxS], world x, the car's vx then, strength in [0, 1]. */
     var sparkAtS = Float.NaN
     var sparkX = 0f

@@ -152,7 +152,7 @@ private fun GameStage(
 ) {
     val palette = LocalPolyphemusSemantics.current
     val skin = remember(palette) { GameSkin(palette) }
-    val art = remember(tuning) { CarArt(tuning) }
+    val art = remember(tuning, skin) { CarArt(tuning, skin) }
     val dpPx = with(LocalDensity.current) { 1.dp.toPx() }
     val chalk = remember(dpPx) { ChalkPens(dpPx) }
     // The frame path allocates nothing; a Path rewound is a Path reused.
@@ -230,7 +230,7 @@ private fun GameStage(
         onBackground = { controls.release() },
         loop = { handOff ->
             // Scenery stands clear; only the course's rocks, logs and pads are in the car's way.
-            val world = runCatching { openWorld(course.track.terrain, tuning, course.obstacles) }.getOrNull()
+            val world = runCatching { openWorld(course.solverTerrain, tuning, course.obstacles) }.getOrNull()
                 ?: return@GameShell
             try {
                 runGameLoop(
@@ -279,10 +279,12 @@ private fun GameStage(
                 // World metres, so it rides the vertical scale.
                 translate(top = -f.carLiftM * p.pxPerYM) {
                     // Before the car, so the plume sits behind it, inside the same lift.
+                    drawNitroTrail(art, f, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                     drawSmoke(art, f, skin, p.camLeftM, p.floorPx, p.pxPerXM, worldY = p.pxPerYM)
                     drawRoost(f, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                     drawDust(f, art, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                     drawCar(art, f, skin, p.camLeftM, p.floorPx, p.pxPerXM, worldY = p.pxPerYM)
+                    drawNitroSparks(art, f, skin, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                     drawSparks(f, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                 }
                 drawPop(

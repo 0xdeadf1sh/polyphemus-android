@@ -30,6 +30,11 @@ private const val STOP_CLEAR_M = 0.1f
 private const val SQUASH = 0.08f
 private const val SQUASH_S = 0.15f
 
+/** Nitro's drawn strength: seconds to swell, to die, and the strength a relight bursts below. */
+private const val BOOST_IN_S = 0.06f
+private const val BOOST_OUT_S = 0.18f
+private const val BOOST_RELIGHT = 0.3f
+
 private const val STEP_S = 1f / 120f
 private const val MAX_DT_S = 0.25f
 
@@ -59,6 +64,14 @@ internal class CarJuice(
     var restExtM = 0f
         private set
 
+    /** The nitro flame's strength in [0, 1], eased so it swells and dies instead of switching. */
+    var boostK = 0f
+        private set
+
+    /** Simulated seconds since the flame last lit from cold; infinite until it has. */
+    var boostAgeS = Float.POSITIVE_INFINITY
+        private set
+
     /** Droop-to-stop travel (m): compression 0..1 spans it. */
     private val spanM = travelM + bumpM
     private var dip = 0f
@@ -66,6 +79,7 @@ internal class CarJuice(
     private var landK = 0f
     private var landAgeS = Float.POSITIVE_INFINITY
     private var airborne = false
+    private var burning = false
 
     fun start(s: CarState) {
         dip = 0f
@@ -73,6 +87,9 @@ internal class CarJuice(
         landK = 0f
         landAgeS = Float.POSITIVE_INFINITY
         airborne = s.airborne
+        boostK = 0f
+        boostAgeS = Float.POSITIVE_INFINITY
+        burning = false
         shape(s)
     }
 
@@ -87,6 +104,9 @@ internal class CarJuice(
             landAgeS += dt
         }
         airborne = s.airborne
+        if (s.boosting && !burning && boostK < BOOST_RELIGHT) boostAgeS = 0f else boostAgeS += dt
+        burning = s.boosting
+        boostK = if (s.boosting) min(1f, boostK + dt / BOOST_IN_S) else max(0f, boostK - dt / BOOST_OUT_S)
         var left = dt
         while (left > 0f) {
             val h = min(left, STEP_S)
@@ -107,6 +127,8 @@ internal class CarJuice(
         f.bodyPitch = pitch
         f.squash = squash
         f.restExtM = restExtM
+        f.boostK = boostK
+        f.boostAgeS = boostAgeS
     }
 
     private fun shape(s: CarState) {

@@ -4,7 +4,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import com.polyphemus.ui.game.GameTrack
 import com.polyphemus.ui.game.appendGroundFill
@@ -36,6 +38,12 @@ private const val SUN_ARC = 0.16f
 private const val HALO_RINGS = 5
 private const val HALO_STEP = 0.55f
 private const val HALO_ALPHA = 0.07f
+private const val MOON_HALO_RINGS = 3
+
+/** Craters as offsets and radii in moon radii, kept on the lit side. */
+private val CRATER_X = floatArrayOf(0.30f, 0.05f, 0.42f, 0.18f)
+private val CRATER_Y = floatArrayOf(-0.30f, 0.32f, 0.18f, -0.02f)
+private val CRATER_R = floatArrayOf(0.17f, 0.13f, 0.10f, 0.07f)
 
 /** Phase past rise or set a body takes to sink out (~50 min), and its drop per unit phase. */
 private const val BODY_FADE = 0.07f
@@ -64,6 +72,7 @@ private const val FILL_SLACK_DP = 100f
 class SceneArt(val dpPx: Float) {
     val ridge = Path()
     val fill = Path()
+    val moon = Path()
 }
 
 /** Sky, sun or moon, stars, then four ranges of hills; none of it world-anchored. */
@@ -105,8 +114,9 @@ internal fun DrawScope.drawBackdrop(
     }
     if (hour.isFinite()) {
         val base = minOf(SUN_R_DP * dp, plotH * SUN_R_MAX)
-        drawBody(skin, bodyPhase(hour, SUNRISE_H), base * (1f + 0.4f * skin.low), plotW, plotTop, plotH)
-        drawBody(skin, bodyPhase(hour, SUNSET_H), base * 0.7f, plotW, plotTop, plotH)
+        val sunR = base * (1f + 0.4f * skin.low)
+        drawBody(skin, art.moon, false, bodyPhase(hour, SUNRISE_H), sunR, plotW, plotTop, plotH)
+        drawBody(skin, art.moon, true, bodyPhase(hour, SUNSET_H), base * 0.7f, plotW, plotTop, plotH)
     }
     for (i in RIDGE_BASE.indices) {
         drawRidge(
@@ -123,16 +133,42 @@ private fun bodyPhase(hour: Float, riseH: Float): Float {
 }
 
 /** In at the left, over the top at noon or midnight; past either end it sinks behind the ridges. */
-private fun DrawScope.drawBody(skin: GameSkin, phase: Float, r: Float, plotW: Float, plotTop: Float, plotH: Float) {
+private fun DrawScope.drawBody(
+    skin: GameSkin,
+    clip: Path,
+    moon: Boolean,
+    phase: Float,
+    r: Float,
+    plotW: Float,
+    plotTop: Float,
+    plotH: Float,
+) {
     val over = maxOf(-phase, phase - 1f, 0f)
     if (over >= BODY_FADE) return
     val arc = sin(phase.coerceIn(0f, 1f) * PI.toFloat())
     val c = Offset(plotW * (0.10f + 0.80f * phase), plotTop + plotH * (SUN_LOW - SUN_ARC * arc + BODY_SINK * over))
     val u = over / BODY_FADE
     val alpha = 1f - u * u * (3f - 2f * u)
-    val halo = HALO_ALPHA * (1f + 0.6f * skin.low) * alpha
-    for (k in HALO_RINGS downTo 1) drawCircle(skin.sun.copy(alpha = halo), r * (1f + k * HALO_STEP), c)
-    drawCircle(skin.sun, r, c, alpha = alpha)
+    if (moon) {
+        val halo = HALO_ALPHA * 0.6f * alpha
+        for (k in MOON_HALO_RINGS downTo 1) drawCircle(skin.moon, r * (1f + k * HALO_STEP), c, alpha = halo)
+        drawCircle(skin.moon, r, c, alpha = alpha)
+        for (k in CRATER_X.indices) {
+            val at = Offset(c.x + CRATER_X[k] * r, c.y + CRATER_Y[k] * r)
+            drawCircle(skin.moonShade, CRATER_R[k] * r, at, alpha = 0.55f * alpha)
+        }
+        // The terminator: a dark limb, an offset disc clipped to the moon so the sky stays clean.
+        clip.rewind()
+        clip.addOval(Rect(c, r))
+        clipPath(clip) {
+            drawCircle(skin.moonShade, r * 0.92f, Offset(c.x - r * 0.42f, c.y - r * 0.08f), alpha = 0.35f * alpha)
+        }
+    } else {
+        val halo = HALO_ALPHA * (1f + 0.6f * skin.low) * alpha
+        for (k in HALO_RINGS downTo 1) drawCircle(skin.sun, r * (1f + k * HALO_STEP), c, alpha = halo)
+        drawCircle(skin.sun, r, c, alpha = alpha)
+        drawCircle(skin.sunCore, r * 0.72f, c, alpha = 0.85f * alpha)
+    }
 }
 
 /** A triangle wave in [-1, 1] with the period of `sin`. */
