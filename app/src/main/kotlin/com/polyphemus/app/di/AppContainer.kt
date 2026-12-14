@@ -1618,7 +1618,8 @@ class AppContainer(context: Context) {
             onResult = { job, y ->
                 val c = if (job.capture.isEmpty()) null else captureStore.also { it.load() }.items.value?.firstOrNull { it.id == job.capture }
                 val thumb = c?.let { captureStore.thumbBytes(it.id) }
-                reportStore.add(job, y, c?.takenAt ?: job.submittedAt, thumb, persist = analyzeSettings.keepReports())
+                val report = reportStore.add(job, y, c?.takenAt ?: job.submittedAt, thumb, persist = analyzeSettings.keepReports())
+                if (job.model == "face") twinScanFrom(report, c?.vitals.orEmpty())
             },
         )
     }
@@ -2098,10 +2099,9 @@ class AppContainer(context: Context) {
         emitAll(settingsStore.introSeen.map { it != true })
     }
 
-    /** Stands in for the encrypted scan until the server contract settles. */
-    fun mockTwinScan(vitals: Map<String, Double> = emptyMap()) {
+    /** Camera pulse and respiration go in at once; the rest waits for the face result. */
+    fun recordScanVitals(vitals: Map<String, Double>) {
         appScope.launch {
-            val outputs = com.polyphemus.feature.twin.MockTwin.next(repository.latestTwinScan(), kotlin.random.Random.Default)
             val now = System.currentTimeMillis()
             val readings = com.polyphemus.core.model.TwinVital.MEASURED.mapNotNull { (vital, type) ->
                 val v = vitals[vital.key]?.takeIf { type.refusal(it, null) == null } ?: return@mapNotNull null
@@ -2110,9 +2110,29 @@ class AppContainer(context: Context) {
                     note = null, source = com.polyphemus.core.model.MeasurementSource.CAMERA, updatedAtMs = now,
                 )
             }
-            val kept = vitals - com.polyphemus.core.model.TwinVital.MEASURED.keys.map { it.key }.toSet()
-            repository.insertTwinScan(now, com.polyphemus.core.model.TwinSource.MOCK, outputs + kept, readings)
+            if (readings.isNotEmpty()) repository.insertMeasurements(readings)
         }
+    }
+
+    /** A decrypted face result as a twin scan, with the vitals its photo was taken with. */
+    private suspend fun twinScanFrom(report: com.polyphemus.analyze.store.Report, photoVitals: Map<String, Double>) {
+        val face = com.polyphemus.analyze.ReportMetrics.decode(report).outcome as? com.polyphemus.analyze.Outcome.Face ?: return
+        val r = face.result
+        val outputs = mutableMapOf(
+            com.polyphemus.core.model.TwinTrait.AGE.key to r.ageYears,
+            com.polyphemus.core.model.TwinTrait.SEX.key to 1.0 - r.pFemale,
+        )
+        // S(T) is the chance of death within T; only a calibrated probability is a survival figure.
+        if (r.survCalibrated && r.survReading == com.polyphemus.analyze.face.SurvReading.PROBABILITY) {
+            val horizons = mapOf(
+                1.0 to com.polyphemus.core.model.TwinTrait.SURVIVAL_1Y,
+                5.0 to com.polyphemus.core.model.TwinTrait.SURVIVAL_5Y,
+                10.0 to com.polyphemus.core.model.TwinTrait.SURVIVAL_10Y,
+            )
+            r.survival.forEach { (years, s) -> horizons[years]?.let { outputs[it.key] = 1.0 - s } }
+        }
+        val kept = photoVitals - com.polyphemus.core.model.TwinVital.MEASURED.keys.map { it.key }.toSet()
+        repository.insertTwinScan(report.takenAt, com.polyphemus.core.model.TwinSource.SERVER, outputs + kept, emptyList())
     }
 
     /** Camera pulse and respiration by [com.polyphemus.core.model.TwinVital.key], oldest first. */
@@ -2223,7 +2243,7 @@ class AppContainer(context: Context) {
     fun measurements(types: List<String>): Flow<List<com.polyphemus.core.model.Measurement>> =
         repository.observeMeasurements(types)
 
-    /** The height the user set; a scanned height is mock output, so BMI never reads it. */
+    /** The height the user set; no face scan measures height, so BMI never reads a scan's. */
     val userHeightCm: Flow<Double?> get() = twinOverrides.map { it[com.polyphemus.core.model.TwinTrait.HEIGHT.key] }
 
     /** Canonical units; returns the ids written, for an undo. A pressure's pulse is its own row. */

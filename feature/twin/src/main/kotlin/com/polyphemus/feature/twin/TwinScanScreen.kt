@@ -711,8 +711,6 @@ private fun DrawScope.drawCapture(s: HudStyle, m: TextMeasurer, res: Resources, 
         y += l.size.height + 4.dp.toPx()
     }
     drawText(m.measure(res.getString(R.string.twin_face_scan), s.small), topLeft = Offset(pad, pad))
-    val note = res.getString(R.string.twin_mock_pipeline)
-    drawText(m.measure(note, s.small), topLeft = Offset(pad, pad + 16.dp.toPx()))
 }
 
 private fun DrawScope.drawScanlines(s: HudStyle) {
@@ -738,13 +736,7 @@ private fun DrawScope.drawBrackets(c: Color, r: Rect, len: Float) {
     corner(r.right, r.bottom, -1f, -1f)
 }
 
-private val STAGES = listOf(
-    R.string.twin_stage_mesh,
-    R.string.twin_stage_features,
-    R.string.twin_stage_encrypt,
-    R.string.twin_stage_server,
-    R.string.twin_stage_decrypt,
-)
+private val STAGES = listOf(R.string.twin_stage_mesh)
 private const val TARGET_FPS = 30
 private const val BUTTONS_CLEAR = 96
 private const val VITALS_STRIP = 72

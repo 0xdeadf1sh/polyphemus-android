@@ -64,12 +64,7 @@
     <string name="twin_eyes_closed">Yeux fermés | les ouvrir</string>
     <string name="twin_face_scan">SCAN DU VISAGE</string>
     <string name="twin_meter_need">%1$s | requis %2$s %3$s</string>
-    <string name="twin_mock_pipeline">Pipeline simulé | rien ne quitte le téléphone</string>
     <string name="twin_stage_mesh">Maillage 478 pts</string>
-    <string name="twin_stage_features">Caractéristiques | simulé</string>
-    <string name="twin_stage_encrypt">Chiffrement | simulé</string>
-    <string name="twin_stage_server">Serveur | simulé</string>
-    <string name="twin_stage_decrypt">Déchiffrement | simulé</string>
     <string name="twin_issue_far">Trop loin | se rapprocher</string>
     <string name="twin_issue_near">Trop près | reculer</string>
     <string name="twin_issue_off_frame">Hors cadre | centrer le visage</string>

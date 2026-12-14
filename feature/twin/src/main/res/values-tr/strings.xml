@@ -61,12 +61,7 @@
     <string name="twin_eyes_closed">Gözler kapalı | açın</string>
     <string name="twin_face_scan">YÜZ TARAMASI</string>
     <string name="twin_meter_need">%1$s | gerekli %2$s %3$s</string>
-    <string name="twin_mock_pipeline">Sahte işlem hattı | telefondan hiçbir şey çıkmaz</string>
     <string name="twin_stage_mesh">Ağ 478 nokta</string>
-    <string name="twin_stage_features">Özellikler | sahte</string>
-    <string name="twin_stage_encrypt">Şifrele | sahte</string>
-    <string name="twin_stage_server">Sunucu | sahte</string>
-    <string name="twin_stage_decrypt">Şifre çöz | sahte</string>
     <string name="twin_issue_far">Çok uzak | yaklaşın</string>
     <string name="twin_issue_near">Çok yakın | uzaklaşın</string>
     <string name="twin_issue_off_frame">Kadraj dışı | yüzünüzü ortalayın</string>

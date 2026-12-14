@@ -53,7 +53,7 @@ import com.polyphemus.feature.twin.R as TwinR
 
 /** Every BG level is drawn in mg/dL, whatever the active unit space. */
 object StatsPdf {
-    /** Keys of [TWIN_TRAITS] the measurement store supplies instead; the scan's are mock output. */
+    /** Keys of [TWIN_TRAITS] the measurement store supplies instead; no face scan measures them. */
     val SCAN_BODY_REPLACED = setOf("weight", "bmi")
 
     /** [ClinicalCuts.UNAVAILABLE] marks a missing native core; the heatmap is withheld with it. */

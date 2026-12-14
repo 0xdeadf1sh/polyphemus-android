@@ -1720,7 +1720,7 @@ private fun PolyphemusNavHost(
             TwinScanScreen(
                 keepPhoto = keepFaces,
                 onCaptured = { vitals, still ->
-                    container.mockTwinScan(vitals)
+                    container.recordScanVitals(vitals)
                     if (still == null) {
                         navController.popBackStack("twin", inclusive = false)
                     } else {
@@ -1845,7 +1845,7 @@ private fun PolyphemusNavHost(
                             measurementTrends(types.tracked(trackOn), measured, units, height, since)
                             trendCards(mealTrends)
                         },
-                        // Weight and BMI come from measurements; the scan's are mock output.
+                        // Weight and BMI come from measurements; no face scan measures them.
                         trends = if (vitals) {
                             TWIN_VITALS
                         } else {

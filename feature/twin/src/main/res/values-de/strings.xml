@@ -61,12 +61,7 @@
     <string name="twin_eyes_closed">Augen zu | öffnen</string>
     <string name="twin_face_scan">GESICHTSSCAN</string>
     <string name="twin_meter_need">%1$s | nötig %2$s %3$s</string>
-    <string name="twin_mock_pipeline">Mock-Pipeline | nichts verlässt das Telefon</string>
     <string name="twin_stage_mesh">Mesh 478 Pkt.</string>
-    <string name="twin_stage_features">Merkmale | Mock</string>
-    <string name="twin_stage_encrypt">Verschlüsseln | Mock</string>
-    <string name="twin_stage_server">Server | Mock</string>
-    <string name="twin_stage_decrypt">Entschlüsseln | Mock</string>
     <string name="twin_issue_far">Zu weit | näher kommen</string>
     <string name="twin_issue_near">Zu nah | zurückgehen</string>
     <string name="twin_issue_off_frame">Außerhalb des Bilds | Gesicht zentrieren</string>
