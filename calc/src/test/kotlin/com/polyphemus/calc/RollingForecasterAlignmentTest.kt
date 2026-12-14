@@ -413,6 +413,15 @@ class RollingForecasterAlignmentTest {
 
         override fun forecastDegeneracyCheck(desc: ModelDescriptor, forecast: Forecast): ForecastStatus = ForecastStatus.OK
 
+        override fun createRunWorld(spec: com.polyphemus.core.model.RunSpec): com.polyphemus.core.common.RunWorld =
+            error("no run world here")
+
+        override fun runSound(event: com.polyphemus.core.model.RunEvent): com.polyphemus.core.model.RunSound =
+            error("no run sound here")
+
+        override fun runSong(stage: com.polyphemus.core.model.RunStage): com.polyphemus.core.model.RunSound =
+            error("no run song here")
+
         private fun unused(): Nothing = error("unused by RollingForecasterAlignmentTest")
         override fun roundtrip(msg: String): String = unused()
         override fun decodeAdvert(payload: ByteArray): DecodedAdvert? = unused()
