@@ -8,8 +8,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.polyphemus.analyze.MetricSeries
 import com.polyphemus.analyze.face.FaceDecode
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 /** Standard reads outputs in plain words; Advanced shows them as the model gives them. */
 class ReportMode(val advanced: Boolean, val setAdvanced: (Boolean) -> Unit)
@@ -67,6 +70,18 @@ internal fun ordinalLevels(atLeast: List<Double>): List<Double> =
 
 /** Whole years between the estimate and the age entered; null without an entered age. */
 internal fun ageGap(estimate: Double, entered: Double?): Int? = entered?.let { (estimate - it).roundToInt() }
+
+/** +1 or -1 when [report] moved at least [step] from the scan before it in [s], else 0. */
+internal fun trend(s: MetricSeries?, report: String, step: Double, map: (Double) -> Double = { it }): Int {
+    val pts = s?.points ?: return 0
+    val i = pts.indexOfFirst { it.report == report }
+    if (i < 1) return 0
+    val d = map(pts[i].value) - map(pts[i - 1].value)
+    return if (abs(d) < step) 0 else sign(d).toInt()
+}
+
+/** Smallest change in a 0..1 score that draws an arrow. */
+internal const val TREND_STEP = 0.05
 
 @Composable
 internal fun ModeSwitch(mode: ReportMode, modifier: Modifier = Modifier) {

@@ -307,7 +307,6 @@
     <string name="std_health">Gesundheitssignale</string>
     <string name="std_spec">Sichtbare Merkmale</string>
     <string name="std_not_diagnosis">Relative Werte, keine Diagnosen</string>
-    <string name="std_none">Nichts Auffälliges</string>
     <string name="std_level">Stufe %1$d</string>
     <string name="analyze_age_at">Alter beim Foto: %1$s</string>
     <string name="analyze_from_last">Aus letztem Ergebnis: %1$s</string>

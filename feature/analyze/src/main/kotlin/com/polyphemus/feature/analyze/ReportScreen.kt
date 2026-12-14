@@ -152,13 +152,13 @@ fun ReportScreen(
                     item { FacePlain(style, o.result, o.cov, series, open) }
                     item { SurvivalPlain(style, o.result, series, open) }
                     item { RacePlain(style, o.result) }
-                    item { Signals(style, R.string.std_spec, MetricFamily.SPEC, o.result.spec, series, open) }
-                    item { Signals(style, R.string.std_health, MetricFamily.HEALTH, o.result.health, series, open) }
+                    item { Signals(style, R.string.std_spec, MetricFamily.SPEC, o.result.spec, id, series, open) }
+                    item { Signals(style, R.string.std_health, MetricFamily.HEALTH, o.result.health, id, series, open) }
                 }
                 item { Entered(style, d.report, o.cov) }
             }
             is Outcome.Specialist -> {
-                item { Tasks(style, o, data.series, actions.openMetric, advanced) }
+                item { Tasks(style, o, id, data.series, actions.openMetric, advanced) }
                 item { Entered(style, d.report, null) }
             }
         }
@@ -247,7 +247,7 @@ private fun Card(style: ReportStyle, title: String, content: @Composable ColumnS
 @Composable
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.labelSmall)
 
-/** [fraction] null: no bar; [zero]: where a signed bar starts; [valueWidth] null fits the value. */
+/** [fraction]/[trend] null: no bar/arrow; [zero]: signed bar start; [valueWidth] null fits. */
 @Composable
 internal fun MetricRow(
     style: ReportStyle,
@@ -259,6 +259,7 @@ internal fun MetricRow(
     zero: Float = 0f,
     valueWidth: Dp? = 50.dp,
     tint: Color? = null,
+    trend: Int? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
@@ -277,8 +278,22 @@ internal fun MetricRow(
             maxLines = 1,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalPolyphemusFonts.current.mono),
         )
+        if (trend != null) TrendArrow(trend)
         Box(Modifier.size(38.dp, 14.dp)) {
             if (series != null && series.points.size >= 2) Sparkline(style, series.points.map { it.value }, Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+private fun TrendArrow(trend: Int) {
+    Box(Modifier.width(10.dp), contentAlignment = Alignment.Center) {
+        if (trend != 0) {
+            Text(
+                Char(if (trend > 0) 0x2191 else 0x2193).toString(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -462,37 +477,47 @@ private fun SurvivalPlain(style: ReportStyle, r: FaceResult, series: Map<MetricK
     }
 }
 
-/** Ranking scores read as bands after the sigmoid; only medium and high are listed. */
+/** Ranking scores read as bands after the sigmoid; each with its move since the last scan. */
 @Composable
 private fun Signals(
     style: ReportStyle,
     title: Int,
     family: MetricFamily,
     logits: List<Logit>,
+    report: String,
     series: Map<MetricKey, MetricSeries>,
     open: (MetricKey) -> Unit,
 ) {
     if (logits.isEmpty()) return
     val shown = remember(logits) {
-        logits.map { it to FaceDecode.sigmoid(it.logit) }.filter { band(it.second) != Band.LOW }
+        logits.map { it to FaceDecode.sigmoid(it.logit) }
             .sortedWith(compareBy(Reliability.ORDER) { (l, _): Pair<Logit, Double> -> groupScore(family, l.group) }.thenByDescending { it.second })
     }
     Card(style, stringResource(title)) {
         Note(stringResource(R.string.std_not_diagnosis))
-        if (shown.isEmpty()) Note(stringResource(R.string.std_none))
         shown.forEach { (l, p) ->
             val key = MetricKey(family, FACE, name = l.group)
-            MetricRow(style, label(groupText(l.group), l.group), stringResource(band(p).text), p.toFloat(), series[key], { open(key) }, valueWidth = 64.dp)
+            MetricRow(
+                style, label(groupText(l.group), l.group), stringResource(band(p).text), p.toFloat(), series[key], { open(key) },
+                valueWidth = 64.dp, trend = trend(series[key], report, TREND_STEP, FaceDecode::sigmoid),
+            )
         }
     }
 }
 
 @Composable
-private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit, advanced: Boolean) {
+private fun Tasks(
+    style: ReportStyle,
+    o: Outcome.Specialist,
+    report: String,
+    series: Map<MetricKey, MetricSeries>,
+    open: (MetricKey) -> Unit,
+    advanced: Boolean,
+) {
     val ranked = remember(o) { o.tasks.sortedWith(compareBy(Reliability.ORDER) { t: TaskResult -> Reliability.task(o.model, o.token, t.task) }) }
     Card(style, stringResource(R.string.analyze_res_output)) {
         if (!advanced) {
-            ranked.forEach { t -> TaskPlain(style, o, t, series, open) }
+            ranked.forEach { t -> TaskPlain(style, o, t, report, series, open) }
             return@Card
         }
         if (o.tasks.any { it.calibrated }) Note(stringResource(R.string.analyze_res_specialist_note))
@@ -502,7 +527,14 @@ private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricK
 
 /** Calibrated: a percent; uncalibrated: a band; an ordinal task: its likeliest level. */
 @Composable
-private fun TaskPlain(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+private fun TaskPlain(
+    style: ReportStyle,
+    o: Outcome.Specialist,
+    t: TaskResult,
+    report: String,
+    series: Map<MetricKey, MetricSeries>,
+    open: (MetricKey) -> Unit,
+) {
     fun key(sub: String = "") = MetricKey(MetricFamily.TASK, o.model, o.token, t.task, sub)
     val name = label(taskText(t.task), t.task)
     val bands = Band.entries.associateWith { stringResource(it.text) }
@@ -510,19 +542,25 @@ private fun TaskPlain(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, 
     when (t.kind) {
         "binary" -> {
             val v = t.values[0].second
-            MetricRow(style, name, chance(v), v.toFloat(), series[key()], { open(key()) }, valueWidth = 64.dp)
+            MetricRow(
+                style, name, chance(v), v.toFloat(), series[key()], { open(key()) },
+                valueWidth = 64.dp, trend = trend(series[key()], report, TREND_STEP),
+            )
         }
         "regression" -> MetricRow(style, name, f1(t.values[0].second), null, series[key()], { open(key()) })
         "ordinal" -> {
             val levels = ordinalLevels(t.values.map { it.second })
             val k = levels.indices.maxBy { levels[it] }
             val text = stringResource(R.string.std_level, k) + if (t.calibrated) SEP + pct(levels[k]) else ""
-            MetricRow(style, name, text, null, series[key()], { open(key()) }, valueWidth = null)
+            MetricRow(style, name, text, null, series[key()], { open(key()) }, valueWidth = null, trend = trend(series[key()], report, ORDINAL_STEP))
         }
         else -> {
             Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
             topShares(t.values).forEach { (k, v) ->
-                MetricRow(style, idLabel(k), chance(v), v.toFloat(), series[key(k)], { open(key(k)) }, valueWidth = 64.dp)
+                MetricRow(
+                    style, idLabel(k), chance(v), v.toFloat(), series[key(k)], { open(key(k)) },
+                    valueWidth = 64.dp, trend = trend(series[key(k)], report, TREND_STEP),
+                )
             }
         }
     }
@@ -633,6 +671,9 @@ internal fun dayText(ms: Long): String =
 internal const val SEP = " | "
 private const val FACE = "face"
 private const val BMI_LO = 15.0
+
+/** Half a level of the expected ordinal level. */
+private const val ORDINAL_STEP = 0.5
 private const val BMI_HI = 45.0
 
 /** WHO adult BMI class boundaries. */

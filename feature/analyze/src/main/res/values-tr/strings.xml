@@ -307,7 +307,6 @@
     <string name="std_health">Sağlık sinyalleri</string>
     <string name="std_spec">Görünür belirtiler</string>
     <string name="std_not_diagnosis">Göreli puanlar, tanı değil</string>
-    <string name="std_none">Dikkat çeken bir şey yok</string>
     <string name="std_level">Düzey %1$d</string>
     <string name="analyze_age_at">Fotoğraftaki yaş: %1$s</string>
     <string name="analyze_from_last">Son sonuçtan: %1$s</string>
