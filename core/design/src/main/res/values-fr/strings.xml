@@ -68,4 +68,7 @@
     <string name="design_vital_tremor">Tremblement</string>
     <string name="design_vital_blinks">Clignements</string>
     <string name="design_vital_perclos">PERCLOS</string>
+    <string name="design_birthday">Date de naissance</string>
+    <string name="design_birthday_set">Choisir la date de naissance</string>
+    <string name="design_clear">Effacer</string>
 </resources>

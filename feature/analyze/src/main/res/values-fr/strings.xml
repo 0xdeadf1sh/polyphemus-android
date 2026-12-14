@@ -309,4 +309,8 @@
     <string name="std_not_diagnosis">Scores relatifs, pas des diagnostics</string>
     <string name="std_none">Rien de notable</string>
     <string name="std_level">Niveau %1$d</string>
+    <string name="analyze_age_at">Âge sur la photo : %1$s</string>
+    <string name="analyze_from_last">Du dernier résultat : %1$s</string>
+    <string name="analyze_fill">Remplir les champs vides avec le dernier résultat</string>
+    <string name="analyze_clear_all">Tout effacer</string>
 </resources>

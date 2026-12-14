@@ -67,7 +67,10 @@ import com.polyphemus.core.model.TwinScan
 import com.polyphemus.core.model.TwinTrait
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import com.polyphemus.core.design.BirthDateField
+import com.polyphemus.core.model.ageOn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -84,11 +87,13 @@ class IntroState(
     val latest: TwinScan?,
     val overrides: Map<String, Double>,
     val link: IntroLink,
+    val birthDate: LocalDate? = null,
 )
 
 class IntroActions(
     val setMode: (diabetic: Boolean) -> Unit,
     val setTrait: (key: String, value: Double) -> Unit,
+    val setBirthDate: (LocalDate) -> Unit,
     /** Asks the server; it answers through [IntroState.link]. */
     val checkLink: () -> Unit,
 )
@@ -319,10 +324,31 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                                 }
                             }
                         }
-                        IntroStep.AGE, IntroStep.HEIGHT, IntroStep.WEIGHT -> {
+                        IntroStep.AGE -> {
+                            val age = state.birthDate?.let { ageOn(it, LocalDate.now()) }
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    age?.toInt()?.toString() ?: "--",
+                                    style = TextStyle(fontFamily = mono, fontSize = 60.sp, fontWeight = FontWeight.Bold),
+                                    color = cs.primary,
+                                )
+                                Text(
+                                    stringResource(R.string.twin_unit_years),
+                                    Modifier.padding(start = 8.dp, bottom = 12.dp),
+                                    style = TextStyle(fontFamily = mono, fontSize = 18.sp),
+                                    color = cs.primary.copy(alpha = 0.7f),
+                                )
+                            }
+                            BirthDateField(state.birthDate, { d ->
+                                haptics.perform(HapticEvent.Tap)
+                                stage.pulses++
+                                draft[TwinTrait.AGE.key] = ageOn(d, LocalDate.now()).coerceIn(TwinTrait.AGE.min, TwinTrait.AGE.max)
+                                actions.setBirthDate(d)
+                            })
+                        }
+                        IntroStep.HEIGHT, IntroStep.WEIGHT -> {
                             val t = TRAIT_OF.getValue(step)
                             val v = value(t).toFloat()
-                            val unit = if (t == TwinTrait.AGE) stringResource(R.string.twin_unit_years) else t.unit
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     v.roundToInt().toString(),
@@ -330,7 +356,7 @@ fun TwinIntro(state: IntroState, actions: IntroActions, onDone: (scan: Boolean) 
                                     color = cs.primary,
                                 )
                                 Text(
-                                    unit,
+                                    t.unit,
                                     Modifier.padding(start = 8.dp, bottom = 12.dp),
                                     style = TextStyle(fontFamily = mono, fontSize = 18.sp),
                                     color = cs.primary.copy(alpha = 0.7f),
@@ -665,7 +691,6 @@ private val TITLES = mapOf(
 )
 
 private val TRAIT_OF = mapOf(
-    IntroStep.AGE to TwinTrait.AGE,
     IntroStep.HEIGHT to TwinTrait.HEIGHT,
     IntroStep.WEIGHT to TwinTrait.WEIGHT,
 )

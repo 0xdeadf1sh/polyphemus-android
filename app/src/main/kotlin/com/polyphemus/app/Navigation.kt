@@ -146,6 +146,9 @@ import com.polyphemus.analyze.store.Report
 import com.polyphemus.feature.analyze.MetricScreen
 import com.polyphemus.feature.analyze.ReportActions
 import com.polyphemus.feature.analyze.ReportMode
+import com.polyphemus.feature.analyze.Profile
+import com.polyphemus.analyze.face.Sex
+import com.polyphemus.core.model.TwinTrait
 import com.polyphemus.feature.analyze.ReportScreen
 import com.polyphemus.feature.analyze.ReportsScreen
 import com.polyphemus.feature.analyze.rememberReportData
@@ -529,15 +532,17 @@ private fun IntroRoute(container: AppContainer, onDone: (scan: Boolean, diabetic
         IntroActions(
             setMode = { on -> container.appScope.launch { ss.setDiabeticMode(on) } },
             setTrait = { key, value -> container.setTwinOverride(key, value) },
+            setBirthDate = container::setBirthDate,
             checkLink = { asked++ },
         )
     }
+    val birthDate by container.birthDate.collectAsState(null)
     Column(Modifier.fillMaxSize().background(LocalPolyphemusSemantics.current.background)) {
         // Flavor-specific, as in the shell: the intro never stands in front of it.
         Disclaimer()
         val loaded = scans ?: return@Column
         TwinIntro(
-            IntroState(diabetic, loaded.lastOrNull(), overrides ?: return@Column, link),
+            IntroState(diabetic, loaded.lastOrNull(), overrides ?: return@Column, link, birthDate),
             actions,
             onDone = { scan ->
                 container.appScope.launch { ss.setIntroSeen(true) }
@@ -1526,6 +1531,7 @@ private fun PolyphemusNavHost(
         composable("twin") {
             val scans by container.twinScans.collectAsState(null)
             val overrides by container.twinOverrides.collectAsState(null)
+            val birthDate by container.birthDate.collectAsState(null)
             val sensors by container.twinSensors.collectAsState(emptyList())
             val lossMin by container.settingsStore.lossMin.collectAsState(20)
             val runScores by container.twinRunScores.collectAsState(emptyList())
@@ -1551,6 +1557,8 @@ private fun PolyphemusNavHost(
                 onScan = { navController.navigate("twin/scan") { launchSingleTop = true } },
                 onOverride = container::setTwinOverride,
                 onResetOverrides = container::clearTwinOverrides,
+                birthDate = birthDate,
+                onBirthDate = container::setBirthDate,
                 onScanEye = { navController.navigate("twin/shoot/eye") { launchSingleTop = true } },
                 onScanSkin = { navController.navigate("twin/shoot/skin") { launchSingleTop = true } },
                 onCaptures = { navController.navigate("twin/captures") { launchSingleTop = true } },
@@ -1582,6 +1590,14 @@ private fun PolyphemusNavHost(
             val cleartext by ss.analyzeCleartext.collectAsState(false)
             val items by store.items.collectAsState()
             val reports by container.reportStore.items.collectAsState()
+            val birth by container.birthDate.collectAsState(null)
+            val twinSet by container.twinOverrides.collectAsState(emptyMap())
+            val conditions by container.knownConditions.collectAsState(emptyMap())
+            val fill by container.analyzeFillFromLast.collectAsState(false)
+            val profile = remember(birth, twinSet, conditions) {
+                val sex = twinSet[TwinTrait.SEX.key]?.let { if (it > 0.5) Sex.MALE else if (it < 0.5) Sex.FEMALE else null }
+                Profile(birth, sex, conditions)
+            }
             LaunchedEffect(Unit) {
                 store.load()
                 container.reportStore.load()
@@ -1589,6 +1605,8 @@ private fun PolyphemusNavHost(
             LaunchedEffect(enabled, offline, url) { if (enabled && !offline && url != null) ctl.refresh() }
             val list = items ?: return@composable
             CapturesScreen(
+                profile = profile,
+                fill = fill,
                 captures = list,
                 reports = reports.orEmpty(),
                 state = state,
@@ -1620,6 +1638,12 @@ private fun PolyphemusNavHost(
                             true
                         }
                     },
+                    saveProfile = { p ->
+                        if (p.birth != birth) container.setBirthDate(p.birth)
+                        if (p.sex != profile.sex) p.sex?.let { container.setTwinOverride(TwinTrait.SEX.key, if (it == Sex.MALE) 1.0 else 0.0) }
+                        if (p.conditions != conditions) container.setKnownConditions(p.conditions)
+                    },
+                    setFill = container::setAnalyzeFillFromLast,
                 ),
             )
         }

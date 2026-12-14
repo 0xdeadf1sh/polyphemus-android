@@ -18,11 +18,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.polyphemus.core.design.BirthDateField
 import com.polyphemus.core.design.LocalPolyphemusFonts
 import com.polyphemus.core.design.LocalPolyphemusSemantics
 import com.polyphemus.core.model.TwinScan
 import com.polyphemus.core.model.TwinSource
 import com.polyphemus.core.model.TwinTrait
+import java.time.LocalDate
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -63,6 +65,8 @@ internal fun TwinEditPanel(
     onCommit: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    birthDate: LocalDate? = null,
+    onBirthDate: (LocalDate) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val bg = LocalPolyphemusSemantics.current.background
@@ -88,14 +92,18 @@ internal fun TwinEditPanel(
             style = TextStyle(fontFamily = mono, fontSize = 40.sp, fontWeight = FontWeight.Bold),
             color = if (selected.key in edited) cs.secondary else cs.primary,
         )
-        Dial(
-            (value * ticks).toFloat(),
-            (selected.min * ticks).toFloat(),
-            (selected.max * ticks).toFloat(),
-            { onDrag(it.toDouble() / ticks) },
-            Modifier.padding(end = 12.dp),
-            onDone = onCommit,
-        )
+        if (selected == TwinTrait.AGE) {
+            BirthDateField(birthDate, onBirthDate, Modifier.padding(vertical = 8.dp))
+        } else {
+            Dial(
+                (value * ticks).toFloat(),
+                (selected.min * ticks).toFloat(),
+                (selected.max * ticks).toFloat(),
+                { onDrag(it.toDouble() / ticks) },
+                Modifier.padding(end = 12.dp),
+                onDone = onCommit,
+            )
+        }
     }
 }
 

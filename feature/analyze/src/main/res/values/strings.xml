@@ -309,4 +309,8 @@
     <string name="std_not_diagnosis">Relative scores, not diagnoses</string>
     <string name="std_none">Nothing notable</string>
     <string name="std_level">Level %1$d</string>
+    <string name="analyze_age_at">Age at photo: %1$s</string>
+    <string name="analyze_from_last">From last result: %1$s</string>
+    <string name="analyze_fill">Fill blanks from last result</string>
+    <string name="analyze_clear_all">Clear all</string>
 </resources>

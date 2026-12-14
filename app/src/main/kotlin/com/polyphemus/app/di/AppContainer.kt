@@ -261,6 +261,9 @@ private const val KV_WARMUP_HOURS = "inference.warmup_hours"
 
 private const val KV_TWIN_RUN_BEST = "twin.run_best"
 private const val KV_TWIN_RUN_SCORES = "twin.run_scores"
+private const val KV_BIRTH_DATE = "profile.birth_date"
+private const val KV_CONDITIONS = "profile.conditions"
+private const val KV_ANALYZE_FILL = "analyze.fill_from_last"
 private const val KV_TWIN_RUN_NAME = "twin.run_name"
 private const val KV_GAME_DRIVE_BEST = "game.drive.best_per_km"
 private const val KV_GAME_GOLF_BEST = "game.golf.best_vs_par"
@@ -2117,7 +2120,44 @@ class AppContainer(context: Context) {
         get() = repository.observeMeasurements(com.polyphemus.core.model.TwinVital.MEASURED.values.map { it.key })
             .map(com.polyphemus.core.model.TwinVital::cameraSeries)
 
-    val twinOverrides: Flow<Map<String, Double>> get() = repository.observeTwinOverrides()
+    /** Hand-set traits; a birthday sets the age, recomputed for today. */
+    val twinOverrides: Flow<Map<String, Double>>
+        get() = combine(repository.observeTwinOverrides(), birthDate) { set, birth ->
+            if (birth == null) {
+                set
+            } else {
+                val age = com.polyphemus.core.model.TwinTrait.AGE
+                set + (age.key to com.polyphemus.core.model.ageOn(birth, java.time.LocalDate.now()).coerceIn(age.min, age.max))
+            }
+        }
+
+    val birthDate: Flow<java.time.LocalDate?>
+        get() = repository.observeKv(KV_BIRTH_DATE).map { com.polyphemus.core.model.parseBirthDate(it) }
+
+    fun setBirthDate(d: java.time.LocalDate?) {
+        appScope.launch {
+            if (d == null) repository.deleteKv(listOf(KV_BIRTH_DATE)) else repository.putKv(KV_BIRTH_DATE, d.toString(), System.currentTimeMillis())
+        }
+    }
+
+    /** Condition group to whether the user has it; groups never answered are absent. */
+    val knownConditions: Flow<Map<String, Boolean>>
+        get() = repository.observeKv(KV_CONDITIONS).map { s ->
+            s.orEmpty().split(',').mapNotNull { e -> e.split('=').takeIf { it.size == 2 }?.let { (g, v) -> g to (v == "1") } }.toMap()
+        }
+
+    fun setKnownConditions(m: Map<String, Boolean>) {
+        appScope.launch {
+            repository.putKv(KV_CONDITIONS, m.entries.joinToString(",") { (g, v) -> "$g=${if (v) 1 else 0}" }, System.currentTimeMillis())
+        }
+    }
+
+    /** Off by default: blank analysis inputs stay blank unless the user opts in. */
+    val analyzeFillFromLast: Flow<Boolean> get() = repository.observeKv(KV_ANALYZE_FILL).map { it == "1" }
+
+    fun setAnalyzeFillFromLast(on: Boolean) {
+        appScope.launch { repository.putKv(KV_ANALYZE_FILL, if (on) "1" else "0", System.currentTimeMillis()) }
+    }
 
     /** Best first. A best from before the board existed stands as its one row. */
     val twinRunScores: Flow<List<RunScore>>
@@ -2148,11 +2188,15 @@ class AppContainer(context: Context) {
         appScope.launch {
             if (value == null) repository.clearTwinOverride(key)
             else repository.setTwinOverride(key, value, System.currentTimeMillis())
+            if (key == com.polyphemus.core.model.TwinTrait.AGE.key) repository.deleteKv(listOf(KV_BIRTH_DATE))
         }
     }
 
     fun clearTwinOverrides() {
-        appScope.launch { repository.clearTwinOverrides() }
+        appScope.launch {
+            repository.clearTwinOverrides()
+            repository.deleteKv(listOf(KV_BIRTH_DATE))
+        }
     }
 
     fun resetTwinVitals() {
@@ -2167,7 +2211,10 @@ class AppContainer(context: Context) {
     }
 
     fun resetTwinBody() {
-        appScope.launch { repository.stripTwinOutputs(com.polyphemus.core.model.TwinTrait.KEYS, clearOverrides = true) }
+        appScope.launch {
+            repository.stripTwinOutputs(com.polyphemus.core.model.TwinTrait.KEYS, clearOverrides = true)
+            repository.deleteKv(listOf(KV_BIRTH_DATE))
+        }
     }
 
     /** Local only: no outbound path reads the measurement table. */

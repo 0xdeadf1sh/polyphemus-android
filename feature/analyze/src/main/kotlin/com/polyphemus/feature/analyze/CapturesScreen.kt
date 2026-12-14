@@ -87,6 +87,8 @@ class CapturesActions(
     val openReport: (String) -> Unit,
     /** Switch on, server saved when given, then redeem and setup; false when the URL is refused. */
     val connect: suspend (url: String?, allowCleartext: Boolean, code: String?) -> Boolean,
+    val saveProfile: (Profile) -> Unit = {},
+    val setFill: (Boolean) -> Unit = {},
 )
 
 /** Where analysis stands before a job can be sent. */
@@ -108,7 +110,11 @@ fun CapturesScreen(
     openId: String? = null,
     /** Opens the analyze prompt once, on this capture. */
     askId: String? = null,
+    profile: Profile = Profile(),
+    /** Blank inputs take the newest face result's age and sex. */
+    fill: Boolean = false,
 ) {
+    val last = remember(reports) { lastFace(reports) }
     val thumbs = remember { ThumbCache() }
     var openedId by rememberSaveable { mutableStateOf(openId) }
     var selected by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -135,7 +141,7 @@ fun CapturesScreen(
     if (open != null) {
         BackHandler { openedId = null }
         CaptureDetail(
-            captures, reports, open, state, gate, actions, thumbs, askId,
+            captures, reports, open, state, gate, actions, thumbs, askId, profile, last, fill,
             onPage = { openedId = captures[it].id },
             onDelete = { askDelete = setOf(it) },
             modifier,
@@ -208,6 +214,9 @@ private fun CaptureDetail(
     actions: CapturesActions,
     thumbs: ThumbCache,
     askId: String?,
+    profile: Profile,
+    last: LastFace?,
+    fill: Boolean,
     onPage: (Int) -> Unit,
     onDelete: (String) -> Unit,
     modifier: Modifier,
@@ -267,7 +276,9 @@ private fun CaptureDetail(
 
     val target = asking?.let { id -> captures.firstOrNull { it.id == id } }
     if (target != null) {
-        AnalyzePrompt(target, state, gate, actions, onSent = { sentFor = target.id }, onDismiss = { asking = null })
+        val photo = Instant.ofEpochMilli(target.takenAt).atZone(ZoneId.systemDefault()).toLocalDate()
+        val input = PersonInput(profile, last, fill, actions.setFill, photo, actions.saveProfile)
+        AnalyzePrompt(target, state, gate, actions, input, onSent = { sentFor = target.id }, onDismiss = { asking = null })
     }
 }
 

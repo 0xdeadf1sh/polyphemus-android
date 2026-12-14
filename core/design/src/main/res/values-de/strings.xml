@@ -67,4 +67,7 @@
     <string name="design_vital_tremor">Tremor</string>
     <string name="design_vital_blinks">Blinzeln</string>
     <string name="design_vital_perclos">PERCLOS</string>
+    <string name="design_birthday">Geburtstag</string>
+    <string name="design_birthday_set">Geburtstag wählen</string>
+    <string name="design_clear">Löschen</string>
 </resources>

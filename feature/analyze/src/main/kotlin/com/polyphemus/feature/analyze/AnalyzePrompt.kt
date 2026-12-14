@@ -43,6 +43,7 @@ internal fun AnalyzePrompt(
     state: AnalyzeState,
     gate: AnalyzeGate,
     actions: CapturesActions,
+    input: PersonInput,
     onSent: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -92,11 +93,11 @@ internal fun AnalyzePrompt(
                             onDismiss()
                         }
                         when (c.kind) {
-                            CaptureKind.FACE -> FaceForm(state.revealable, enabled = true) { cov ->
+                            CaptureKind.FACE -> FaceForm(state.revealable, enabled = true, input) { cov ->
                                 sent()
                                 actions.runFace(c, cov.copy(capture = c.captureDate()))
                             }
-                            else -> SpecialistForm(c.kind.model, enabled = true, onRun = { _, skin ->
+                            else -> SpecialistForm(c.kind.model, enabled = true, input, onRun = { _, skin ->
                                 sent()
                                 actions.runSpecialist(c, skin)
                             }, fixedModality = c.kind.modality)

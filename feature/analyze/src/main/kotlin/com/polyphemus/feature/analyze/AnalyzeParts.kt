@@ -233,28 +233,6 @@ private fun ResetKeysButton(pending: Int, enabled: Boolean, onConfirm: () -> Uni
     }
 }
 
-/** Keeps every character typed up to [max]; [bad] marks the field and shows the [range] allowed. */
-@Composable
-private fun NumberField(
-    value: String,
-    onValue: (String) -> Unit,
-    @StringRes label: Int,
-    max: Int,
-    bad: Boolean,
-    range: String,
-    decimal: Boolean,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { v -> if (v.length <= max) onValue(v) },
-        label = { Text(stringResource(label)) },
-        isError = bad,
-        supportingText = if (bad) ({ Text(range) }) else null,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
-    )
-}
-
 @Composable
 private fun CodeRow(enabled: Boolean, onRedeem: (String) -> Unit) {
     var code by remember { mutableStateOf("") }
@@ -335,7 +313,6 @@ private fun KeySetInfo(id: String, info: KeyInfo?, serverLevel: String?, serverL
 private fun whenText(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT))
 
-private const val AGE_CHARS = 8
 private val AGE_TEXT = "${FaceCovariates.AGE_RANGE.start.toInt()}-${FaceCovariates.AGE_RANGE.endInclusive.toInt()}"
 
 private fun mb(b: Long) =String.format(Locale.ROOT, "%.1f", b / 1e6)
@@ -344,14 +321,16 @@ private enum class Tri { UNKNOWN, YES, NO }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FaceForm(revealable: List<String>, enabled: Boolean, onRun: (FaceCovariates) -> Unit) {
-    var age by remember { mutableStateOf("") }
-    var sex by remember { mutableStateOf<Sex?>(null) }
-    val reveals = remember { mutableStateMapOf<String, Tri>() }
-    var showConditions by remember { mutableStateOf(false) }
-    val typed = NumberText.decimal(age, FaceCovariates.AGE_RANGE)
-    NumberField(age, { age = it }, R.string.analyze_age_photo, AGE_CHARS, typed is Typed.Bad, AGE_TEXT, true)
-    SexChips(sex) { sex = it }
+internal fun FaceForm(revealable: List<String>, enabled: Boolean, input: PersonInput, onRun: (FaceCovariates) -> Unit) {
+    val p = remember(input.profile) { PersonState(input.profile) }
+    val reveals = remember(input.profile) {
+        mutableStateMapOf<String, Tri>().apply { input.profile.conditions.forEach { (g, yes) -> put(g, if (yes) Tri.YES else Tri.NO) } }
+    }
+    var showConditions by remember(input.profile) { mutableStateOf(input.profile.conditions.isNotEmpty()) }
+    val age = p.age(input.photo, input.last, input.fill)
+    val ageOk = age == null || age in FaceCovariates.AGE_RANGE
+    PersonFields(p, input.photo, input.last, input.fill, input.onFill)
+    if (!ageOk) ErrorLine(AGE_TEXT)
     if (revealable.isNotEmpty()) {
         TextButton(onClick = { showConditions = !showConditions }) { Text(stringResource(R.string.analyze_conditions)) }
         if (showConditions) {
@@ -369,22 +348,26 @@ internal fun FaceForm(revealable: List<String>, enabled: Boolean, onRun: (FaceCo
             }
         }
     }
+    TextButton(onClick = {
+        p.clear()
+        reveals.clear()
+    }) { Text(stringResource(R.string.analyze_clear_all)) }
     Button(
-        enabled = enabled && typed !is Typed.Bad,
+        enabled = enabled && ageOk,
         onClick = {
-            onRun(
-                FaceCovariates(
-                    age = (typed as? Typed.Ok)?.value,
-                    sex = sex,
-                    revealed = reveals.filterValues { it != Tri.UNKNOWN }.mapValues { it.value == Tri.YES },
-                ),
-            )
+            val revealed = reveals.filterValues { it != Tri.UNKNOWN }.mapValues { it.value == Tri.YES }
+            input.onSave(saved(input.profile, p, revealed))
+            onRun(FaceCovariates(age = age, sex = p.sexOut(input.last, input.fill), revealed = revealed))
         },
     ) { Text(stringResource(R.string.analyze_run)) }
 }
 
+/** What the user set joins the profile; a blank never erases it, a filled value is never kept. */
+private fun saved(profile: Profile, p: PersonState, revealed: Map<String, Boolean> = emptyMap()) =
+    Profile(p.birth ?: profile.birth, p.sex ?: profile.sex, profile.conditions + revealed)
+
 @Composable
-private fun SexChips(sex: Sex?, onPick: (Sex?) -> Unit) {
+internal fun SexChips(sex: Sex?, onPick: (Sex?) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(null to R.string.analyze_sex_unknown, Sex.FEMALE to R.string.analyze_sex_f, Sex.MALE to R.string.analyze_sex_m)
             .forEach { (s, label) -> FilterChip(selected = sex == s, onClick = { onPick(s) }, label = { Text(stringResource(label)) }) }
@@ -393,11 +376,10 @@ private fun SexChips(sex: Sex?, onPick: (Sex?) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SpecialistForm(model: String, enabled: Boolean, onRun: (String, SkinMeta?) -> Unit, fixedModality: String? = null) {
+internal fun SpecialistForm(model: String, enabled: Boolean, input: PersonInput, onRun: (String, SkinMeta?) -> Unit, fixedModality: String? = null) {
     val m = SpecialistModel.of(model) ?: return
     var modality by remember(model) { mutableStateOf(fixedModality ?: m.modalities.first()) }
-    var age by remember { mutableStateOf("") }
-    var sex by remember { mutableStateOf<Sex?>(null) }
+    val p = remember(input.profile) { PersonState(input.profile) }
     var site by remember { mutableStateOf<String?>(null) }
     if (fixedModality == null && m.modalities.size > 1) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -406,10 +388,12 @@ internal fun SpecialistForm(model: String, enabled: Boolean, onRun: (String, Ski
             }
         }
     }
-    val typed = NumberText.decimal(age, FaceCovariates.AGE_RANGE)
-    if (m == SpecialistModel.SKIN) {
-        NumberField(age, { age = it }, R.string.analyze_age, AGE_CHARS, typed is Typed.Bad, AGE_TEXT, true)
-        SexChips(sex) { sex = it }
+    val skin = m == SpecialistModel.SKIN
+    val age = p.age(input.photo, input.last, input.fill)
+    val ageOk = age == null || age in FaceCovariates.AGE_RANGE
+    if (skin) {
+        PersonFields(p, input.photo, input.last, input.fill, input.onFill)
+        if (!ageOk) ErrorLine(AGE_TEXT)
         Text(stringResource(R.string.analyze_site))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             (listOf<String?>(null) + SkinMeta.SITES).forEach { s ->
@@ -421,10 +405,12 @@ internal fun SpecialistForm(model: String, enabled: Boolean, onRun: (String, Ski
             }
         }
     }
+    if (skin) TextButton(onClick = { p.clear(); site = null }) { Text(stringResource(R.string.analyze_clear_all)) }
     Button(
-        enabled = enabled && (m != SpecialistModel.SKIN || typed !is Typed.Bad),
+        enabled = enabled && (!skin || ageOk),
         onClick = {
-            onRun(modality, if (m == SpecialistModel.SKIN) SkinMeta((typed as? Typed.Ok)?.value, sex, site) else null)
+            if (skin) input.onSave(saved(input.profile, p))
+            onRun(modality, if (skin) SkinMeta(age, p.sexOut(input.last, input.fill), site) else null)
         },
     ) { Text(stringResource(R.string.analyze_run)) }
 }

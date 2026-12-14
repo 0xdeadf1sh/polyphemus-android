@@ -43,6 +43,7 @@ import com.polyphemus.core.model.RunSpec
 import com.polyphemus.core.model.RunStage
 import com.polyphemus.core.model.TwinScan
 import com.polyphemus.core.model.TwinTrait
+import java.time.LocalDate
 
 /** The Rust runner's two entry points; five taps on the twin's heart start a run with them. */
 class TwinRun(
@@ -72,6 +73,8 @@ fun TwinScreen(
     runName: String = RUN_NAME_DEFAULT,
     onRunScore: (RunScore) -> Unit = {},
     runPrefs: RunPrefs = RunPrefs(),
+    birthDate: LocalDate? = null,
+    onBirthDate: (LocalDate) -> Unit = {},
 ) {
     val haptics = rememberPolyphemusHaptics()
     val draft = remember { mutableStateMapOf<String, Double>() }
@@ -137,6 +140,8 @@ fun TwinScreen(
                             draft.clear()
                             onResetOverrides()
                         },
+                        birthDate = birthDate,
+                        onBirthDate = onBirthDate,
                     )
                 }
             }
