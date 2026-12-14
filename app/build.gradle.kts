@@ -24,8 +24,8 @@ android {
 
     defaultConfig {
         applicationId = "com.t1dm.app.main"
-        versionCode = 402
-        versionName = "0.99.142"
+        versionCode = 403
+        versionName = "0.99.143"
 
         ndk {
             abiFilters += providers.gradleProperty("polyphemus.abis").get().split(',')
