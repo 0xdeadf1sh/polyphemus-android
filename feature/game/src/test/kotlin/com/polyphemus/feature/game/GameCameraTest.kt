@@ -9,6 +9,15 @@ class GameCameraTest {
     private val viewH = 100f
 
     @Test
+    fun `the lead opens only at speed`() {
+        val c = GameCamera()
+        assertEquals(0.12f, c.leadCapFrac(0f), 1e-6f)
+        assertEquals(0.12f, c.leadCapFrac(40f), 1e-6f)
+        assertEquals(0.20f, c.leadCapFrac(-90f), 1e-6f)
+        assertEquals(0.12f, c.leadCapFrac(Float.NaN), 1e-6f)
+    }
+
+    @Test
     fun `a car inside the band does not move the view at all`() {
         val c = GameCamera()
         for (carY in listOf(20f, 50f, 80f)) {

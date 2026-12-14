@@ -79,6 +79,31 @@ class CarFrame : WorldFrame() {
     var dustAtS = Float.NaN
     var dustK = 0f
 
+    /** Wheel spin (rad/s, forward-positive); solved compression per wheel and at rest. */
+    var rearOmega = 0f
+    var frontOmega = 0f
+    var rearComp = 0f
+    var frontComp = 0f
+    var restComp = 0f
+    var scrape = false
+
+    /** [CarJuice]'s body motion over the solved pose: drop along chassis-down, pitch, squash. */
+    var bodyDropM = 0f
+    var bodyPitch = 0f
+    var squash = 1f
+
+    /** Hub extension below the chassis underside at rest, metres. */
+    var restExtM = 0f
+
+    /** The latest spark shower: its [fxS], world x, the car's vx then, strength in [0, 1]. */
+    var sparkAtS = Float.NaN
+    var sparkX = 0f
+    var sparkVx = 0f
+    var sparkK = 0f
+
+    /** Animations are on: decorative motion (speed lines, rumble) may play. */
+    var motion = false
+
     fun set(
         s: CarState,
         throttleIn: Float,
@@ -117,6 +142,12 @@ class CarFrame : WorldFrame() {
         carLiftM = carLiftMIn
         throttleApplied = s.throttleApplied
         boosting = s.boosting
+        rearOmega = s.rearOmega
+        frontOmega = s.frontOmega
+        rearComp = s.rearCompression
+        frontComp = s.frontCompression
+        restComp = s.restCompression
+        scrape = s.scrape
         exhaustPhase = exhaustPhaseIn
         progress = progressIn
     }

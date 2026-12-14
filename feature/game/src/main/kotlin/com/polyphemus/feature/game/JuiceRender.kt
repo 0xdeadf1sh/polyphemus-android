@@ -3,13 +3,17 @@ package com.polyphemus.feature.game
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.polyphemus.ui.game.GameTrack
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Seconds a touchdown's dust hangs, puffs per wheel, and how far the hardest one throws them. */
 private const val DUST_S = 0.55f
@@ -28,11 +32,43 @@ private const val CONFETTI_SPEED_DP = 300f
 private const val CONFETTI_G_DP = 420f
 private const val CONFETTI_W_DP = 5f
 
+/** Roost off the driven wheel: speed (m/s) it starts and peaks at, puffs, rate, throw, size. */
+private const val ROOST_FROM_MS = 15f
+private const val ROOST_FULL_MS = 45f
+private const val ROOST_PUFFS = 8
+private const val ROOST_HZ = 5f
+private const val ROOST_THROW_M = 10f
+private const val ROOST_LIFT_M = 3.5f
+private const val ROOST_R_M = 1.8f
+
+/** Sparks: count, life (s), speed (m/s) at full strength, gravity, streak length (s), width (m). */
+private const val SPARKS = 10
+private const val SPARK_S = 0.3f
+private const val SPARK_SPEED_MS = 28f
+private const val SPARK_G = 60f
+private const val SPARK_TAIL_S = 0.03f
+private const val SPARK_W_M = 0.18f
+
+/** Speed lines: speed (m/s) they appear at and peak at, count, sweeps per second, length share. */
+private const val LINES_FROM_MS = 25f
+private const val LINES_FULL_MS = 60f
+private const val LINES = 12
+private const val LINE_RATE = 1.6f
+private const val LINE_LEN = 0.22f
+
+/** Ground slope dy/dx at [x], central difference over a metre either side; 0 off the ground. */
+private fun slopeAt(track: GameTrack, x: Float): Float {
+    val a = track.groundAt(x - 1f)
+    val b = track.groundAt(x + 1f)
+    return if (a.isFinite() && b.isFinite()) 0.5f * (b - a) else 0f
+}
+
 /** Stateless: each puff's place is a function of the touchdown's age, so nothing is stored. */
 internal fun DrawScope.drawDust(
     f: CarFrame,
     art: CarArt,
     skin: GameSkin,
+    track: GameTrack,
     camLeft: Float,
     floorPx: Float,
     pxX: Float,
@@ -45,19 +81,132 @@ internal fun DrawScope.drawDust(
     val alpha = (1f - k) * 0.5f * f.dustK
     for (wheel in 0..1) {
         val wx = if (wheel == 0) f.rearX else f.frontX
-        val wy = (if (wheel == 0) f.rearY else f.frontY) - art.wheelRadius
+        val g = track.groundAt(wx)
+        val gy = if (g.isFinite()) g else (if (wheel == 0) f.rearY else f.frontY) - art.wheelRadius
+        val m = slopeAt(track, wx)
+        val tx = 1f / sqrt(1f + m * m)
+        val ty = m * tx
         for (i in 0 until DUST_PUFFS) {
             // Fanned low to both sides: dust is thrown along the ground, not up.
             val side = if (i % 2 == 0) -1f else 1f
-            val reach = DUST_THROW_M * f.dustK * (0.35f + 0.65f * hash01(i * 7 + wheel)) * out
+            val reach = side * DUST_THROW_M * f.dustK * (0.35f + 0.65f * hash01(i * 7 + wheel)) * out
             val lift = DUST_R_M * (0.4f + hash01(i * 13 + 3)) * out
+            val px = wx + reach * tx - ty * lift
+            val py = gy + reach * ty + tx * lift
             drawCircle(
                 skin.dust,
                 (DUST_R_M * (0.5f + 0.9f * k)) * pxX,
-                Offset((wx + side * reach - camLeft) * pxX, floorPx - (wy + lift) * pxY),
+                Offset((px - camLeft) * pxX, floorPx - py * pxY),
                 alpha = alpha,
             )
         }
+    }
+}
+
+/** Dirt thrown back off the driven wheel under power at speed. Stateless: phase is sim time. */
+internal fun DrawScope.drawRoost(
+    f: CarFrame,
+    skin: GameSkin,
+    track: GameTrack,
+    camLeft: Float,
+    floorPx: Float,
+    pxX: Float,
+    pxY: Float,
+) {
+    if (f.run != 0 || !f.rearContact) return
+    val pace = ((abs(f.speedMs) - ROOST_FROM_MS) / (ROOST_FULL_MS - ROOST_FROM_MS)).coerceIn(0f, 1f)
+    val power = ((f.throttleApplied - 0.3f) / 0.7f).coerceIn(0f, 1f)
+    val k = pace * power
+    if (k <= 0.01f) return
+    val g = track.groundAt(f.rearX)
+    if (!g.isFinite()) return
+    val m = slopeAt(track, f.rearX)
+    val tx = 1f / sqrt(1f + m * m)
+    val ty = m * tx
+    val back = if (f.speedMs >= 0f) -1f else 1f
+    for (i in 0 until ROOST_PUFFS) {
+        val p = f.simS * ROOST_HZ + i.toFloat() / ROOST_PUFFS
+        val u = p - floor(p)
+        val reach = back * ROOST_THROW_M * u * (0.6f + 0.4f * hash01(i * 5 + 1))
+        val lift = ROOST_LIFT_M * u * (1f - 0.5f * u) * (0.5f + hash01(i * 3 + 7))
+        val px = f.rearX + reach * tx - ty * lift
+        val py = g + reach * ty + tx * lift
+        val fade = (1f - u) * (1f - u)
+        drawCircle(
+            skin.dust,
+            ROOST_R_M * (0.4f + 0.8f * u) * pxX,
+            Offset((px - camLeft) * pxX, floorPx - py * pxY),
+            alpha = 0.35f * k * fade,
+        )
+    }
+}
+
+/** Streaks thrown back and up off a scrape or a hard landing, falling as they fade. */
+internal fun DrawScope.drawSparks(
+    f: CarFrame,
+    skin: GameSkin,
+    track: GameTrack,
+    camLeft: Float,
+    floorPx: Float,
+    pxX: Float,
+    pxY: Float,
+) {
+    val t = f.fxS - f.sparkAtS
+    if (!(t >= 0f) || t > SPARK_S || f.sparkK <= 0f) return
+    val g = track.groundAt(f.sparkX)
+    if (!g.isFinite()) return
+    val m = slopeAt(track, f.sparkX)
+    val tx = 1f / sqrt(1f + m * m)
+    val ty = m * tx
+    val back = if (f.sparkVx >= 0f) -1f else 1f
+    val bx = back * tx
+    val by = back * ty
+    val alpha = 1f - t / SPARK_S
+    for (i in 0 until SPARKS) {
+        // Backward along the ground, tipped up toward the normal by a hashed spread.
+        val a = 0.15f + 0.9f * hash01(i * 7 + 2)
+        val dx = cos(a) * bx - sin(a) * ty
+        val dy = cos(a) * by + sin(a) * tx
+        val v = SPARK_SPEED_MS * f.sparkK * (0.5f + 0.5f * hash01(i * 11 + 4))
+        val x0 = f.sparkX + dx * v * t
+        val y0 = g + dy * v * t - 0.5f * SPARK_G * t * t
+        val x1 = x0 - dx * v * SPARK_TAIL_S
+        val y1 = y0 - (dy * v - SPARK_G * t) * SPARK_TAIL_S
+        drawLine(
+            skin.gemLight,
+            Offset((x0 - camLeft) * pxX, floorPx - y0 * pxY),
+            Offset((x1 - camLeft) * pxX, floorPx - y1 * pxY),
+            strokeWidth = (SPARK_W_M * pxY).coerceAtLeast(1f),
+            cap = StrokeCap.Round,
+            alpha = alpha,
+        )
+    }
+}
+
+/** Screen-space streaks across the car's band at speed; animations-off draws none. */
+internal fun DrawScope.drawSpeedLines(f: CarFrame, skin: GameSkin, carSy: Float, dpPx: Float) {
+    if (!f.motion || f.run != 0) return
+    val k = ((abs(f.speedMs) - LINES_FROM_MS) / (LINES_FULL_MS - LINES_FROM_MS)).coerceIn(0f, 1f)
+    if (k <= 0f) return
+    val w = size.width
+    val h = size.height
+    val ahead = f.speedMs >= 0f
+    for (i in 0 until LINES) {
+        val y = carSy + (hash01(i * 13 + 1) - 0.5f) * h * 0.6f
+        val p = f.simS * LINE_RATE * (0.6f + 0.8f * hash01(i * 7 + 3)) + hash01(i * 3 + 5)
+        val u = p - floor(p)
+        val len = w * LINE_LEN * k * (0.5f + 0.5f * hash01(i * 17 + 9))
+        // Lines sweep against the travel; the tail trails behind the head.
+        val x = if (ahead) w * (1.1f - 1.3f * u) else w * (-0.1f + 1.3f * u)
+        val tail = if (ahead) x + len else x - len
+        drawLine(
+            skin.ink,
+            Offset(x, y),
+            Offset(tail, y),
+            strokeWidth = 1.5f * dpPx,
+            cap = StrokeCap.Round,
+            alpha = 0.18f * k,
+        )
     }
 }
 

@@ -166,6 +166,7 @@ private fun GameStage(
     val score = remember(course) { DriveScore(course.canisters, course.chasmEnds) }
     val motionOn = LocalAnimationsEnabled.current
     val fx = remember(motionOn) { DriveFx(motionOn) }
+    val juice = remember(tuning) { CarJuice(tuning) }
     val canPath = remember { Path() }
     val bannerStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
     val lowAhead = stringResource(R.string.game_drive_low_ahead)
@@ -241,6 +242,7 @@ private fun GameStage(
                     score = score,
                     fx = fx,
                     course = course,
+                    juice = juice,
                 )
             } finally {
                 // Refcounted in Rust, freed by a JVM Cleaner: dropping it leaks the heightfield.
@@ -264,7 +266,7 @@ private fun GameStage(
             )
             // True scale on both axes. See [drawCar].
             if (f.carShown) {
-                drawCourse(course, skin, canPath, p.camLeftM, p.camWidthM, p.pxPerXM, p.pxPerYM, p.floorPx, dpPx)
+                drawCourse(course, tuning, skin, canPath, p.camLeftM, p.camWidthM, p.pxPerXM, p.pxPerYM, p.floorPx, dpPx)
                 drawCanisters(
                     course.canisters, skin, canPath, p.camLeftM, p.camWidthM, p.pxPerXM, p.pxPerYM, p.floorPx,
                     f.simS, dpPx,
@@ -273,12 +275,15 @@ private fun GameStage(
                     skin, course.track, f.x, f.y, RIDE_M, tuning.chassisHalfLen * p.pxPerXM,
                     p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM,
                 )
+                drawSpeedLines(f, skin, p.floorPx - (f.y + f.carLiftM) * p.pxPerYM, dpPx)
                 // World metres, so it rides the vertical scale.
                 translate(top = -f.carLiftM * p.pxPerYM) {
                     // Before the car, so the plume sits behind it, inside the same lift.
                     drawSmoke(art, f, skin, p.camLeftM, p.floorPx, p.pxPerXM, worldY = p.pxPerYM)
-                    drawDust(f, art, skin, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
+                    drawRoost(f, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
+                    drawDust(f, art, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                     drawCar(art, f, skin, p.camLeftM, p.floorPx, p.pxPerXM, worldY = p.pxPerYM)
+                    drawSparks(f, skin, course.track, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM)
                 }
                 drawPop(
                     f, digits, skin, p.camLeftM, p.floorPx, p.pxPerXM, p.pxPerYM,

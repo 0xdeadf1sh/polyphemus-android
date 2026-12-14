@@ -20,6 +20,11 @@ private const val LEAD_S = 0.6f
 /** Ceiling on the lead as a fraction of the visible span; proportional so it scales with speed. */
 private const val LEAD_MAX_FRAC = 0.12f
 
+/** The ceiling opens to [LEAD_FAST_FRAC] between these speeds (m/s): more road ahead when fast. */
+private const val LEAD_FAST_FRAC = 0.20f
+private const val LEAD_OPEN_FROM_MS = 40f
+private const val LEAD_OPEN_FULL_MS = 70f
+
 /** Exponential rate, 1/s. ~4.5 settles in a third of a second: the car leads, the view glides. */
 private const val FOLLOW_HZ = 4.5f
 
@@ -152,13 +157,19 @@ class GameCamera(
         if (dtS <= 0f) 0f else (1f - exp(-followHz * dtS)).coerceIn(0f, 1f)
 
     private fun targetLeft(carX: Float, vx: Float, viewW: Float, trackLength: Float): Float {
-        val leadCap = viewW * LEAD_MAX_FRAC
+        val leadCap = leadCapFrac(vx) * viewW
         val lead = (vx * leadSeconds).coerceIn(-leadCap, leadCap)
         val slack = viewW * EDGE_SLACK_FRAC
         val lo = -slack
         // A track shorter than the viewport has no room to pan.
         val hi = max(lo, trackLength + slack - viewW)
         return (carX + lead - viewW * ANCHOR_X).coerceIn(lo, hi)
+    }
+
+    internal fun leadCapFrac(vx: Float): Float {
+        val speed = if (vx.isFinite()) abs(vx) else 0f
+        val t = ((speed - LEAD_OPEN_FROM_MS) / (LEAD_OPEN_FULL_MS - LEAD_OPEN_FROM_MS)).coerceIn(0f, 1f)
+        return LEAD_MAX_FRAC + (LEAD_FAST_FRAC - LEAD_MAX_FRAC) * t
     }
 
     private fun targetBottom(carY: Float, viewH: Float): Float = targetBottomFrom(bottom, carY, viewH)

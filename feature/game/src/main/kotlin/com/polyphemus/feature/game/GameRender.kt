@@ -25,8 +25,8 @@ class CarArt(tuning: CarTuning) {
     internal val halfHeight = tuning.chassisHalfHeight
     internal val wheelRadius = tuning.wheelRadius
 
-    /** Vertical layout anchors to the axle line, not chassis_half_height (the collider's). */
-    private val axleY = halfHeight + tuning.suspensionRest * 0.40f
+    /** Paths are authored about the rest axle line; [axleOffM] places it under the collider. */
+    private val axleY = 0f
     private val undY = axleY - wheelRadius * 0.46f
     private val deckY = axleY - wheelRadius * 1.92f
     private val noseY = axleY - wheelRadius * 0.86f
@@ -63,9 +63,15 @@ class CarArt(tuning: CarTuning) {
     internal val exhaustDirX: Float
     internal val exhaustDirY: Float
 
-    /** Suspension mounts, car-local, y flipped. */
-    internal val mountX = halfLen * 0.72f
-    internal val mountY = -(undY - wheelRadius * 0.10f)
+    /** Coilover top mount: inboard of the hub and above the collider underside (m). */
+    internal val coilInM = halfLen * 0.11f
+    internal val coilUpM = halfHeight + 0.4f
+    internal val coilHalfW = wheelRadius * 0.13f
+
+    /** Wheel well: a half disc on the art's underside line, and its lip. */
+    internal val wellY = undY
+    internal val wellR = wheelRadius * 0.98f
+    internal val wellStroke = Stroke(width = WELL_LIP_M)
 
     internal val lampX = halfLen * 0.95f
     internal val lampY = noseY + wheelRadius * 0.06f
@@ -178,6 +184,9 @@ class CarArt(tuning: CarTuning) {
         beamCore.lineTo(lampX, lampY + r * 0.13f)
         beamCore.close()
     }
+
+    /** Collider centre to rest axle line, car-local y-down metres. */
+    internal fun axleOffM(f: CarFrame): Float = halfHeight + f.restExtM
 }
 
 private const val TAU = (2.0 * Math.PI).toFloat()
@@ -190,6 +199,18 @@ private const val SUSPENSION_M = 0.12f
 private const val STRUT_M = 0.08f
 private const val RAIL_M = 0.22f
 private const val EXHAUST_M = 0.16f
+private const val COIL_M = 0.16f
+private const val WELL_LIP_M = 0.24f
+
+/** Coil turns per spring; a fixed count, so compression shows as the coils bunching. */
+private const val COILS = 7
+
+/** Wheel spin (rad/s) where the spokes start to blur, and where they are fully blurred. */
+private const val BLUR_FROM = 12f
+private const val BLUR_FULL = 28f
+
+/** Tyre flattening at the bump stop, as a share of its radius. */
+private const val TYRE_SQUASH = 0.06f
 
 /** Constant, both layers: deliberately not a function of throttle. */
 private const val BEAM_WIDE_A = 0.10f
@@ -224,10 +245,10 @@ internal fun DrawScope.drawSmoke(
     val load = f.throttleApplied.coerceIn(0f, 1f)
     if (f.run != 0 || load <= 0.02f) return
     // Car-local (y-down) into world (y-up): negate y, then rotate; applies to mouth and pipe dir.
-    val ca = cos(f.angle)
-    val sa = sin(f.angle)
+    val ca = cos(f.angle + f.bodyPitch)
+    val sa = sin(f.angle + f.bodyPitch)
     val ex = art.exhaustX
-    val ey = -art.exhaustY
+    val ey = -(art.axleOffM(f) + art.exhaustY * f.squash + f.bodyDropM)
     val mouthX = f.x + ca * ex - sa * ey
     val mouthY = f.y + sa * ex + ca * ey
     val dx = art.exhaustDirX
@@ -270,7 +291,7 @@ fun DrawScope.drawCar(
     /** Vertical pixels/world metre, distinct from world: value maps height independent of time. */
     worldY: Float = world,
 ) {
-    // Every part from its own solved pose; paths authored y-down, transform scales after rotation.
+    // Wheels from their solved poses; the body from its solved pose plus CarJuice's motion.
     val bodySx = (f.x - camLeft) * world
     val bodySy = floorPx - f.y * worldY
     val rearSx = (f.rearX - camLeft) * world
@@ -278,16 +299,23 @@ fun DrawScope.drawCar(
     val frontSx = (f.frontX - camLeft) * world
     val frontSy = floorPx - f.frontY * worldY
 
-    // Order: legs, tub, wheels on top; wheels over tub read as arches, ride height stays low.
-    drawSuspension(art, bodySx, bodySy, f.angle, -art.mountX, rearSx, rearSy, skin, world, worldY)
-    drawSuspension(art, bodySx, bodySy, f.angle, art.mountX, frontSx, frontSy, skin, world, worldY)
+    // Hub x along the chassis: the pin-slot joint holds it fixed, so it is the mount's x too.
+    val ca0 = cos(f.angle)
+    val sa0 = sin(f.angle)
+    val rearLx = ca0 * (f.rearX - f.x) + sa0 * (f.rearY - f.y)
+    val frontLx = ca0 * (f.frontX - f.x) + sa0 * (f.frontY - f.y)
+    val axleOff = art.axleOffM(f)
+    val bodyAngle = f.angle + f.bodyPitch
 
     val canvas = drawContext.canvas
     canvas.save()
     canvas.translate(bodySx, bodySy)
     canvas.scale(world, worldY)
     // World angles are counter-clockwise-positive; screen rotation is clockwise-positive.
-    canvas.rotate(-f.angle * DEG_PER_RAD)
+    canvas.rotate(-bodyAngle * DEG_PER_RAD)
+    canvas.translate(0f, f.bodyDropM + axleOff)
+    // The art's origin is the rest axle line, so the squash pivots there.
+    canvas.scale(1f, f.squash)
     // Back to front so each layer buries the last; beam first so nose draws over its root.
     val beam = BEAM_DAY + (1f - BEAM_DAY) * skin.night01
     drawPath(art.beamWide, skin.lamp.copy(alpha = BEAM_WIDE_A * beam), style = Fill)
@@ -303,42 +331,87 @@ fun DrawScope.drawCar(
     drawPath(art.cage, skin.bodyDeep, style = art.cageStroke)
     drawPath(art.windscreen, skin.glass, style = Fill)
     drawCircle(skin.lamp, art.lampR, Offset(art.lampX, art.lampY))
+    // Wells the tyres tuck into: past the underside on the bump, never through bare paint.
+    drawWell(art, rearLx, skin)
+    drawWell(art, frontLx, skin)
     canvas.restore()
 
     // After restore: wheels are already in screen space, must not inherit the tub's transform.
-    drawWheel(art, rearSx, rearSy, f.rearAngle, f.rearContact, skin, world, worldY)
-    drawWheel(art, frontSx, frontSy, f.frontAngle, f.frontContact, skin, world, worldY)
+    drawWheel(
+        art, rearSx, rearSy, f.rearAngle, f.rearOmega, f.rearContact, f.rearComp, f.restComp,
+        skin, world, worldY,
+    )
+    drawWheel(
+        art, frontSx, frontSy, f.frontAngle, f.frontOmega, f.frontContact, f.frontComp, f.restComp,
+        skin, world, worldY,
+    )
+
+    // Coilovers over the wheels, from the drawn body to the solved hub: their length is the travel.
+    val ca = cos(bodyAngle)
+    val sa = sin(bodyAngle)
+    for (wheel in 0..1) {
+        val lx = if (wheel == 0) rearLx else frontLx
+        val hubSx = if (wheel == 0) rearSx else frontSx
+        val hubSy = if (wheel == 0) rearSy else frontSy
+        val mx = lx - (if (lx < 0f) -1f else 1f) * art.coilInM
+        // Car-local y-down from the collider centre, squashed about the axle line like the art.
+        val my = axleOff + (art.halfHeight - art.coilUpM - axleOff) * f.squash + f.bodyDropM
+        val sx = bodySx + (ca * mx + sa * my) * world
+        val sy = bodySy - (sa * mx - ca * my) * worldY
+        drawCoilover(art, sx, sy, hubSx, hubSy, skin, world, worldY)
+    }
 }
 
 /** The beam's strength by day, as a share of its strength at night. */
 private const val BEAM_DAY = 0.35f
 
-private fun DrawScope.drawSuspension(
+/** In the body's transform: a dark half disc over the hub's x, on the art's underside line. */
+private fun DrawScope.drawWell(art: CarArt, lx: Float, skin: GameSkin) {
+    val r = art.wellR
+    val topLeft = Offset(lx - r, art.wellY - r)
+    val size = androidx.compose.ui.geometry.Size(2f * r, 2f * r)
+    drawArc(skin.tyre, 180f, 180f, useCenter = true, topLeft = topLeft, size = size, alpha = 0.55f)
+    drawArc(
+        skin.bodyDeep, 180f, 180f, useCenter = false, topLeft = topLeft, size = size,
+        style = art.wellStroke,
+    )
+}
+
+/** Damper shaft plus a fixed count of coil turns, so a short leg shows them bunched. */
+private fun DrawScope.drawCoilover(
     art: CarArt,
-    bodySx: Float,
-    bodySy: Float,
-    angle: Float,
-    localX: Float,
-    hubSx: Float,
-    hubSy: Float,
+    mx: Float,
+    my: Float,
+    hx: Float,
+    hy: Float,
     skin: GameSkin,
     world: Float,
     worldY: Float,
 ) {
-    // Written out, not via canvas transform: leg's far end is a wheel position, different frame.
-    val ca = cos(angle)
-    val sa = sin(angle)
-    val wx = ca * localX - sa * art.mountY
-    val wy = sa * localX + ca * art.mountY
-    val mx = bodySx + wx * world
-    val my = bodySy - wy * worldY
-    drawLine(
-        skin.hub,
-        Offset(mx, my),
-        Offset(hubSx, hubSy),
-        strokeWidth = SUSPENSION_M * worldY,
-        cap = StrokeCap.Round,
-    )
+    val dx = hx - mx
+    val dy = hy - my
+    val len = kotlin.math.hypot(dx, dy)
+    if (!(len > 1f)) return
+    val shaftW = SUSPENSION_M * worldY
+    drawLine(skin.hub, Offset(mx, my), Offset(hx, hy), strokeWidth = shaftW, cap = StrokeCap.Round)
+    val w = art.coilHalfW * world
+    val px = -dy / len * w
+    val py = dx / len * w
+    val n = 2 * COILS
+    var ax = mx
+    var ay = my
+    for (i in 1..n) {
+        val t = i.toFloat() / n
+        val side = if (i == n) 0f else if (i % 2 == 0) -1f else 1f
+        val bx = mx + dx * t + px * side
+        val by = my + dy * t + py * side
+        drawLine(
+            skin.accent, Offset(ax, ay), Offset(bx, by),
+            strokeWidth = COIL_M * worldY, cap = StrokeCap.Round,
+        )
+        ax = bx
+        ay = by
+    }
 }
 
 private fun DrawScope.drawWheel(
@@ -346,7 +419,10 @@ private fun DrawScope.drawWheel(
     cx: Float,
     cy: Float,
     angle: Float,
+    omega: Float,
     contact: Boolean,
+    comp: Float,
+    restComp: Float,
     skin: GameSkin,
     world: Float,
     worldY: Float,
@@ -354,17 +430,29 @@ private fun DrawScope.drawWheel(
     // Ellipse, not circle: tyre's bottom is checked against the curve, needs the vertical scale.
     val rx = art.wheelRadius * world
     val ry = art.wheelRadius * worldY
-    fun oval(color: androidx.compose.ui.graphics.Color, k: Float) = drawOval(
+    fun oval(color: androidx.compose.ui.graphics.Color, k: Float, alpha: Float = 1f) = drawOval(
         color,
         topLeft = Offset(cx - rx * k, cy - ry * k),
         size = androidx.compose.ui.geometry.Size(2f * rx * k, 2f * ry * k),
+        alpha = alpha,
     )
-    oval(skin.tyre, 1f)
+    // Loaded past rest, the tyre bulges; its bottom stays on the ground the solver stood it on.
+    val load = if (contact && restComp < 1f) ((comp - restComp) / (1f - restComp)).coerceIn(0f, 1f) else 0f
+    val s = TYRE_SQUASH * load
+    drawOval(
+        skin.tyre,
+        topLeft = Offset(cx - rx * (1f + 0.5f * s), cy - ry * (1f - 2f * s)),
+        size = androidx.compose.ui.geometry.Size(2f * rx * (1f + 0.5f * s), 2f * ry * (1f - s)),
+    )
     // Contact colour is information: the only visible sign of the solver's per-wheel contact flag.
     oval(if (contact) skin.rim else skin.hub, 0.52f)
+    val spin = if (omega.isFinite()) kotlin.math.abs(omega) else 0f
+    val blur = ((spin - BLUR_FROM) / (BLUR_FULL - BLUR_FROM)).coerceIn(0f, 1f)
+    if (blur > 0f) oval(skin.tyre, 0.52f, alpha = 0.35f * blur)
     oval(skin.tyre, 0.16f)
 
     // Not negated unlike chassis: spin is forward-positive (slip = spin*r - v_t, game.rs).
+    val spokeA = 1f - 0.85f * blur
     for (k in 0 until SPOKES) {
         val t = angle + k * (TAU / SPOKES)
         val c = cos(t)
@@ -374,6 +462,7 @@ private fun DrawScope.drawWheel(
             Offset(cx, cy),
             Offset(cx + c * rx * 0.52f, cy + d * ry * 0.52f),
             strokeWidth = ry * 0.10f,
+            alpha = spokeA,
         )
     }
 }

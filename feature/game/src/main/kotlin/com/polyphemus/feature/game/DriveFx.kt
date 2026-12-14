@@ -2,6 +2,7 @@ package com.polyphemus.feature.game
 
 import com.polyphemus.core.model.CarState
 import com.polyphemus.core.model.RunState
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 
@@ -15,6 +16,14 @@ private const val SHAKE_FROM = 0.55f
 private const val SHAKE_M = 1.6f
 private const val SHAKE_TAU_S = 0.14f
 private const val SHAKE_FLOOR = 0.03f
+
+/** Ground rumble: camera travel (m) at full roughness and [RUMBLE_FULL_MS] or faster. */
+private const val RUMBLE_M = 0.15f
+private const val RUMBLE_FULL_MS = 40f
+
+/** Landing intensity that throws sparks; a scrape at speed always does. */
+private const val SPARK_FROM = 0.7f
+private const val SCRAPE_SPARK_MS = 5f
 
 /** Seconds the loop keeps publishing after a run ends, so the finish can play out. */
 internal const val CELEBRATE_S = 2.2f
@@ -31,6 +40,12 @@ internal class DriveFx(private val motion: Boolean = true) {
     private var burstY = 0f
     private var endAtS = Float.NaN
     private var shake = 0f
+    private var rumble = 0f
+    private var sparkAtS = Float.NaN
+    private var sparkX = 0f
+    private var sparkVx = 0f
+    private var sparkK = 0f
+    private var scraping = false
     private var airborne = false
     private var run = RunState.Running
 
@@ -44,6 +59,9 @@ internal class DriveFx(private val motion: Boolean = true) {
         burstAtS = Float.NaN
         endAtS = Float.NaN
         shake = 0f
+        rumble = 0f
+        sparkAtS = Float.NaN
+        scraping = s.scrape
         airborne = s.airborne
         run = s.run
     }
@@ -65,8 +83,16 @@ internal class DriveFx(private val motion: Boolean = true) {
             dustAtS = fxS
             dustK = k
             if (k > SHAKE_FROM && k > shake) shake = k
+            if (k > SPARK_FROM) spark(s, k)
         }
         airborne = s.airborne
+        if (s.scrape && !scraping && abs(s.vx) > SCRAPE_SPARK_MS) {
+            spark(s, (abs(s.vx) / RUMBLE_FULL_MS).coerceIn(0.4f, 1f))
+        }
+        scraping = s.scrape
+        val grounded = !s.airborne && s.run == RunState.Running
+        val pace = (abs(s.vx) / RUMBLE_FULL_MS).coerceIn(0f, 1f)
+        rumble = if (grounded) s.roughness.coerceIn(0f, 1f) * pace else 0f
 
         if (s.launched) feel.launch()
         if (score == null || score.event == ScoreEvent.None) return
@@ -84,6 +110,13 @@ internal class DriveFx(private val motion: Boolean = true) {
         feel.award(event)
     }
 
+    private fun spark(s: CarState, k: Float) {
+        sparkAtS = fxS
+        sparkX = s.x
+        sparkVx = s.vx
+        sparkK = k
+    }
+
     /** After [CarFrame.set]: the shake is a camera offset, so it rides on what the camera chose. */
     fun write(f: CarFrame) {
         f.fxS = fxS
@@ -94,9 +127,17 @@ internal class DriveFx(private val motion: Boolean = true) {
         f.burstAtS = burstAtS
         f.burstX = burstX
         f.burstY = burstY
+        f.sparkAtS = sparkAtS
+        f.sparkX = sparkX
+        f.sparkVx = sparkVx
+        f.sparkK = sparkK
+        f.motion = motion
         if (motion && shake > SHAKE_FLOOR) {
             f.camLeft += SHAKE_M * shake * sin(fxS * 71f)
             f.camBottom += SHAKE_M * 0.6f * shake * sin(fxS * 93f + 1.3f)
+        }
+        if (motion && rumble > SHAKE_FLOOR) {
+            f.camBottom += RUMBLE_M * rumble * sin(fxS * 57f)
         }
     }
 }
