@@ -25,6 +25,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -179,20 +180,11 @@ fun AnalyzeCamera(
         }
         onDispose { p?.unbindAll() }
     }
-    Box(modifier.fillMaxSize()) {
-        AndroidView({ previewView }, Modifier.fillMaxSize())
-        if (square) {
-            TongueGuide(Modifier.fillMaxSize())
-            Text(
-                stringResource(R.string.analyze_camera_tongue),
-                color = Color.White,
-                modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
-            )
-        }
+    // Bars sit outside the preview so no control straddles the frame's edge.
+    Column(modifier.fillMaxSize().background(Color.Black)) {
         framing?.let { f ->
-            CloseUpGuide(f, Modifier.fillMaxSize())
             Column(
-                Modifier.align(Alignment.TopCenter).padding(16.dp),
+                Modifier.fillMaxWidth().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -214,10 +206,22 @@ fun AnalyzeCamera(
                 }
             }
         }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView({ previewView }, Modifier.fillMaxSize())
+            if (square) {
+                TongueGuide(Modifier.fillMaxSize())
+                Text(
+                    stringResource(R.string.analyze_camera_tongue),
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+                )
+            }
+            framing?.let { CloseUpGuide(it, Modifier.fillMaxSize()) }
+        }
         val held = blurry
         if (held != null) {
             Column(
-                Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp),
+                Modifier.fillMaxWidth().padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -232,7 +236,7 @@ fun AnalyzeCamera(
             }
         }
         if (held == null) Row(
-            Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(16.dp),
+            Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         ) {
             OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.analyze_cancel)) }
