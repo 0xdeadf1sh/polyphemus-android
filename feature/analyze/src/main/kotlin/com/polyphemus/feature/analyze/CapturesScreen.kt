@@ -243,7 +243,7 @@ private fun CaptureDetail(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(kindText(c.kind)) + " · " + takenText(c.takenAt),
+                    stringResource(kindText(c.kind)) + SEP + takenText(c.takenAt),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                 )

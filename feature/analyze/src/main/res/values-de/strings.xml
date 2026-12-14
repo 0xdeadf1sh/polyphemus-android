@@ -116,7 +116,7 @@
     <string name="analyze_site_lower">Untere Extremität</string>
     <string name="analyze_site_trunk">Rumpf</string>
 
-    <string name="analyze_res_caveat">Forschungssoftware. Aufgezeichnete Modellausgaben, keine Empfehlung</string>
+    <string name="analyze_res_caveat">KI kann sich irren. Keine medizinische Beratung: bei Gesundheitsfragen ärztlichen Rat einholen</string>
     <string name="analyze_res_age">Alter, Jahre</string>
     <string name="analyze_res_female">P(weiblich)</string>
     <string name="analyze_res_bmi">BMI</string>

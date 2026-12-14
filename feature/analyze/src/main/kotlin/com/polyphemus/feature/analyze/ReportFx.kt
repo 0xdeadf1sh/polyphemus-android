@@ -1,12 +1,8 @@
 package com.polyphemus.feature.analyze
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
@@ -25,17 +21,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -53,13 +45,10 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/** How a section comes in: one per theme. */
-internal enum class Reveal { SCAN, LANES, SECTOR, POP, RAIN, NONE }
-
 /** How a section is outlined. */
 internal enum class Frame { CUT, LINE, ROUND, PLAIN, BRACKET }
 
-/** The current theme as the report draws it; [animate] false draws every final state at once. */
+/** The current theme as the report draws it; [animate] moves the header backdrop. */
 internal class ReportStyle(
     val themeId: String,
     val primary: Color,
@@ -68,10 +57,7 @@ internal class ReportStyle(
     val muted: Color,
     val grid: Color,
     val surface: Color,
-    val reveal: Reveal,
     val frame: Frame,
-    /** Numbers resolve from hex glyphs; otherwise they count up. */
-    val scramble: Boolean,
     val animate: Boolean,
 )
 
@@ -80,98 +66,16 @@ internal fun rememberReportStyle(): ReportStyle {
     val p = LocalPolyphemusSemantics.current
     val on = LocalAnimationsEnabled.current
     return remember(p, on) {
-        val (reveal, frame, scramble) = when (p.id) {
-            ThemeIds.POLYPHEMUS -> Triple(Reveal.SCAN, Frame.CUT, true)
-            ThemeIds.TRON -> Triple(Reveal.LANES, Frame.LINE, true)
-            ThemeIds.UMBRELLA -> Triple(Reveal.SECTOR, Frame.CUT, true)
-            ThemeIds.HELLO_KITTY -> Triple(Reveal.POP, Frame.ROUND, false)
-            ThemeIds.MATRIX -> Triple(Reveal.RAIN, Frame.BRACKET, true)
-            else -> Triple(Reveal.NONE, Frame.PLAIN, false)
+        val frame = when (p.id) {
+            ThemeIds.POLYPHEMUS, ThemeIds.UMBRELLA -> Frame.CUT
+            ThemeIds.TRON -> Frame.LINE
+            ThemeIds.HELLO_KITTY -> Frame.ROUND
+            ThemeIds.MATRIX -> Frame.BRACKET
+            else -> Frame.PLAIN
         }
-        val animate = on && p.id != ThemeIds.EINK
-        ReportStyle(
-            p.id, p.primary, p.secondary, p.ink, p.inkMuted, p.grid, p.surface,
-            if (animate) reveal else Reveal.NONE, frame, scramble, animate,
-        )
+        ReportStyle(p.id, p.primary, p.secondary, p.ink, p.inkMuted, p.grid, p.surface, frame, on && p.id != ThemeIds.EINK)
     }
 }
-
-/** Seconds since the report opened; sections start [STAGGER_S] apart and take [SECTION_S]. */
-internal fun sectionProgress(elapsed: Float, index: Int): Float = ((elapsed - index * STAGGER_S) / SECTION_S).coerceIn(0f, 1f)
-
-internal const val STAGGER_S = 0.16f
-internal const val SECTION_S = 0.75f
-
-/** Seconds until section [sections] - 1 has finished. */
-internal fun revealSeconds(sections: Int): Float = (sections - 1) * STAGGER_S + SECTION_S
-
-/** Letters and digits past the resolved prefix show as hex glyphs that change with [tick]. */
-internal fun scramble(text: String, p: Float, tick: Int): String {
-    if (p >= 1f) return text
-    val keep = (text.length * p).toInt()
-    return buildString(text.length) {
-        text.forEachIndexed { i, c ->
-            append(if (i < keep || !c.isLetterOrDigit()) c else GLYPHS[(hash(i, tick) * GLYPHS.length).toInt().coerceIn(0, GLYPHS.length - 1)])
-        }
-    }
-}
-
-private const val GLYPHS = "0123456789abcdef"
-
-internal fun Modifier.reveal(style: ReportStyle, seed: Int, progress: () -> Float): Modifier = when (style.reveal) {
-    Reveal.NONE -> this
-    Reveal.POP -> graphicsLayer {
-        val p = progress()
-        val s = 0.82f + 0.18f * p + 0.1f * sin(p * PI.toFloat())
-        scaleX = s
-        scaleY = s
-        alpha = (p * 3f).coerceIn(0f, 1f)
-    }
-    else -> drawWithContent {
-        val p = progress()
-        val w = size.width
-        val h = size.height
-        when {
-            p >= 1f -> drawContent()
-            p <= 0f -> Unit
-            style.reveal == Reveal.SCAN -> {
-                val y = h * p
-                clipRect(bottom = y) { this@drawWithContent.drawContent() }
-                drawRect(style.primary.copy(alpha = 0.18f), Offset(0f, y), Size(w, min(18f, h - y)))
-                drawRect(style.secondary, Offset(0f, y - 2f), Size(w, 2f))
-            }
-            style.reveal == Reveal.LANES -> {
-                val x = w * p
-                clipRect(right = x) { this@drawWithContent.drawContent() }
-                drawRect(style.primary, Offset(x - 3f, 0f), Size(3f, h))
-                for (k in 1..3) drawRect(style.primary.copy(alpha = 0.5f), Offset(x, h * k / 4f), Size(min(48f, w - x), 2f))
-            }
-            style.reveal == Reveal.SECTOR -> {
-                val c = Offset(w / 2f, h / 2f)
-                val r = max(w, h)
-                val wedge = Path().apply {
-                    moveTo(c.x, c.y)
-                    arcTo(Rect(c.x - r, c.y - r, c.x + r, c.y + r), -90f, 359.9f * p, false)
-                    close()
-                }
-                clipPath(wedge) { this@drawWithContent.drawContent() }
-                val a = (-90f + 360f * p) * PI.toFloat() / 180f
-                drawLine(style.primary, c, Offset(c.x + r * cos(a), c.y + r * sin(a)), 2f)
-            }
-            else -> {
-                val cw = w / RAIN_COLUMNS
-                for (i in 0 until RAIN_COLUMNS) {
-                    val q = (p * 1.5f - hash(i, seed) * 0.5f).coerceIn(0f, 1f)
-                    if (q <= 0f) continue
-                    clipRect(left = i * cw, right = (i + 1) * cw, bottom = h * q) { this@drawWithContent.drawContent() }
-                    if (q < 1f) drawRect(style.primary, Offset(i * cw + 1f, h * q - 6f), Size(cw - 2f, 6f), alpha = 0.85f)
-                }
-            }
-        }
-    }
-}
-
-private const val RAIN_COLUMNS = 14
 
 internal fun Modifier.reportFrame(style: ReportStyle): Modifier = drawBehind {
     val w = size.width
@@ -334,10 +238,9 @@ private const val SEGMENTS = 24
 
 /** A 0..1 or signed bar; [fraction] is where the bar ends, [zero] where it starts. */
 @Composable
-internal fun Bar(style: ReportStyle, fraction: Float, modifier: Modifier = Modifier, zero: Float = 0f, progress: () -> Float = { 1f }) {
+internal fun Bar(style: ReportStyle, fraction: Float, modifier: Modifier = Modifier, zero: Float = 0f) {
     Canvas(modifier.height(10.dp)) {
-        val p = progress()
-        themedBar(style, zero, zero + (fraction - zero) * p, if (fraction < zero) style.secondary else style.primary)
+        themedBar(style, zero, fraction, if (fraction < zero) style.secondary else style.primary)
         if (zero > 0f) drawRect(style.ink, Offset(size.width * zero - 0.5f, 0f), Size(1f, size.height))
     }
 }
@@ -369,7 +272,7 @@ internal fun DrawScope.themedLine(style: ReportStyle, path: Path, width: Float) 
 
 /** Values oldest first, scaled to their own range; the last one is marked. */
 @Composable
-internal fun Sparkline(style: ReportStyle, values: List<Double>, modifier: Modifier = Modifier, fill: Boolean = false, progress: () -> Float = { 1f }) {
+internal fun Sparkline(style: ReportStyle, values: List<Double>, modifier: Modifier = Modifier, fill: Boolean = false) {
     Canvas(modifier) {
         if (values.isEmpty()) return@Canvas
         val lo = values.min()
@@ -382,32 +285,29 @@ internal fun Sparkline(style: ReportStyle, values: List<Double>, modifier: Modif
         )
         val pts = values.indices.map(::at)
         val path = linePath(pts, style.frame == Frame.ROUND)
-        clipRect(right = size.width * progress()) {
-            if (fill && style.frame != Frame.PLAIN && pts.size > 1) {
-                val area = Path().apply {
-                    addPath(path)
-                    lineTo(pts.last().x, size.height)
-                    lineTo(pts.first().x, size.height)
-                    close()
-                }
-                drawPath(area, style.primary.copy(alpha = 0.16f))
+        if (fill && style.frame != Frame.PLAIN && pts.size > 1) {
+            val area = Path().apply {
+                addPath(path)
+                lineTo(pts.last().x, size.height)
+                lineTo(pts.first().x, size.height)
+                close()
             }
-            themedLine(style, path, 1.5.dp.toPx())
-            val last = pts.last()
-            if (style.frame == Frame.ROUND || style.frame == Frame.PLAIN) {
-                drawCircle(style.secondary, 2.5.dp.toPx(), last)
-            } else {
-                drawRect(style.secondary, Offset(last.x - 2.dp.toPx(), last.y - 2.dp.toPx()), Size(4.dp.toPx(), 4.dp.toPx()))
-            }
+            drawPath(area, style.primary.copy(alpha = 0.16f))
+        }
+        themedLine(style, path, 1.5.dp.toPx())
+        val last = pts.last()
+        if (style.frame == Frame.ROUND || style.frame == Frame.PLAIN) {
+            drawCircle(style.secondary, 2.5.dp.toPx(), last)
+        } else {
+            drawRect(style.secondary, Offset(last.x - 2.dp.toPx(), last.y - 2.dp.toPx()), Size(4.dp.toPx(), 4.dp.toPx()))
         }
     }
 }
 
 /** A 270° dial over [lo]..[hi]: [value] as the arc, [mark] as a tick across the track. */
 @Composable
-internal fun Dial(style: ReportStyle, value: Double, mark: Double?, lo: Double, hi: Double, size: Dp, progress: () -> Float) {
+internal fun Dial(style: ReportStyle, value: Double, mark: Double?, lo: Double, hi: Double, size: Dp) {
     Canvas(Modifier.size(size)) {
-        val p = progress()
         val stroke = 9.dp.toPx()
         val inset = stroke / 2f + 6.dp.toPx()
         val box = Size(this.size.width - 2 * inset, this.size.height - 2 * inset)
@@ -422,8 +322,8 @@ internal fun Dial(style: ReportStyle, value: Double, mark: Double?, lo: Double, 
         val cap = if (style.frame == Frame.ROUND) StrokeCap.Round else StrokeCap.Butt
         drawArc(style.grid.copy(alpha = 0.4f), DIAL_START, DIAL_SWEEP, false, origin, box, style = Stroke(stroke, cap = cap))
         for (k in 0..10) drawLine(style.muted, point(k / 10f, r + stroke / 2f + 2f), point(k / 10f, r + stroke / 2f + 5.dp.toPx()), 1.5f)
-        if (style.frame == Frame.LINE) drawArc(style.primary.copy(alpha = 0.2f), DIAL_START, DIAL_SWEEP * frac(value) * p, false, origin, box, style = Stroke(stroke * 2f))
-        drawArc(style.primary, DIAL_START, DIAL_SWEEP * frac(value) * p, false, origin, box, style = Stroke(stroke, cap = cap))
+        if (style.frame == Frame.LINE) drawArc(style.primary.copy(alpha = 0.2f), DIAL_START, DIAL_SWEEP * frac(value), false, origin, box, style = Stroke(stroke * 2f))
+        drawArc(style.primary, DIAL_START, DIAL_SWEEP * frac(value), false, origin, box, style = Stroke(stroke, cap = cap))
         mark?.let { drawLine(style.secondary, point(frac(it), r - stroke), point(frac(it), r + stroke), 3f) }
     }
 }
@@ -433,20 +333,19 @@ private const val DIAL_SWEEP = 270f
 
 /** A track over [lo]..[hi] with labelled [ticks] and a marker at [value]. */
 @Composable
-internal fun Gauge(style: ReportStyle, value: Double, lo: Double, hi: Double, ticks: List<Double>, modifier: Modifier = Modifier, progress: () -> Float) {
+internal fun Gauge(style: ReportStyle, value: Double, lo: Double, hi: Double, ticks: List<Double>, modifier: Modifier = Modifier) {
     val measurer = rememberTextMeasurer(cacheSize = 8)
     val text = TextStyle(color = style.muted, fontSize = 10.sp, fontFamily = LocalPolyphemusFonts.current.mono)
     Canvas(modifier.fillMaxWidth().height(34.dp)) {
-        val p = progress()
         val w = size.width
         val bar = 10.dp.toPx()
         fun x(v: Double) = (((v - lo) / (hi - lo)).coerceIn(0.0, 1.0) * w).toFloat()
-        themedBar(style, 0f, x(value) / w * p, h = bar)
+        themedBar(style, 0f, x(value) / w, h = bar)
         ticks.forEach { tk ->
             drawRect(style.ink, Offset(x(tk) - 0.5f, 0f), Size(1f, bar + 3.dp.toPx()))
             label(measurer, trim(tk), text, x(tk), bar + 4.dp.toPx())
         }
-        drawRect(style.secondary, Offset(x(value) * p - 1.5f, 0f), Size(3f, bar + 2.dp.toPx()))
+        drawRect(style.secondary, Offset(x(value) - 1.5f, 0f), Size(3f, bar + 2.dp.toPx()))
     }
 }
 
@@ -462,7 +361,7 @@ internal fun DrawScope.label(measurer: TextMeasurer, text: String, style: TextSt
 /** One chart point: [x] and [y] in data units, [text] drawn above it. */
 internal class ChartPoint(val x: Double, val y: Double, val text: String, val xText: String)
 
-/** A line over [points] on a fixed or fitted y range, drawn left to right by [progress]. */
+/** A line over [points] on a fixed or fitted y range. */
 @Composable
 internal fun LineChart(
     style: ReportStyle,
@@ -475,7 +374,6 @@ internal fun LineChart(
     selected: Int? = null,
     /** A touch or drag reports the nearest point's index. */
     onSelect: ((Int) -> Unit)? = null,
-    progress: () -> Float = { 1f },
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val mono = LocalPolyphemusFonts.current.mono
@@ -503,7 +401,6 @@ internal fun LineChart(
     }
     Canvas(modifier.fillMaxWidth().then(scrub)) {
         if (points.isEmpty()) return@Canvas
-        val p = progress()
         val left = CHART_EDGE.toPx()
         val right = size.width - CHART_EDGE.toPx()
         val top = 18.dp.toPx()
@@ -536,27 +433,25 @@ internal fun LineChart(
                 drawLine(style.muted, Offset(left, py(v)), Offset(right, py(v)), 1f, pathEffect = dash)
             }
         }
-        clipRect(right = left + (right - left) * p + CHART_EDGE.toPx() * p) {
-            if (style.frame != Frame.PLAIN) drawPath(area, style.primary.copy(alpha = 0.14f))
-            if (style.frame == Frame.CUT || style.frame == Frame.BRACKET) {
-                pts.forEach { o -> drawLine(style.primary.copy(alpha = 0.28f), o, Offset(o.x, bottom), 1.5f) }
+        if (style.frame != Frame.PLAIN) drawPath(area, style.primary.copy(alpha = 0.14f))
+        if (style.frame == Frame.CUT || style.frame == Frame.BRACKET) {
+            pts.forEach { o -> drawLine(style.primary.copy(alpha = 0.28f), o, Offset(o.x, bottom), 1.5f) }
+        }
+        themedLine(style, line, 2.dp.toPx())
+        pts.forEachIndexed { i, o ->
+            val r = (if (i == selected) 6f else 3.5f).dp.toPx()
+            when (style.frame) {
+                Frame.ROUND -> drawCircle(style.secondary, r, o)
+                Frame.PLAIN -> {
+                    drawCircle(style.surface, r, o)
+                    drawCircle(style.ink, r, o, style = Stroke(1.dp.toPx()))
+                }
+                else -> drawRect(style.secondary, Offset(o.x - r, o.y - r), Size(2 * r, 2 * r))
             }
-            themedLine(style, line, 2.dp.toPx())
-            pts.forEachIndexed { i, o ->
-                val r = (if (i == selected) 6f else 3.5f).dp.toPx()
-                when (style.frame) {
-                    Frame.ROUND -> drawCircle(style.secondary, r, o)
-                    Frame.PLAIN -> {
-                        drawCircle(style.surface, r, o)
-                        drawCircle(style.ink, r, o, style = Stroke(1.dp.toPx()))
-                    }
-                    else -> drawRect(style.secondary, Offset(o.x - r, o.y - r), Size(2 * r, 2 * r))
-                }
-                val labelled = if (selected != null) i == selected else i % labelEvery == 0 || i == points.lastIndex
-                if (labelled) {
-                    label(measurer, points[i].text, value, o.x, o.y - 18.dp.toPx())
-                    label(measurer, points[i].xText, axis, o.x, bottom + 2.dp.toPx())
-                }
+            val labelled = if (selected != null) i == selected else i % labelEvery == 0 || i == points.lastIndex
+            if (labelled) {
+                label(measurer, points[i].text, value, o.x, o.y - 18.dp.toPx())
+                label(measurer, points[i].xText, axis, o.x, bottom + 2.dp.toPx())
             }
         }
         selected?.let { pts.getOrNull(it) }?.let { o -> drawLine(style.secondary, Offset(o.x, top), Offset(o.x, bottom), 1.5f) }
@@ -564,22 +459,6 @@ internal fun LineChart(
 }
 
 private val CHART_EDGE = 14.dp
-
-/** Section progress and glyph tick for one screen's reveal. */
-internal class RevealClock(val at: (Int) -> () -> Float, val tick: () -> Int)
-
-/** Runs once per [key]; with animations off every section is complete at once. */
-@Composable
-internal fun rememberRevealClock(key: Any, style: ReportStyle, sections: Int): RevealClock {
-    val clock = remember(key) { Animatable(0f) }
-    LaunchedEffect(key, style.animate, sections) {
-        val total = revealSeconds(sections)
-        if (style.animate) clock.animateTo(total, tween((total * 1000).toInt(), easing = LinearEasing)) else clock.snapTo(total)
-    }
-    return remember(clock, style.animate) {
-        RevealClock({ i -> { if (style.animate) sectionProgress(clock.value, i) else 1f } }, { (clock.value * 18f).toInt() })
-    }
-}
 
 /** A square thumbnail slot in the theme's frame. */
 @Composable

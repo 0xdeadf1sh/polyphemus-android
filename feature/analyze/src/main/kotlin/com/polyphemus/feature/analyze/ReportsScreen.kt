@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +49,6 @@ import com.polyphemus.core.design.LocalPolyphemusFonts
 import com.polyphemus.core.design.rememberIconStyle
 import com.polyphemus.core.design.reportsIcon
 import java.util.Locale
-import kotlin.math.min
 
 /** Reports to discard, and whether the request came from a trend. */
 private class Discard(val ids: Set<String>, val trend: Boolean)
@@ -71,7 +70,6 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, modifier: Modifier =
     var ask by remember { mutableStateOf<Discard?>(null) }
     val models = remember(data) { data.decoded.map { it.report.model }.distinct() }
     val shown = data.decoded.filter { model == null || it.report.model == model }
-    val clock = rememberRevealClock(trends, style, STAGGERED + 1)
 
     ask?.let { d ->
         DiscardPrompt(d, onDismiss = { ask = null }) {
@@ -110,29 +108,27 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, modifier: Modifier =
         if (trends) {
             val groups = remember(data, model) { trendGroups(data.series.values.filter { model == null || it.key.model == model }) }
             LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(groups, key = { _, g -> g.id }) { i, g ->
-                    val progress = clock.at(min(i, STAGGERED))
-                    Column(Modifier.fillMaxWidth().reveal(style, i, progress).reportFrame(style).padding(14.dp)) {
+                items(groups, key = { it.id }) { g ->
+                    Column(Modifier.fillMaxWidth().reportFrame(style).padding(14.dp)) {
                         Text(groupTitle(g), style = MaterialTheme.typography.titleSmall, color = reportTitleColor(style))
                         if (g.section == Section.HEALTH || g.section == Section.SPEC) {
                             Text(stringResource(R.string.analyze_res_rank), style = MaterialTheme.typography.labelSmall)
                         }
                         g.series.forEach { s ->
-                            TrendRow(style, s, progress, { actions.openMetric(s.key) }) { ask = Discard(s.reports, trend = true) }
+                            TrendRow(style, s, { actions.openMetric(s.key) }) { ask = Discard(s.reports, trend = true) }
                         }
                     }
                 }
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(shown, key = { _, d -> d.report.id }) { i, d ->
+                items(shown, key = { it.report.id }) { d ->
                     val id = d.report.id
                     val on = id in selected
                     val toggle = { selected = if (on) selected - id else selected + id }
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .reveal(style, i, clock.at(min(i, STAGGERED)))
                             .combinedClickable(onClick = { if (selected.isEmpty()) actions.openReport(id) else toggle() }, onLongClick = toggle)
                             .reportFrame(style)
                             .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.secondary) else Modifier)
@@ -154,15 +150,12 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, modifier: Modifier =
     }
 }
 
-/** List entries past this index come in with it, so a long list does not trickle in. */
-private const val STAGGERED = 7
-
 /** A face report's age and BMI; a specialist report's first binary task. */
 @Composable
 private fun headline(d: DecodedReport): String? = when (val o = d.outcome) {
     null -> stringResource(R.string.report_undecodable)
     is Outcome.Face ->
-        stringResource(R.string.analyze_res_age) + " " + f1(o.result.ageYears) + " · " + stringResource(R.string.analyze_res_bmi) + " " + f1(o.result.bmi)
+        stringResource(R.string.analyze_res_age) + " " + f1(o.result.ageYears) + SEP + stringResource(R.string.analyze_res_bmi) + " " + f1(o.result.bmi)
     is Outcome.Specialist -> o.tasks.firstOrNull { it.kind == "binary" }?.let { label(taskText(it.task), it.task) + " " + f3(it.values[0].second) }
 }
 
@@ -195,14 +188,14 @@ private fun groupTitle(g: TrendGroup): String {
         Section.SPEC -> R.string.analyze_res_spec
         Section.TASK -> null
     }
-    return modelTitle(g.model, g.modality) + (section?.let { " · " + stringResource(it) } ?: "")
+    return modelTitle(g.model, g.modality) + (section?.let { SEP + stringResource(it) } ?: "")
 }
 
 /** The label inside a group, where the group title already names the model and family. */
 @Composable
 private fun shortLabel(k: MetricKey): String = when (k.family) {
     MetricFamily.HEALTH, MetricFamily.SPEC -> label(groupText(k.name), k.name)
-    MetricFamily.TASK -> label(taskText(k.name), k.name) + if (k.sub.isNotEmpty()) " · " + idLabel(k.sub) else ""
+    MetricFamily.TASK -> label(taskText(k.name), k.name) + if (k.sub.isNotEmpty()) SEP + idLabel(k.sub) else ""
     else -> metricLabel(k)
 }
 
@@ -217,7 +210,7 @@ internal fun metricDelta(k: MetricKey, d: Double): String {
 }
 
 @Composable
-private fun TrendRow(style: ReportStyle, s: MetricSeries, progress: () -> Float, onClick: () -> Unit, onDiscard: () -> Unit) {
+private fun TrendRow(style: ReportStyle, s: MetricSeries, onClick: () -> Unit, onDiscard: () -> Unit) {
     val mono = LocalPolyphemusFonts.current.mono
     val values = s.points.map { it.value }
     Row(
@@ -226,7 +219,7 @@ private fun TrendRow(style: ReportStyle, s: MetricSeries, progress: () -> Float,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(shortLabel(s.key), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-        Sparkline(style, values, Modifier.size(84.dp, 30.dp), fill = true, progress = progress)
+        Sparkline(style, values, Modifier.size(84.dp, 30.dp), fill = true)
         Column(Modifier.width(54.dp), horizontalAlignment = Alignment.End) {
             Text(metricValue(s.key, values.last()), maxLines = 1, style = MaterialTheme.typography.bodySmall.copy(fontFamily = mono))
             if (values.size > 1) {
@@ -244,8 +237,6 @@ private fun TrendRow(style: ReportStyle, s: MetricSeries, progress: () -> Float,
 private val SERIES_ORDER: Comparator<MetricSeries> =
     compareBy<MetricSeries>({ it.key.model != "face" }, { it.key.model }, { it.key.modality }, { it.key.family.ordinal }, { it.key.sub.toIntOrNull() ?: 0 }, { it.key.name }, { it.key.sub })
 
-private const val TREND_SECTIONS = 3
-
 /** One metric over time: touch the chart to read a point; a row opens its report. */
 @Composable
 fun MetricScreen(key: MetricKey, data: ReportData, actions: ReportActions, onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -256,7 +247,6 @@ fun MetricScreen(key: MetricKey, data: ReportData, actions: ReportActions, onBac
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(stringResource(R.string.reports_empty)) }
         return
     }
-    val clock = rememberRevealClock(key, style, TREND_SECTIONS)
     var picked by remember(points.size) { mutableStateOf<Int?>(null) }
     var ask by remember { mutableStateOf<Discard?>(null) }
     val at = (picked ?: points.lastIndex).coerceIn(0, points.lastIndex)
@@ -269,19 +259,19 @@ fun MetricScreen(key: MetricKey, data: ReportData, actions: ReportActions, onBac
     }
 
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TrendHeader(style, key, points, at, clock) { ask = Discard(series?.reports.orEmpty(), trend = true) } }
+        item { TrendHeader(style, key, points, at) { ask = Discard(series?.reports.orEmpty(), trend = true) } }
         item {
-            Column(Modifier.fillMaxWidth().reveal(style, 1, clock.at(1)).reportFrame(style).padding(horizontal = 6.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().reportFrame(style).padding(horizontal = 6.dp, vertical = 10.dp)) {
                 val chart = remember(points) { points.map { ChartPoint(it.t.toDouble(), it.value, metricValue(key, it.value), dayText(it.t)) } }
                 LineChart(
                     style, chart, if (key.family == MetricFamily.SURV) 0.0..1.0 else null, Modifier.height(240.dp),
                     labelEvery = (points.size + MAX_LABELS - 1) / MAX_LABELS,
-                    guides = true, selected = picked, onSelect = { picked = it }, progress = clock.at(1),
+                    guides = true, selected = picked, onSelect = { picked = it },
                 )
             }
         }
         item {
-            Column(Modifier.fillMaxWidth().reveal(style, 2, clock.at(2)).reportFrame(style).padding(horizontal = 14.dp, vertical = 8.dp)) {
+            Column(Modifier.fillMaxWidth().reportFrame(style).padding(horizontal = 14.dp, vertical = 8.dp)) {
                 points.indices.reversed().forEach { i ->
                     PointRow(style, key, points, i, i == picked, { actions.openReport(points[i].report) }) {
                         ask = Discard(setOf(points[i].report), trend = true)
@@ -293,12 +283,12 @@ fun MetricScreen(key: MetricKey, data: ReportData, actions: ReportActions, onBac
 }
 
 @Composable
-private fun TrendHeader(style: ReportStyle, key: MetricKey, points: List<MetricPoint>, at: Int, clock: RevealClock, onDiscard: () -> Unit) {
+private fun TrendHeader(style: ReportStyle, key: MetricKey, points: List<MetricPoint>, at: Int, onDiscard: () -> Unit) {
     val mono = LocalPolyphemusFonts.current.mono
     val shown = points[at]
     val values = points.map { it.value }
     val none = "-"
-    Box(Modifier.fillMaxWidth().reveal(style, 0, clock.at(0)).reportFrame(style).clipToBounds()) {
+    Box(Modifier.fillMaxWidth().reportFrame(style).clipToBounds()) {
         ReportBackdrop(style, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(metricLabel(key), style = MaterialTheme.typography.titleSmall, color = reportTitleColor(style))
@@ -306,7 +296,7 @@ private fun TrendHeader(style: ReportStyle, key: MetricKey, points: List<MetricP
                 Text(stringResource(R.string.analyze_res_rank), style = MaterialTheme.typography.labelSmall)
             }
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                HeroNumber(style, shown.value, { metricValue(key, it) }, MaterialTheme.typography.displaySmall, clock.at(0), clock.tick)
+                HeroNumber(metricValue(key, shown.value), MaterialTheme.typography.displaySmall)
                 Text(stamp(shown.t), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = mono))
             }
             Row(Modifier.fillMaxWidth()) {

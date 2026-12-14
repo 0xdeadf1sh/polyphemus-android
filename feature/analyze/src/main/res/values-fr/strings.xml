@@ -116,7 +116,7 @@
     <string name="analyze_site_lower">Membre inférieur</string>
     <string name="analyze_site_trunk">Tronc</string>
 
-    <string name="analyze_res_caveat">Logiciel de recherche. Sorties du modèle enregistrées, aucun conseil</string>
+    <string name="analyze_res_caveat">L’IA peut se tromper. Pas un avis médical : consulter un médecin pour toute question de santé</string>
     <string name="analyze_res_age">Âge, ans</string>
     <string name="analyze_res_female">P(femme)</string>
     <string name="analyze_res_bmi">IMC</string>

@@ -445,7 +445,7 @@ private fun ForgetButton(onForget: () -> Unit, enabled: Boolean) {
 
 @Composable
 internal fun Results(o: Outcome) {
-    Text(stringResource(R.string.analyze_res_caveat), style = MaterialTheme.typography.labelMedium)
+    Caveat()
     when (o) {
         is Outcome.Face -> FaceResults(o.result, o.cov)
         is Outcome.Specialist -> SpecialistResults(o.tasks)

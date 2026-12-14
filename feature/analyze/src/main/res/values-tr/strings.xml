@@ -116,7 +116,7 @@
     <string name="analyze_site_lower">Alt ekstremite</string>
     <string name="analyze_site_trunk">Gövde</string>
 
-    <string name="analyze_res_caveat">Araştırma yazılımı. Kaydedilmiş model çıktıları, tavsiye değil</string>
+    <string name="analyze_res_caveat">Yapay zekâ yanılabilir. Tıbbi tavsiye değildir: sağlık sorunlarında doktora başvurun</string>
     <string name="analyze_res_age">Yaş, yıl</string>
     <string name="analyze_res_female">P(kadın)</string>
     <string name="analyze_res_bmi">VKİ</string>

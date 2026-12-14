@@ -116,7 +116,7 @@
     <string name="analyze_site_lower">Lower extremity</string>
     <string name="analyze_site_trunk">Trunk</string>
 
-    <string name="analyze_res_caveat">Research software. Recorded model outputs, no advice</string>
+    <string name="analyze_res_caveat">AI can be wrong. Not medical advice: see a doctor about any health concern</string>
     <string name="analyze_res_age">Age, years</string>
     <string name="analyze_res_female">P(female)</string>
     <string name="analyze_res_bmi">BMI</string>

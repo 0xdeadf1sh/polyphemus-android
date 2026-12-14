@@ -96,9 +96,7 @@ class ReportActions(
     val openCapture: (String) -> Unit,
 )
 
-private const val SECTIONS = 8
-
-/** One report, drawn in the current theme; sections come in one after another. */
+/** One report, drawn in the current theme. */
 @Composable
 fun ReportScreen(
     id: String,
@@ -111,9 +109,6 @@ fun ReportScreen(
 ) {
     val d = data.byId(id) ?: return
     val style = rememberReportStyle()
-    val clock = rememberRevealClock(id, style, SECTIONS)
-    val at = clock.at
-    val tick = clock.tick
     var askDelete by remember { mutableStateOf(false) }
 
     if (askDelete) {
@@ -128,26 +123,26 @@ fun ReportScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { Header(style, d.report, actions.thumb, at(0), tick) { askDelete = true } }
+        item { Header(style, d.report, actions.thumb) { askDelete = true } }
         when (val o = d.outcome) {
-            null -> item { Card(style, stringResource(R.string.report_undecodable), 1, at(1)) {} }
+            null -> item { Card(style, stringResource(R.string.report_undecodable)) {} }
             is Outcome.Face -> {
                 val series = data.series
-                item { FaceHero(style, o.result, o.cov, series, actions.openMetric, at(1), tick) }
-                item { Race(style, o.result, at(2)) }
-                item { Survival(style, o.result, series, actions.openMetric, at(3)) }
-                item { Logits(style, R.string.analyze_res_health, MetricFamily.HEALTH, o.result.health, series, actions.openMetric, 4, at(4)) }
-                item { Logits(style, R.string.analyze_res_spec, MetricFamily.SPEC, o.result.spec, series, actions.openMetric, 5, at(5)) }
-                item { Entered(style, d.report, o.cov, at(6)) }
+                item { FaceHero(style, o.result, o.cov, series, actions.openMetric) }
+                item { Race(style, o.result) }
+                item { Survival(style, o.result, series, actions.openMetric) }
+                item { Logits(style, R.string.analyze_res_health, MetricFamily.HEALTH, o.result.health, series, actions.openMetric) }
+                item { Logits(style, R.string.analyze_res_spec, MetricFamily.SPEC, o.result.spec, series, actions.openMetric) }
+                item { Entered(style, d.report, o.cov) }
             }
             is Outcome.Specialist -> {
-                item { Tasks(style, o, data.series, actions.openMetric, at(1)) }
-                item { Entered(style, d.report, null, at(2)) }
+                item { Tasks(style, o, data.series, actions.openMetric) }
+                item { Entered(style, d.report, null) }
             }
         }
         if (d.report.capture in captureIds) {
             item {
-                TextButton(onClick = { actions.openCapture(d.report.capture) }, Modifier.reveal(style, 7, at(SECTIONS - 1))) {
+                TextButton(onClick = { actions.openCapture(d.report.capture) }) {
                     Text(stringResource(R.string.report_photo))
                 }
             }
@@ -156,15 +151,15 @@ fun ReportScreen(
 }
 
 @Composable
-private fun Header(style: ReportStyle, r: Report, thumb: suspend (String) -> ByteArray?, progress: () -> Float, tick: () -> Int, onDiscard: () -> Unit) {
-    Box(Modifier.fillMaxWidth().reveal(style, 0, progress).reportFrame(style).clipToBounds()) {
+private fun Header(style: ReportStyle, r: Report, thumb: suspend (String) -> ByteArray?, onDiscard: () -> Unit) {
+    Box(Modifier.fillMaxWidth().reportFrame(style).clipToBounds()) {
         ReportBackdrop(style, Modifier.matchParentSize())
         Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             FramedBox(style, 96.dp) { ReportThumb(r.id, thumb, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ResolvingText(style, modelTitle(r.model, r.modality), MaterialTheme.typography.titleLarge.copy(color = reportTitleColor(style)), progress, tick)
-                ResolvingText(style, stamp(r.takenAt), MaterialTheme.typography.bodyMedium.copy(fontFamily = LocalPolyphemusFonts.current.mono), progress, tick)
-                Text(stringResource(R.string.analyze_res_caveat), style = MaterialTheme.typography.labelSmall)
+                Text(modelTitle(r.model, r.modality), style = MaterialTheme.typography.titleLarge.copy(color = reportTitleColor(style)), maxLines = 1)
+                Text(stamp(r.takenAt), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = LocalPolyphemusFonts.current.mono), maxLines = 1)
+                Caveat()
                 DiscardButton(onDiscard)
             }
         }
@@ -200,20 +195,11 @@ internal fun DiscardButton(onClick: () -> Unit, modifier: Modifier = Modifier, c
     }
 }
 
-/** Text that resolves from hex glyphs under a scrambling theme; plain text otherwise. */
 @Composable
-internal fun ResolvingText(style: ReportStyle, text: String, textStyle: TextStyle, progress: () -> Float, tick: () -> Int) {
-    Text(if (style.animate && style.scramble) scramble(text, progress(), tick()) else text, style = textStyle, maxLines = 1)
-}
+internal fun Caveat() = Text(stringResource(R.string.analyze_res_caveat), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
 
-/** A number that resolves from glyphs or counts up, by theme. */
 @Composable
-internal fun HeroNumber(style: ReportStyle, value: Double, format: (Double) -> String, textStyle: TextStyle, progress: () -> Float, tick: () -> Int) {
-    val text = when {
-        !style.animate -> format(value)
-        style.scramble -> scramble(format(value), progress(), tick())
-        else -> format(value * progress())
-    }
+internal fun HeroNumber(text: String, textStyle: TextStyle) {
     Text(text, style = textStyle.copy(fontFamily = LocalPolyphemusFonts.current.mono), maxLines = 1)
 }
 
@@ -226,9 +212,9 @@ internal fun ReportThumb(id: String, load: suspend (String) -> ByteArray?, modif
 }
 
 @Composable
-private fun Card(style: ReportStyle, title: String, seed: Int, progress: () -> Float, content: @Composable ColumnScope.() -> Unit) {
+private fun Card(style: ReportStyle, title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().reveal(style, seed, progress).reportFrame(style).padding(14.dp),
+        Modifier.fillMaxWidth().reportFrame(style).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = reportTitleColor(style))
@@ -249,7 +235,6 @@ internal fun MetricRow(
     series: MetricSeries?,
     onClick: (() -> Unit)?,
     zero: Float = 0f,
-    progress: () -> Float = { 1f },
 ) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
@@ -257,7 +242,7 @@ internal fun MetricRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-        if (fraction != null) Bar(style, fraction, Modifier.width(80.dp), zero, progress)
+        if (fraction != null) Bar(style, fraction, Modifier.width(80.dp), zero)
         Text(
             value,
             Modifier.width(50.dp),
@@ -278,44 +263,42 @@ private fun FaceHero(
     cov: FaceCovariates,
     series: Map<MetricKey, MetricSeries>,
     open: (MetricKey) -> Unit,
-    progress: () -> Float,
-    tick: () -> Int,
 ) {
     val age = MetricKey(MetricFamily.AGE, FACE)
     val gap = MetricKey(MetricFamily.AGE_GAP, FACE)
     val bmi = MetricKey(MetricFamily.BMI, FACE)
-    Card(style, stringResource(R.string.analyze_res_output), 1, progress) {
+    Card(style, stringResource(R.string.analyze_res_output)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clickable { open(age) }, contentAlignment = Alignment.Center) {
-                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp, progress)
+                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp)
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    HeroNumber(style, r.ageYears, ::f1, MaterialTheme.typography.headlineMedium, progress, tick)
+                    HeroNumber(f1(r.ageYears), MaterialTheme.typography.headlineMedium)
                     Text(stringResource(R.string.analyze_res_age), style = MaterialTheme.typography.labelSmall)
                 }
             }
             Column(Modifier.weight(1f).clickable { open(bmi) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.analyze_res_bmi), style = MaterialTheme.typography.labelSmall)
-                HeroNumber(style, r.bmi, ::f1, MaterialTheme.typography.headlineSmall, progress, tick)
-                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_TICKS, progress = progress)
+                HeroNumber(f1(r.bmi), MaterialTheme.typography.headlineSmall)
+                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_TICKS)
             }
         }
         MetricRow(style, stringResource(R.string.analyze_res_age), f1(r.ageYears), null, series[age], { open(age) })
         cov.age?.let { MetricRow(style, stringResource(R.string.report_age_gap), signed(r.ageYears - it), null, series[gap], { open(gap) }) }
         MetricRow(style, stringResource(R.string.analyze_res_bmi), f1(r.bmi), null, series[bmi], { open(bmi) })
-        MetricRow(style, stringResource(R.string.analyze_res_female), f2(r.pFemale), r.pFemale.toFloat(), null, null, progress = progress)
+        MetricRow(style, stringResource(R.string.analyze_res_female), f2(r.pFemale), r.pFemale.toFloat(), null, null)
     }
 }
 
 @Composable
-private fun Race(style: ReportStyle, r: FaceResult, progress: () -> Float) {
-    Card(style, stringResource(R.string.analyze_res_race), 2, progress) {
-        r.race.forEach { (k, v) -> MetricRow(style, label(raceText(k), k), f2(v), v.toFloat(), null, null, progress = progress) }
+private fun Race(style: ReportStyle, r: FaceResult) {
+    Card(style, stringResource(R.string.analyze_res_race)) {
+        r.race.forEach { (k, v) -> MetricRow(style, label(raceText(k), k), f2(v), v.toFloat(), null, null) }
     }
 }
 
 @Composable
-private fun Survival(style: ReportStyle, r: FaceResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit, progress: () -> Float) {
-    Card(style, stringResource(R.string.analyze_res_surv), 3, progress) {
+private fun Survival(style: ReportStyle, r: FaceResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+    Card(style, stringResource(R.string.analyze_res_surv)) {
         Note(
             stringResource(
                 when {
@@ -328,13 +311,13 @@ private fun Survival(style: ReportStyle, r: FaceResult, series: Map<MetricKey, M
         )
         if (r.survival.isEmpty()) return@Card
         val points = r.survival.map { (t, s) -> ChartPoint(t, s, f3(s), ReportMetrics.horizon(t)) }
-        LineChart(style, points, 0.0..1.0, Modifier.height(150.dp), progress = progress)
+        LineChart(style, points, 0.0..1.0, Modifier.height(150.dp))
         val tracked = r.survReading == SurvReading.PROBABILITY
         r.survival.forEach { (t, s) ->
             val key = MetricKey(MetricFamily.SURV, FACE, sub = ReportMetrics.horizon(t))
             MetricRow(
                 style, stringResource(R.string.analyze_res_years, t.toInt()), f3(s), s.toFloat(),
-                series[key].takeIf { tracked }, if (tracked) ({ open(key) }) else null, progress = progress,
+                series[key].takeIf { tracked }, if (tracked) ({ open(key) }) else null,
             )
         }
     }
@@ -349,53 +332,51 @@ private fun Logits(
     logits: List<Logit>,
     series: Map<MetricKey, MetricSeries>,
     open: (MetricKey) -> Unit,
-    seed: Int,
-    progress: () -> Float,
 ) {
     if (logits.isEmpty()) return
     val ranked = remember(logits) { logits.sortedByDescending { it.logit } }
     val scale = remember(logits) { logits.maxOf { abs(it.logit) }.takeIf { it > 0.0 } ?: 1.0 }
-    Card(style, stringResource(title), seed, progress) {
+    Card(style, stringResource(title)) {
         Note(stringResource(R.string.analyze_res_rank))
         ranked.forEach { l ->
             val key = MetricKey(family, FACE, name = l.group)
             MetricRow(
                 style, label(groupText(l.group), l.group), f2(l.logit), (0.5 + 0.5 * l.logit / scale).toFloat(),
-                series[key], { open(key) }, zero = 0.5f, progress = progress,
+                series[key], { open(key) }, zero = 0.5f,
             )
         }
     }
 }
 
 @Composable
-private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit, progress: () -> Float) {
-    Card(style, stringResource(R.string.analyze_res_output), 1, progress) {
+private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+    Card(style, stringResource(R.string.analyze_res_output)) {
         if (o.tasks.any { it.calibrated }) Note(stringResource(R.string.analyze_res_specialist_note))
-        o.tasks.forEach { t -> Task(style, o, t, series, open, progress) }
+        o.tasks.forEach { t -> Task(style, o, t, series, open) }
     }
 }
 
 @Composable
-private fun Task(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit, progress: () -> Float) {
+private fun Task(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
     fun key(sub: String = "") = MetricKey(MetricFamily.TASK, o.model, o.token, t.task, sub)
     val name = label(taskText(t.task), t.task)
     when (t.kind) {
         "binary" -> {
             val v = t.values[0].second
-            MetricRow(style, name, f3(v), v.toFloat(), series[key()], { open(key()) }, progress = progress)
+            MetricRow(style, name, f3(v), v.toFloat(), series[key()], { open(key()) })
         }
         "regression" -> MetricRow(style, name, f2(t.values[0].second), null, series[key()], { open(key()) })
         "ordinal" -> {
             Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
             t.values.forEach { (k, v) ->
-                MetricRow(style, stringResource(R.string.analyze_res_level, k.toInt()), f3(v), v.toFloat(), null, null, progress = progress)
+                MetricRow(style, stringResource(R.string.analyze_res_level, k.toInt()), f3(v), v.toFloat(), null, null)
             }
             t.expected?.let { MetricRow(style, stringResource(R.string.analyze_res_expected), f2(it), null, series[key()], { open(key()) }) }
         }
         else -> {
             Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
             t.values.forEach { (k, v) ->
-                MetricRow(style, idLabel(k), f3(v), v.toFloat(), series[key(k)], { open(key(k)) }, progress = progress)
+                MetricRow(style, idLabel(k), f3(v), v.toFloat(), series[key(k)], { open(key(k)) })
             }
         }
     }
@@ -403,9 +384,9 @@ private fun Task(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, serie
 }
 
 @Composable
-private fun Entered(style: ReportStyle, r: Report, cov: FaceCovariates?, progress: () -> Float) {
+private fun Entered(style: ReportStyle, r: Report, cov: FaceCovariates?) {
     val unknown = stringResource(R.string.analyze_sex_unknown)
-    Card(style, stringResource(R.string.analyze_res_entered), 6, progress) {
+    Card(style, stringResource(R.string.analyze_res_entered)) {
         JobLine(JobInfo(r.model, r.modality, r.job.submittedAt, resumed = false, capture = r.capture))
         Plain(stringResource(R.string.report_received), stamp(r.at))
         if (cov != null) {
@@ -439,7 +420,7 @@ private fun Plain(k: String, v: String) {
 @Composable
 internal fun modelTitle(model: String, modality: String): String {
     val multi = (SpecialistModel.of(model)?.modalities?.size ?: 0) > 1
-    return stringResource(modelText(model)) + if (multi && modality.isNotEmpty()) " · " + stringResource(modalityText(modality)) else ""
+    return stringResource(modelText(model)) + if (multi && modality.isNotEmpty()) SEP + stringResource(modalityText(modality)) else ""
 }
 
 @Composable
@@ -449,8 +430,8 @@ internal fun metricLabel(k: MetricKey): String = when (k.family) {
     MetricFamily.BMI -> stringResource(R.string.analyze_res_bmi)
     MetricFamily.SURV -> stringResource(R.string.report_surv, k.sub.toIntOrNull() ?: 0)
     MetricFamily.HEALTH -> label(groupText(k.name), k.name)
-    MetricFamily.SPEC -> label(groupText(k.name), k.name) + " · " + stringResource(R.string.analyze_res_spec)
-    MetricFamily.TASK -> modelTitle(k.model, k.modality) + " · " + label(taskText(k.name), k.name) + if (k.sub.isNotEmpty()) " · " + idLabel(k.sub) else ""
+    MetricFamily.SPEC -> label(groupText(k.name), k.name) + SEP + stringResource(R.string.analyze_res_spec)
+    MetricFamily.TASK -> modelTitle(k.model, k.modality) + SEP + label(taskText(k.name), k.name) + if (k.sub.isNotEmpty()) SEP + idLabel(k.sub) else ""
 }
 
 internal fun metricValue(k: MetricKey, v: Double): String = when (k.family) {
@@ -468,6 +449,7 @@ internal fun stamp(ms: Long): String =
 internal fun dayText(ms: Long): String =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yy-MM-dd", Locale.ROOT))
 
+internal const val SEP = " | "
 private const val FACE = "face"
 private const val BMI_LO = 15.0
 private const val BMI_HI = 45.0
