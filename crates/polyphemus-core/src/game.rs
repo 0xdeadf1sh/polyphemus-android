@@ -82,16 +82,23 @@ const D_GRAVITY: f32 = 34.0;
 /// rad. ~80°, steeper than any climbable slope, so a hill cannot masquerade as a crash.
 const D_CRASH_TILT: f32 = 1.4;
 
-/// Nitro: thrust along the chassis (m/s², about two thirds of gravity) and the rev-limit lift.
-const NITRO_ACCEL: f32 = 22.0;
+/// Nitro: thrust along the chassis (m/s², over the engine's own) and the rev-limit lift.
+const NITRO_ACCEL: f32 = 44.0;
 const NITRO_OMEGA_GAIN: f32 = 1.35;
 const NITRO_TORQUE_GAIN: f32 = 1.5;
-/// Thrust fades out over the last `NITRO_FADE` m/s below this speed: a wide chasm stays wide.
-const NITRO_TOP_SPEED: f32 = 70.0;
-const NITRO_FADE: f32 = 10.0;
+/// Thrust fades over the last `NITRO_FADE` m/s below this; a flat lip still cannot clear a chasm.
+const NITRO_TOP_SPEED: f32 = 110.0;
+const NITRO_FADE: f32 = 15.0;
 
 /// A pad's least forward speed out (m/s): 56 at 34 up lands 100 m on, 6 m up; a crawl included.
 const PAD_MIN_VX: f32 = 56.0;
+/// How far past a pad (m) it looks for the gap it serves; a wider gap gets the plain launch.
+const PAD_SCAN_M: f32 = 300.0;
+/// The throw aims this far past the far lip (m), and this high over its ground.
+const PAD_LAND_PAST: f32 = 20.0;
+const PAD_LAND_CLEAR: f32 = 3.0;
+/// Ceiling on an aimed throw's up-speed (m/s); under `MAX_SPEED`, so the rail never clips it.
+const PAD_MAX_UP: f32 = 100.0;
 /// Metres over the pad's top a wheel crossing it still fires it; contact is not needed.
 const PAD_REACH: f32 = 3.0;
 /// Approach ramp of a pad (m), capped at its half-width; a square lip bounced wheels clear of it.
@@ -273,6 +280,28 @@ struct Pad {
     top: f32,
     launch: f32,
     armed: bool,
+    /// Where the throw aims, past the far lip of the gap ahead; `None` with no gap in reach.
+    land: Option<(f32, f32)>,
+}
+
+/// The first gap starting within [`PAD_SCAN_M`] past `x`: a point past its far lip, in the clear.
+fn landing_past(terrain: &Terrain, x: f32) -> Option<(f32, f32)> {
+    let mut at = x;
+    let end = x + PAD_SCAN_M;
+    while terrain.sample(at).is_some() {
+        at += terrain.dx;
+        if at > end {
+            return None;
+        }
+    }
+    while terrain.sample(at).is_none() {
+        at += terrain.dx;
+        if at > end + PAD_SCAN_M {
+            return None;
+        }
+    }
+    let lx = at + PAD_LAND_PAST;
+    terrain.sample(lx).map(|g| (lx, g + PAD_LAND_CLEAR))
 }
 
 /// A placed obstacle box and whether it is a pad.
@@ -556,6 +585,7 @@ impl Sim {
                     top: g + o.lift + o.h,
                     launch: o.launch,
                     armed: true,
+                    land: landing_past(&terrain, o.x + o.half_w),
                 })
             })
             .collect();
@@ -870,14 +900,21 @@ impl Sim {
             });
             if on {
                 p.armed = false;
-                throw = Some(p.launch);
+                throw = Some((p.launch, p.land, p.top));
             }
         }
-        let Some(up) = throw else { return };
+        let Some((launch, land, top)) = throw else { return };
+        let vx = self.vx.max(PAD_MIN_VX);
+        // Ballistic: the up-speed that carries the car from the pad's top to the landing point.
+        let aimed = land.map_or(0.0, |(lx, ly)| {
+            let t = (lx - self.x) / vx;
+            if t > 0.0 { (ly - top) / t + 0.5 * self.tune.gravity * t } else { 0.0 }
+        });
+        let up = if aimed.is_finite() { launch.max(aimed).min(PAD_MAX_UP) } else { launch };
         let mut set = |h: RigidBodyHandle| {
             if let Some(b) = self.phys.bodies.get_mut(h) {
                 let v = b.linvel();
-                b.set_linvel(Vector::new(v.x.max(PAD_MIN_VX), v.y.max(up)), true);
+                b.set_linvel(Vector::new(v.x.max(vx), v.y.max(up)), true);
             }
         };
         set(self.phys.chassis);
@@ -1398,6 +1435,25 @@ mod tests {
             assert!((c - s.rest_compression).abs() < 0.03, "settled at {c}, rest {}", s.rest_compression);
         }
         assert!(!s.scrape, "the chassis rests on its wheels");
+    }
+
+    #[test]
+    fn a_pad_aims_its_throw_over_a_wide_gap() {
+        let mut spec = long_flat();
+        for (i, h) in spec.heights.iter_mut().enumerate().skip(200) {
+            *h = if i < 440 { f32::NAN } else { 22.0 };
+        }
+        let pad = Obstacle { x: 192.0, half_w: 5.0, h: 1.0, lift: 0.0, launch: 34.0 };
+        let w = GameWorld::with_obstacles(spec, default_car_tuning(), vec![pad]).unwrap();
+        let mut s = w.state().unwrap();
+        for _ in 0..1200 {
+            s = w.step(1000.0 / 60.0, 1.0, 0.0).unwrap();
+            if s.x > 520.0 || s.run != RunState::Running {
+                break;
+            }
+        }
+        assert_eq!(s.run, RunState::Running, "fell into a 240 m gap at x {}", s.x);
+        assert!(s.x > 520.0, "stalled at {}", s.x);
     }
 
     #[test]

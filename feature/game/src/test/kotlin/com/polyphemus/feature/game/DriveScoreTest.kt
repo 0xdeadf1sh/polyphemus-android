@@ -92,6 +92,30 @@ class DriveCourseTest {
     }
 
     @Test
+    fun a_short_trace_gap_gets_a_pad_and_counts_as_a_jump() {
+        val t = trackOf(120) { if (it in 60..70) null else 120 }
+        val c = courseOf(t)
+        assertEquals(0, c.bridgeStarts.size)
+        val lip = c.chasmStarts.first { t.groundAt(it - 1f).isFinite() && t.groundAt(it + 1f).isNaN() }
+        val pad = c.obstacles.indices.filter { c.kinds[it] == CourseProp.Pad.ordinal }.map { c.obstacles[it].x }
+        assertTrue("no pad before the lip at $lip: $pad", pad.any { it < lip && it > lip - 20f })
+    }
+
+    @Test
+    fun a_wide_trace_gap_gets_a_bridge_the_solver_can_drive() {
+        val t = trackOf(160) { if (it in 60..90) null else 120 }
+        val c = courseOf(t)
+        assertEquals(1, c.bridgeStarts.size)
+        val x0 = c.bridgeStarts[0]
+        val x1 = c.bridgeEnds[0]
+        assertTrue("the drawn track keeps the gap open", c.track.groundAt(0.5f * (x0 + x1)).isNaN())
+        val i0 = (x0 / c.solverTerrain.dx).toInt()
+        val i1 = (x1 / c.solverTerrain.dx).toInt()
+        assertTrue("the deck spans the gap", (i0..i1).all { c.solverTerrain.heights[it].isFinite() })
+        assertFalse("a bridge is not a jump", c.chasmStarts.any { it in x0..x1 })
+    }
+
+    @Test
     fun ground_out_of_range_is_rougher_than_ground_in_it() {
         fun roughest(bg: Int): Float {
             val t = trackOf(200) { bg }
@@ -187,6 +211,7 @@ class DriveScoreTest {
     fun a_canister_fills_the_tank_once_and_pays_nothing() {
         val p = field()
         val s = started(p)
+        while (s.burn(true, DT) > 0f) Unit
         s.observe(car(100f, y = 8f), DT, 2f)
         assertEquals(ScoreEvent.Nitro, s.event)
         assertEquals(CANISTER_FILL, s.nitro, 1e-6f)
@@ -202,6 +227,10 @@ class DriveScoreTest {
     @Test
     fun the_tank_burns_down_and_an_empty_tank_gives_nothing() {
         val s = started()
+        assertEquals("a run starts on a full tank", 1f, s.nitro, 0f)
+        var full = 0
+        while (s.burn(true, DT) > 0f) full++
+        assertTrue("a full tank lasts a few seconds, burned $full", full in 120..180)
         assertEquals(0f, s.burn(true, DT), 0f)
         s.observe(car(100f, y = 8f), DT, 1f)
         assertEquals(0f, s.burn(false, DT), 0f)
@@ -311,7 +340,7 @@ class DriveScoreTest {
         s.observe(car(100f, y = 8f), DT, 0f)
         s.start(car(0f, y = 8f))
         assertEquals(0, s.score)
-        assertEquals(0f, s.nitro, 0f)
+        assertEquals(1f, s.nitro, 0f)
         assertTrue(p.takenAtS[0].isNaN())
         assertFalse(s.summary().stars > 0)
     }

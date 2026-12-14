@@ -16,6 +16,12 @@ private const val SIGN_LEAD_M = 110f
 private const val SIGN_POST_M = 12f
 private const val SIGN_HALF_M = 4.2f
 
+/** Bridge, in metres: deck thickness, truss depth under it, panel length, member width. */
+private const val BRIDGE_DECK_M = 1.2f
+private const val BRIDGE_TRUSS_M = 4f
+private const val BRIDGE_PANEL_M = 8f
+private const val BRIDGE_BEAM_M = 0.5f
+
 /** Widest a prop reaches past its x, for culling. */
 private const val CULL_M = 12f
 
@@ -35,6 +41,14 @@ internal fun DrawScope.drawCourse(
     val obs = course.obstacles
     val track = course.track
     val right = camLeft + camWidth + CULL_M
+    for (b in course.bridgeStarts.indices) {
+        val x0 = course.bridgeStarts[b]
+        val x1 = course.bridgeEnds[b]
+        if (x1 < camLeft - CULL_M || x0 > right) continue
+        val y0 = track.groundAt(x0)
+        val y1 = track.groundAt(x1)
+        if (y0.isFinite() && y1.isFinite()) drawBridge(skin, x0, y0, x1, y1, camLeft, right, pxX, pxY, floorPx, dpPx)
+    }
     var lo = 0
     var hi = obs.size
     while (lo < hi) {
@@ -71,6 +85,48 @@ internal fun DrawScope.drawCourse(
         }
         a++
     }
+}
+
+/** A truss bridge over a trace gap: its deck top is the solver's surface, the truss hangs under. */
+private fun DrawScope.drawBridge(
+    skin: GameSkin,
+    x0: Float,
+    y0: Float,
+    x1: Float,
+    y1: Float,
+    camLeft: Float,
+    right: Float,
+    pxX: Float,
+    pxY: Float,
+    floorPx: Float,
+    dpPx: Float,
+) {
+    fun sx(x: Float) = (x - camLeft) * pxX
+    fun sy(x: Float) = floorPx - (y0 + (y1 - y0) * ((x - x0) / (x1 - x0))) * pxY
+    val beam = (BRIDGE_BEAM_M * pxY).coerceAtLeast(1.5f * dpPx)
+    val truss = BRIDGE_TRUSS_M * pxY
+    val deck = BRIDGE_DECK_M * pxY
+    val panels = maxOf(1, ((x1 - x0) / BRIDGE_PANEL_M).toInt())
+    val step = (x1 - x0) / panels
+    for (k in 0 until panels) {
+        val a = x0 + k * step
+        val b = a + step
+        if (b < camLeft - CULL_M || a > right) continue
+        val ta = sy(a)
+        val tb = sy(b)
+        val down = k % 2 == 0
+        drawLine(skin.rockDeep, Offset(sx(a), ta + truss), Offset(sx(b), tb + truss), beam)
+        drawLine(skin.rockDeep, Offset(sx(a), ta), Offset(sx(a), ta + truss), beam)
+        drawLine(
+            skin.rockDeep,
+            Offset(sx(a), if (down) ta else ta + truss),
+            Offset(sx(b), if (down) tb + truss else tb),
+            beam,
+        )
+        drawLine(skin.wood, Offset(sx(a), ta + deck * 0.5f), Offset(sx(b), tb + deck * 0.5f), deck)
+        drawLine(skin.bark, Offset(sx(a), ta), Offset(sx(b), tb), (0.25f * pxY).coerceAtLeast(dpPx))
+    }
+    drawLine(skin.rockDeep, Offset(sx(x1), sy(x1)), Offset(sx(x1), sy(x1) + truss), beam)
 }
 
 /** A boulder: the collider's rounded box, its lit face up and to the left. */

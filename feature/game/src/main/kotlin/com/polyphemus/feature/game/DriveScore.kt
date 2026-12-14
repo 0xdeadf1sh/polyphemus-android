@@ -68,8 +68,8 @@ internal class DriveScore(
     var bestAirS = 0f
         private set
 
-    /** Nitro in the tank, [0, 1]. */
-    var nitro = 0f
+    /** Nitro in the tank, [0, 1]; a run starts full, so the button works from the line. */
+    var nitro = 1f
         private set
 
     /** This frame's award, if any: the latest kind, and everything the frame paid. */
@@ -101,7 +101,7 @@ internal class DriveScore(
         jumps = 0
         flips = 0
         bestAirS = 0f
-        nitro = 0f
+        nitro = 1f
         bonus = 0
         spin = 0f
         airS = 0f

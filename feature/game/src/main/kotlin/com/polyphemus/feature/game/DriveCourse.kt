@@ -2,6 +2,7 @@ package com.polyphemus.feature.game
 
 import com.polyphemus.core.model.AlertThresholds
 import com.polyphemus.core.model.Obstacle
+import com.polyphemus.core.model.TerrainSpec
 import com.polyphemus.core.model.UnitSpace
 import com.polyphemus.ui.game.GameTrack
 import com.polyphemus.ui.game.mgdlInUnit
@@ -52,6 +53,13 @@ internal const val CANISTER_FILL = 0.34f
 /** Height over the lip a pad's flight carries a canister at, mid-chasm. */
 private const val ARC_CANISTER_M = 15f
 
+/** Widest trace gap a pad jumps (m), and most its far lip may rise; the solver aims the throw. */
+private const val GAP_JUMP_M = 240f
+private const val GAP_RISE_M = 30f
+
+/** Ground kept level either side of a bridge, so its deck meets the lips without a step. */
+private const val BRIDGE_APRON_M = 10f
+
 /** Two crossings of one kind closer than this are one excursion: sensor noise at the line. */
 private const val ALERT_DEBOUNCE_M = 240f
 
@@ -74,6 +82,11 @@ internal class DriveCourse(
     /** Where each excursion out of range begins, ascending; true for a low. */
     val alertXs: FloatArray,
     val alertLow: BooleanArray,
+    /** What the solver stands on: [track] with each bridge's deck laid over its gap. */
+    val solverTerrain: TerrainSpec = track.terrain,
+    /** Trace gaps too wide to jump, lip to far lip, ascending; [track] keeps them open. */
+    val bridgeStarts: FloatArray = FloatArray(0),
+    val bridgeEnds: FloatArray = FloatArray(0),
 ) {
     /** The nearest excursion start within [ALERT_AHEAD_M] ahead of [x]: 1 low, 2 high, 0 none. */
     fun alertAhead(x: Float): Int {
@@ -176,8 +189,48 @@ internal fun buildDriveCourse(
         x = far * dx + CHASM_EVERY_M * (1f + 0.3f * (2f * hash01(k * 7 + 1) - 1f))
     }
 
+    // Gaps in the trace itself: a pad before each one a jump clears, a bridge over the rest.
+    val bridgeLips = ArrayList<Int>()
+    val bridgeFars = ArrayList<Int>()
+    var gap = 1
+    while (gap < n) {
+        if (!base[gap].isNaN() || base[gap - 1].isNaN()) {
+            gap++
+            continue
+        }
+        val lip = gap - 1
+        var far = gap
+        while (far < n && base[far].isNaN()) far++
+        if (far >= n) break
+        val lipX = lip * dx
+        val farX = far * dx
+        val padX = lipX - PAD_LEAD_M
+        val padFrom = idx(padX - PAD_HALF_W_M)
+        val footed = padFrom >= 0 && (padFrom..lip).all { base[it].isFinite() }
+        if (farX - lipX <= GAP_JUMP_M && base[far] - base[lip] <= GAP_RISE_M && footed) {
+            for (j in max(0, idx(lipX - RUNUP_M))..min(n - 1, idx(farX + LANDING_M))) keep[j] = true
+            obstacles.add(Obstacle(padX, PAD_HALF_W_M, PAD_H_M, 0f, PAD_LAUNCH_MS))
+            kinds.add(CourseProp.Pad.ordinal)
+            starts.add(lipX)
+            ends.add(farX)
+            cansX.add(0.5f * (lipX + farX))
+            cansY.add(base[lip] + RIDE_M + ARC_CANISTER_M)
+        } else {
+            for (j in max(0, idx(lipX - BRIDGE_APRON_M))..min(n - 1, idx(farX + BRIDGE_APRON_M))) keep[j] = true
+            bridgeLips.add(lip)
+            bridgeFars.add(far)
+        }
+        gap = far
+    }
+
     roughen(h, keep, dx, lowY, highY)
     val course = track.withHeights(h)
+    val deck = h.copyOf()
+    for (b in bridgeLips.indices) {
+        val lip = bridgeLips[b]
+        val far = bridgeFars[b]
+        for (j in lip + 1 until far) deck[j] = h[lip] + (h[far] - h[lip]) * (j - lip) / (far - lip).toFloat()
+    }
 
     // Rocks and logs: on footed ground, clear of every chasm's run-up and landing.
     x = dropX + START_CLEAR_M * 0.5f
@@ -218,6 +271,7 @@ internal fun buildDriveCourse(
     val (alertXs, alertLow) = alerts(base, dx, lowY, highY)
     val canOrder = cansX.indices.sortedBy { cansX[it] }
     val obsOrder = obstacles.indices.sortedBy { obstacles[it].x }
+    val chasmOrder = starts.indices.sortedBy { starts[it] }
     return DriveCourse(
         track = course,
         obstacles = obsOrder.map { obstacles[it] },
@@ -226,10 +280,13 @@ internal fun buildDriveCourse(
             FloatArray(canOrder.size) { cansX[canOrder[it]] },
             FloatArray(canOrder.size) { cansY[canOrder[it]] },
         ),
-        chasmStarts = starts.toFloatArray(),
-        chasmEnds = ends.toFloatArray(),
+        chasmStarts = FloatArray(chasmOrder.size) { starts[chasmOrder[it]] },
+        chasmEnds = FloatArray(chasmOrder.size) { ends[chasmOrder[it]] },
         alertXs = alertXs,
         alertLow = alertLow,
+        solverTerrain = if (bridgeLips.isEmpty()) course.terrain else course.withHeights(deck).terrain,
+        bridgeStarts = FloatArray(bridgeLips.size) { bridgeLips[it] * dx },
+        bridgeEnds = FloatArray(bridgeFars.size) { bridgeFars[it] * dx },
     )
 }
 
