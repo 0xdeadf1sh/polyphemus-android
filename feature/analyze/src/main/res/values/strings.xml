@@ -38,6 +38,16 @@
     <string name="analyze_camera_blurry">Blurry</string>
     <string name="analyze_camera_retake">Retake</string>
     <string name="analyze_camera_use">Use anyway</string>
+    <string name="analyze_framing_eye">Eye</string>
+    <string name="analyze_framing_lid">Lower lid</string>
+    <string name="analyze_framing_skin">Skin</string>
+    <string name="analyze_guide_eye">One eye in the oval</string>
+    <string name="analyze_guide_lid">Lower lid pulled down, in the oval</string>
+    <string name="analyze_guide_skin">Spot in the circle</string>
+    <string name="analyze_issue_dark">Too dark</string>
+    <string name="analyze_issue_glare">Glare</string>
+    <string name="analyze_issue_shake">Hold still</string>
+    <string name="analyze_issue_focus">Out of focus — tap the spot</string>
     <string name="analyze_mb">%1$s / %2$s MB</string>
 
     <string name="analyze_step_connecting">Connecting</string>

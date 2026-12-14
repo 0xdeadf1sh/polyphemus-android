@@ -154,6 +154,7 @@ import com.polyphemus.feature.analyze.ReportsScreen
 import com.polyphemus.feature.analyze.rememberReportData
 import com.polyphemus.feature.analyze.AccountActions
 import com.polyphemus.feature.analyze.AnalyzeCamera
+import com.polyphemus.feature.analyze.Framing
 import com.polyphemus.feature.analyze.AnalyzeGate
 import com.polyphemus.feature.analyze.CapturesActions
 import com.polyphemus.feature.analyze.CapturesScreen
@@ -1680,6 +1681,11 @@ private fun PolyphemusNavHost(
                 square = false,
                 zoom = if (closeUp) 2f else 1f,
                 checkSharp = closeUp,
+                framings = when (kind) {
+                    CaptureKind.EYE -> listOf(Framing.EYE, Framing.LID)
+                    CaptureKind.SKIN -> listOf(Framing.SKIN)
+                    else -> emptyList()
+                },
                 onCaptured = { shot ->
                     scope.launch {
                         val c = runCatching { container.captureStore.add(kind, shot.jpeg, shot.bitmap, shot.rotation, emptyMap()) }

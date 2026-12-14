@@ -38,6 +38,16 @@
     <string name="analyze_camera_blurry">Flou</string>
     <string name="analyze_camera_retake">Reprendre</string>
     <string name="analyze_camera_use">Utiliser quand même</string>
+    <string name="analyze_framing_eye">Œil</string>
+    <string name="analyze_framing_lid">Paupière inférieure</string>
+    <string name="analyze_framing_skin">Peau</string>
+    <string name="analyze_guide_eye">Un œil dans l’ovale</string>
+    <string name="analyze_guide_lid">Paupière inférieure tirée, dans l’ovale</string>
+    <string name="analyze_guide_skin">Zone dans le cercle</string>
+    <string name="analyze_issue_dark">Trop sombre</string>
+    <string name="analyze_issue_glare">Reflet</string>
+    <string name="analyze_issue_shake">Ne bougez pas</string>
+    <string name="analyze_issue_focus">Flou — touchez la zone</string>
     <string name="analyze_mb">%1$s / %2$s Mo</string>
 
     <string name="analyze_step_connecting">Connexion</string>

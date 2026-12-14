@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -32,7 +33,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +75,8 @@ fun AnalyzeCamera(
     zoom: Float = 1f,
     /** Hold back a shot whose centre is out of focus until the user retakes or keeps it. */
     checkSharp: Boolean = false,
+    /** Close-up guides the user picks from; the first is shown first. Empty: no guide, no crop. */
+    framings: List<Framing> = emptyList(),
     onCaptured: (CameraShot) -> Unit,
     onError: (Int) -> Unit,
     onCancel: () -> Unit,
@@ -109,6 +117,39 @@ fun AnalyzeCamera(
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     var busy by remember { mutableStateOf(false) }
     var blurry by remember { mutableStateOf<CameraShot?>(null) }
+    var framing by remember { mutableStateOf(framings.firstOrNull()) }
+    val currentFraming by rememberUpdatedState(framing)
+    var issue by remember { mutableStateOf<LiveIssue?>(null) }
+    var live by remember { mutableStateOf(false) }
+    val analysis = remember {
+        if (framings.isEmpty()) {
+            null
+        } else {
+            ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                        .setResolutionStrategy(ResolutionStrategy(Size(640, 480), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                        .build(),
+                )
+                .build()
+        }
+    }
+    DisposableEffect(analysis) {
+        val gate = IssueGate()
+        var prev: IntArray? = null
+        analysis?.setAnalyzer(executor) { img ->
+            img.use {
+                val f = currentFraming ?: return@use
+                val (luma, w, h) = it.centreLuma(f)
+                val now = blocks(luma, w, h)
+                issue = gate.update(frameIssue(luma, w, h, prev, now))
+                prev = now
+            }
+        }
+        onDispose { analysis?.clearAnalyzer() }
+    }
     var provider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
     LaunchedEffect(Unit) {
         provider = runCatching { ProcessCameraProvider.awaitInstance(context) }.getOrElse {
@@ -127,7 +168,12 @@ fun AnalyzeCamera(
                 .also { it.setSurfaceProvider(previewView.surfaceProvider) }
             val selector = if (useFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
             p.unbindAll()
-            runCatching { p.bindToLifecycle(owner, selector, preview, capture) }
+            val withLive = analysis?.let { a ->
+                runCatching { p.bindToLifecycle(owner, selector, preview, capture, a) }.onFailure { p.unbindAll() }.getOrNull()
+            }
+            live = withLive != null
+            issue = null
+            (withLive?.let { Result.success(it) } ?: runCatching { p.bindToLifecycle(owner, selector, preview, capture) })
                 .onSuccess { cam -> aim(cam, previewView, zoom) }
                 .onFailure { onError(R.string.analyze_fail_camera) }
         }
@@ -142,6 +188,31 @@ fun AnalyzeCamera(
                 color = Color.White,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
             )
+        }
+        framing?.let { f ->
+            CloseUpGuide(f, Modifier.fillMaxSize())
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val shownIssue = issue.takeIf { live }
+                Text(
+                    stringResource(shownIssue?.prompt ?: f.prompt),
+                    color = if (shownIssue != null) MaterialTheme.colorScheme.error else Color.White,
+                )
+                if (framings.size > 1) {
+                    SingleChoiceSegmentedButtonRow {
+                        framings.forEachIndexed { i, option ->
+                            SegmentedButton(
+                                selected = option == f,
+                                onClick = { framing = option },
+                                shape = SegmentedButtonDefaults.itemShape(i, framings.size),
+                            ) { Text(stringResource(framingLabel(option))) }
+                        }
+                    }
+                }
+            }
         }
         val held = blurry
         if (held != null) {
@@ -167,8 +238,9 @@ fun AnalyzeCamera(
             OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.analyze_cancel)) }
             OutlinedButton(enabled = !busy, onClick = { useFront = !useFront }) { Text(stringResource(R.string.analyze_camera_flip)) }
             Button(
-                enabled = !busy,
+                enabled = !busy && (framing == null || !live || issue == null),
                 onClick = {
+                    val f = framing
                     busy = true
                     capture.takePicture(
                         executor,
@@ -184,7 +256,7 @@ fun AnalyzeCamera(
                                             CameraShot(null, img.toBitmap(), rotation)
                                         }
                                     }
-                                }
+                                }.mapCatching { s -> if (f == null) s else cropShot(s, f) ?: error("undecodable") }
                                 val sharp = shot.getOrNull()?.let { s ->
                                     !checkSharp || (runCatching { sharpness(s) }.getOrNull() ?: SHARP_MIN) >= SHARP_MIN
                                 } ?: true
@@ -202,6 +274,48 @@ fun AnalyzeCamera(
                 },
             ) { Text(stringResource(R.string.analyze_camera_shoot)) }
         }
+    }
+}
+
+private fun framingLabel(f: Framing): Int = when (f) {
+    Framing.EYE -> R.string.analyze_framing_eye
+    Framing.LID -> R.string.analyze_framing_lid
+    Framing.SKIN -> R.string.analyze_framing_skin
+}
+
+/** Luma of the [f] crop region of an analysis frame; Y is unrotated, so the fractions swap. */
+private fun ImageProxy.centreLuma(f: Framing): Triple<IntArray, Int, Int> {
+    val (fu, fv) = f.uprightFractions()
+    val sideways = imageInfo.rotationDegrees % 180 != 0
+    val cw = (width * (if (sideways) fv else fu)).toInt()
+    val ch = (height * (if (sideways) fu else fv)).toInt()
+    val x0 = (width - cw) / 2
+    val y0 = (height - ch) / 2
+    val plane = planes[0]
+    val buf = plane.buffer
+    val rs = plane.rowStride
+    val ps = plane.pixelStride
+    return Triple(IntArray(cw * ch) { i -> buf.get((y0 + i / cw) * rs + (x0 + i % cw) * ps).toInt() and 0xFF }, cw, ch)
+}
+
+/** Solid: the stored crop. Dashed: where the eye, lid or spot goes. */
+@Composable
+private fun CloseUpGuide(f: Framing, modifier: Modifier) {
+    Canvas(modifier) {
+        // FIT_CENTER shows the whole 3:4 portrait frame; the guide is drawn on it, not on the view.
+        val frameW = min(size.width, size.height * 3f / 4f)
+        val cw = frameW * f.cropW
+        val ch = frameW * f.cropH
+        val c = Offset(size.width / 2f, size.height / 2f)
+        drawRect(Color.White, Offset(c.x - cw / 2f, c.y - ch / 2f), GeoSize(cw, ch), style = Stroke(2.dp.toPx()))
+        val ow = cw * f.ovalW
+        val oh = ch * f.ovalH
+        drawOval(
+            Color.White,
+            Offset(c.x - ow / 2f, c.y - oh / 2f),
+            GeoSize(ow, oh),
+            style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f))),
+        )
     }
 }
 

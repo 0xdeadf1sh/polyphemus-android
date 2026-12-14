@@ -38,6 +38,16 @@
     <string name="analyze_camera_blurry">Unscharf</string>
     <string name="analyze_camera_retake">Neu aufnehmen</string>
     <string name="analyze_camera_use">Trotzdem nutzen</string>
+    <string name="analyze_framing_eye">Auge</string>
+    <string name="analyze_framing_lid">Unterlid</string>
+    <string name="analyze_framing_skin">Haut</string>
+    <string name="analyze_guide_eye">Ein Auge ins Oval</string>
+    <string name="analyze_guide_lid">Unterlid heruntergezogen, ins Oval</string>
+    <string name="analyze_guide_skin">Stelle in den Kreis</string>
+    <string name="analyze_issue_dark">Zu dunkel</string>
+    <string name="analyze_issue_glare">Spiegelung</string>
+    <string name="analyze_issue_shake">Ruhig halten</string>
+    <string name="analyze_issue_focus">Unscharf — Stelle antippen</string>
     <string name="analyze_mb">%1$s / %2$s MB</string>
 
     <string name="analyze_step_connecting">Verbinde</string>

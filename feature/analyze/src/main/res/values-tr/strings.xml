@@ -38,6 +38,16 @@
     <string name="analyze_camera_blurry">Bulanık</string>
     <string name="analyze_camera_retake">Yeniden çek</string>
     <string name="analyze_camera_use">Yine de kullan</string>
+    <string name="analyze_framing_eye">Göz</string>
+    <string name="analyze_framing_lid">Alt kapak</string>
+    <string name="analyze_framing_skin">Cilt</string>
+    <string name="analyze_guide_eye">Bir göz ovalin içinde</string>
+    <string name="analyze_guide_lid">Alt kapak aşağı çekili, ovalin içinde</string>
+    <string name="analyze_guide_skin">Bölge dairenin içinde</string>
+    <string name="analyze_issue_dark">Çok karanlık</string>
+    <string name="analyze_issue_glare">Parlama</string>
+    <string name="analyze_issue_shake">Sabit tut</string>
+    <string name="analyze_issue_focus">Bulanık — bölgeye dokun</string>
     <string name="analyze_mb">%1$s / %2$s MB</string>
 
     <string name="analyze_step_connecting">Bağlanıyor</string>
