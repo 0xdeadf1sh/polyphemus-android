@@ -264,6 +264,7 @@ private const val KV_TWIN_RUN_SCORES = "twin.run_scores"
 private const val KV_BIRTH_DATE = "profile.birth_date"
 private const val KV_CONDITIONS = "profile.conditions"
 private const val KV_ANALYZE_FILL = "analyze.fill_from_last"
+private const val KV_MOCK_PURGED = "twin.mock_purged"
 private const val KV_TWIN_RUN_NAME = "twin.run_name"
 private const val KV_GAME_DRIVE_BEST = "game.drive.best_per_km"
 private const val KV_GAME_GOLF_BEST = "game.golf.best_vs_par"
@@ -2293,6 +2294,14 @@ class AppContainer(context: Context) {
     val trackers: Flow<Set<String>> get() = settingsStore.trackers
 
     suspend fun migrateTrackers() = settingsStore.migrateTrackers()
+
+    /** Once per install: scans the retired mock generator made up. */
+    suspend fun purgeMockTwinScans() {
+        if (repository.getKv(KV_MOCK_PURGED) != null) return
+        val n = repository.deleteTwinScans(com.polyphemus.core.model.TwinSource.MOCK)
+        repository.putKv(KV_MOCK_PURGED, n.toString(), System.currentTimeMillis())
+        Timber.i("purged %d mock twin scans", n)
+    }
 
     suspend fun setTracker(id: String, on: Boolean) {
         settingsStore.setTracker(id, on)

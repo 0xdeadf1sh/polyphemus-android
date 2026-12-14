@@ -1385,6 +1385,9 @@ class PolyphemusRepository(
 
     suspend fun clearTwinOverrides() = withContext(io) { twinOverrides.deleteAll() }
 
+    /** Rows deleted. */
+    suspend fun deleteTwinScans(source: String): Int = withContext(io) { twinScans.deleteBySource(source) }
+
     /** A row left empty is deleted; a malformed row decodes empty and is left alone. */
     suspend fun stripTwinOutputs(keys: Set<String>, clearOverrides: Boolean) = withContext(io) {
         inWriteTx {

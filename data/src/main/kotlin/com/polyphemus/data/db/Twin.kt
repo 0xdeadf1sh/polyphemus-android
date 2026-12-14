@@ -54,6 +54,9 @@ interface TwinScanDao {
 
     @Query("DELETE FROM twin_scan")
     suspend fun deleteAll()
+
+    @Query("DELETE FROM twin_scan WHERE source = :source")
+    suspend fun deleteBySource(source: String): Int
 }
 
 @Dao

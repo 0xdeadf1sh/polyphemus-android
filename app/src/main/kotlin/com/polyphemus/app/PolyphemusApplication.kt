@@ -68,6 +68,7 @@ class PolyphemusApplication : Application() {
         // Boot, update and any cold start land here; an alarm dies with a force-stop.
         container.appScope.launch {
             container.migrateTrackers()
+            container.purgeMockTwinScans()
             container.medicationReminders.sync()
         }
         // WorkManager stored com.t1dm.* worker classes; cancel so the enqueues rebuild them.
