@@ -91,6 +91,7 @@ internal fun ModeSwitch(mode: ReportMode, modifier: Modifier = Modifier) {
                 selected = mode.advanced == adv,
                 onClick = { mode.setAdvanced(adv) },
                 shape = SegmentedButtonDefaults.itemShape(i, 2),
+                icon = {},
             ) { Text(stringResource(text)) }
         }
     }
