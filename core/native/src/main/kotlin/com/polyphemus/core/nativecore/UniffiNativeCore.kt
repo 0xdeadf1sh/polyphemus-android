@@ -692,6 +692,9 @@ private fun CarTuning.toUniffi(): UniffiCarTuning = UniffiCarTuning(
     tractionRelax = tractionRelax,
     gravity = gravity,
     crashTiltRad = crashTiltRad,
+    suspensionBump = suspensionBump,
+    obstacleRound = obstacleRound,
+    padRamp = padRamp,
 )
 
 private fun UniffiCarTuning.toModel(): CarTuning = CarTuning(
@@ -711,6 +714,9 @@ private fun UniffiCarTuning.toModel(): CarTuning = CarTuning(
     tractionRelax = tractionRelax,
     gravity = gravity,
     crashTiltRad = crashTiltRad,
+    suspensionBump = suspensionBump,
+    obstacleRound = obstacleRound,
+    padRamp = padRamp,
 )
 
 private fun UniffiRunState.toModel(): RunState = when (this) {
@@ -734,6 +740,10 @@ private fun UniffiCarState.toModel(): CarState = CarState(
     elapsedS = elapsedS,
     launched = launched,
     boosting = boosting,
+    rearCompression = rearCompression,
+    frontCompression = frontCompression,
+    restCompression = restCompression,
+    scrape = scrape,
 )
 
 private fun UniffiConformalFit.toModel(): ConformalFit = ConformalFit(

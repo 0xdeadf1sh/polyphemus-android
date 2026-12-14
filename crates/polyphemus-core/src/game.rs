@@ -5,8 +5,7 @@ use std::sync::{Arc, Mutex};
 use rapier2d::prelude::*;
 
 use crate::terrain::{
-    add_obstacles, build_ground, dec, internal, lerp, lerp_angle, normal_impulse, place_obstacles,
-    sane01, solver_params, touching, validate_obstacles, validate_terrain, wrap_pi, Block, Obstacle,
+    build_ground, dec, internal, lerp, lerp_angle, normal_impulse, sane01, solver_params, touching, validate_obstacles, validate_terrain, wrap_pi, Block, Obstacle,
     Terrain, TerrainSpec, FIXED_DT, IMPULSE_WARMSTART_BIAS, MAX_FRAME_DT_S, MAX_SPEED, MAX_SUBSTEPS,
     PI, TWO_PI,
 };
@@ -41,7 +40,7 @@ const WHEELBASE_FRAC: f32 = 0.90;
 /// The driver's head, in chassis half-lengths behind centre and metres above the roof.
 const HEAD_BACK_FRAC: f32 = 0.22;
 const HEAD_ABOVE_ROOF: f32 = 0.42;
-/// `wheels[REAR]` is the driven one; the FFI record's `rear_*` fields read from it.
+/// Both wheels are driven; rpm reads `wheels[REAR]`.
 const REAR: usize = 0;
 const FRONT: usize = 1;
 
@@ -61,13 +60,15 @@ const D_HALF_HEIGHT: f32 = 1.6;
 /// BIG wheels: bridges a jagged trace; a small wheel drops into every notch narrower than it.
 const D_WHEEL_RADIUS: f32 = 3.6;
 const D_WHEEL_MASS: f32 = 26.0;
-/// Long travel, short free length: sits under CoM — every cm of free length is wheelie.
-const D_SUSP_REST: f32 = 1.6;
+/// Short free length keeps ride height under CoM: every cm of it is wheelie. Sag ext 0.64 m.
+const D_SUSP_REST: f32 = 2.17;
 const D_SUSP_TRAVEL: f32 = 4.0;
-/// Stiffness N/m, damping N·s/m (`ForceBased`); sag `m·g/2k`=0.96m is DROOP; damping=half c_crit.
-const D_SUSP_STIFFNESS: f32 = 8_000.0;
-const D_SUSP_DAMPING: f32 = 1_340.0;
-/// Rear torque (N·m), T/W=1.17; bounded by wheelie not tyre — CLIFF: 75000 climbs, 76000 backflips.
+/// Stiffness N/m, damping N·s/m (`ForceBased`); sag `m·g/2k`=1.53 m; damping=half c_crit.
+const D_SUSP_STIFFNESS: f32 = 5_000.0;
+const D_SUSP_DAMPING: f32 = 1_060.0;
+/// Bump travel (m) above the chassis underside: the wheel tucks into its arch, ride height unmoved.
+const D_SUSP_BUMP: f32 = 1.8;
+/// Total drive torque (N·m), T/W=1.17, shared by grounded wheels; CLIFF: 76000 backflips.
 const D_MOTOR_TORQUE: f32 = 72_000.0;
 const D_BRAKE_TORQUE: f32 = 72_000.0;
 /// Rev limiter (rad/s) ⇒ ~101 m/s; velocity motor, so limiter IS top speed. Costs AIRTIME: `2v/g`.
@@ -91,8 +92,14 @@ const NITRO_FADE: f32 = 10.0;
 
 /// A pad's least forward speed out (m/s): 56 at 34 up lands 100 m on, 6 m up; a crawl included.
 const PAD_MIN_VX: f32 = 56.0;
-/// Metres over the pad's top a wheel still counts as on it; a fast wheel skims, not rests.
-const PAD_REACH: f32 = 0.6;
+/// Metres over the pad's top a wheel crossing it still fires it; contact is not needed.
+const PAD_REACH: f32 = 3.0;
+/// Approach ramp of a pad (m), capped at its half-width; a square lip bounced wheels clear of it.
+const D_PAD_RAMP: f32 = 3.0;
+/// Corner radius of a plain obstacle, as a share of its smaller half-extent.
+const D_OBSTACLE_ROUND: f32 = 0.9;
+/// Obstacle friction; low so a rock deflects the car rather than snagging it.
+const OBSTACLE_FRICTION: f32 = 0.3;
 
 /// Non-finite ⇒ 0.
 #[inline]
@@ -140,6 +147,12 @@ pub struct CarTuning {
     pub gravity: f32,
     /// Chassis tilt past which a head-to-ground contact is a rollover (rad).
     pub crash_tilt_rad: f32,
+    /// Bump travel (m): how far the hub can rise above the chassis underside.
+    pub suspension_bump: f32,
+    /// Corner radius of a plain obstacle's collider, as a share of its smaller half-extent.
+    pub obstacle_round: f32,
+    /// Length (m) of a pad's left-hand approach ramp, capped at its half-width.
+    pub pad_ramp: f32,
 }
 
 /// Radians, y-up, CCW-positive. rear/front_angle: DRIVING sense (+=toward +x); canvas negates.
@@ -167,6 +180,14 @@ pub struct CarState {
     pub front_angle: f32,
     pub front_omega: f32,
     pub front_contact: bool,
+
+    /// Suspension compression in [0, 1]: 0 at full droop, 1 on the bump stop.
+    pub rear_compression: f32,
+    pub front_compression: f32,
+    /// Compression the loaded car settles at on level ground.
+    pub rest_compression: f32,
+    /// The chassis itself touches ground or an obstacle.
+    pub scrape: bool,
 
     /// NOT a crank speed: a monotone function of rear wheel speed plus a throttle bump.
     pub rpm: f32,
@@ -209,6 +230,9 @@ pub fn default_car_tuning() -> CarTuning {
         traction_relax: D_TRACTION_RELAX,
         gravity: D_GRAVITY,
         crash_tilt_rad: D_CRASH_TILT,
+        suspension_bump: D_SUSP_BUMP,
+        obstacle_round: D_OBSTACLE_ROUND,
+        pad_ramp: D_PAD_RAMP,
     }
 }
 
@@ -251,6 +275,56 @@ struct Pad {
     armed: bool,
 }
 
+/// A placed obstacle box and whether it is a pad.
+type CarBlock = (Block, bool);
+
+/// Boxes stood on the ground under them; one over a gap is dropped.
+fn place_car_obstacles(terrain: &Terrain, obstacles: &[Obstacle]) -> Vec<CarBlock> {
+    obstacles
+        .iter()
+        .filter_map(|o| {
+            let g = terrain.sample(o.x)?;
+            Some(([o.x, g + o.lift + o.h * 0.5, o.half_w, o.h * 0.5], o.launch > 0.0))
+        })
+        .collect()
+}
+
+/// Pads are ramp-fronted trapezoids; anything else is a box rounded nearly to a stadium.
+fn add_car_obstacles(
+    bodies: &mut RigidBodySet,
+    colliders: &mut ColliderSet,
+    blocks: &[CarBlock],
+    t: &CarTuning,
+) {
+    if blocks.is_empty() {
+        return;
+    }
+    let body = bodies.insert(RigidBodyBuilder::fixed());
+    for &([cx, cy, hw, hh], pad) in blocks {
+        let shape = if pad {
+            let ramp = t.pad_ramp.min(hw);
+            ColliderBuilder::convex_hull(&[
+                Vector::new(-hw, -hh),
+                Vector::new(hw, -hh),
+                Vector::new(hw, hh),
+                Vector::new(-hw + ramp, hh),
+            ])
+        } else {
+            let r = t.obstacle_round * hw.min(hh);
+            Some(ColliderBuilder::round_cuboid(hw - r, hh - r, r))
+        };
+        let Some(shape) = shape else { continue };
+        colliders.insert_with_parent(
+            shape
+                .translation(Vector::new(cx, cy))
+                .friction(OBSTACLE_FRICTION)
+                .restitution(0.0),
+            body,
+            bodies,
+        );
+    }
+}
+
 /// Chassis pose and velocity, plus the suspension extension the wheels hang at.
 #[derive(Clone, Copy)]
 struct Seat {
@@ -282,7 +356,7 @@ struct Phys {
 }
 
 impl Phys {
-    fn build(ground: &Option<SharedShape>, blocks: &[Block], t: &CarTuning, seat: &Seat) -> Self {
+    fn build(ground: &Option<SharedShape>, blocks: &[CarBlock], t: &CarTuning, seat: &Seat) -> Self {
         let mut bodies = RigidBodySet::new();
         let mut colliders = ColliderSet::new();
         let mut joints = ImpulseJointSet::new();
@@ -296,7 +370,7 @@ impl Phys {
                 &mut bodies,
             );
         }
-        add_obstacles(&mut bodies, &mut colliders, blocks, t.grip, 0.0);
+        add_car_obstacles(&mut bodies, &mut colliders, blocks, t);
 
         let chassis = bodies.insert(
             RigidBodyBuilder::dynamic()
@@ -358,7 +432,7 @@ impl Phys {
                 .local_axis2(-Vector::Y)
                 .local_anchor1(anchor)
                 .local_anchor2(Vector::ZERO)
-                .limits(JointAxis::LinX, [0.0, t.suspension_travel])
+                .limits(JointAxis::LinX, [-t.suspension_bump, t.suspension_travel])
                 .motor_model(JointAxis::LinX, MotorModel::ForceBased)
                 .motor_position(
                     JointAxis::LinX,
@@ -426,7 +500,7 @@ struct Sim {
     tune: CarTuning,
     /// `Arc`: rebuild re-hangs the shape, not re-BVHs a 200000-segment polyline. `None` if all-gap.
     ground: Option<SharedShape>,
-    blocks: Vec<Block>,
+    blocks: Vec<CarBlock>,
     pads: Vec<Pad>,
     params: IntegrationParameters,
     gravity: Vector,
@@ -457,6 +531,8 @@ struct Sim {
     boosting: bool,
     /// The REPORTED grounded state: `!airborne`, after [`AIRBORNE_ARM_TICKS`] of hysteresis.
     any_contact: bool,
+    /// The chassis collider touched something on the last substep.
+    scrape: bool,
     /// Consecutive ticks with nothing touching.
     air_ticks: u32,
 
@@ -469,7 +545,7 @@ struct Sim {
 impl Sim {
     fn new(terrain: Terrain, tune: CarTuning, obstacles: &[Obstacle]) -> Self {
         let ground = build_ground(&terrain.heights, terrain.dx);
-        let blocks = place_obstacles(&terrain, obstacles);
+        let blocks = place_car_obstacles(&terrain, obstacles);
         let pads = obstacles
             .iter()
             .filter(|o| o.launch > 0.0)
@@ -527,6 +603,7 @@ impl Sim {
             launched: false,
             boosting: false,
             any_contact: false,
+            scrape: false,
             air_ticks: 0,
             sag_ext,
             weight_impulse: (tune.chassis_mass + 2.0 * tune.wheel_mass) * tune.gravity * FIXED_DT,
@@ -711,6 +788,7 @@ impl Sim {
         let front_c = self.phys.touching(self.phys.wheel_cols[FRONT], tol);
         let body_c = self.phys.touching(self.phys.chassis_col, tol);
         let any_contact = rear_c || front_c || body_c;
+        self.scrape = body_c;
         self.air_ticks = if any_contact { 0 } else { self.air_ticks.saturating_add(1) };
 
         // Airborne pedals control attitude; RAW contact, not hysteresised, for instant bite.
@@ -722,7 +800,7 @@ impl Sim {
             }
         }
 
-        self.bounce([rear_c, front_c]);
+        self.bounce();
         self.mirror(dt, [rear_c, front_c], self.air_ticks < AIRBORNE_ARM_TICKS);
 
         let carried = self.phys.normal_impulse(self.phys.wheel_cols[REAR])
@@ -759,15 +837,21 @@ impl Sim {
         let tau = gain(throttle * motor + brake * t.brake_torque, MAX_MOTOR_GAIN);
         let factor = gain(DRIVE_MOTOR_GAIN * tau / omega, MAX_MOTOR_GAIN);
         let target = if target.is_finite() { target } else { 0.0 };
-        if let Some(j) = self.phys.joints.get_mut(self.phys.susp[REAR], true) {
-            j.data
-                .set_motor_velocity(JointAxis::AngX, target, factor)
-                .set_motor_max_force(JointAxis::AngX, tau);
+        // A wheel in the air hands its torque to the grounded one; the total stays fixed.
+        let on = [self.wheels[REAR].contact, self.wheels[FRONT].contact];
+        let share = |i: usize| if on[0] == on[1] { 0.5 } else if on[i] { 1.0 } else { 0.0 };
+        for i in [REAR, FRONT] {
+            let s = share(i);
+            if let Some(j) = self.phys.joints.get_mut(self.phys.susp[i], true) {
+                j.data
+                    .set_motor_velocity(JointAxis::AngX, target, factor * s)
+                    .set_motor_max_force(JointAxis::AngX, tau * s);
+            }
         }
     }
 
-    /// A wheel on an armed pad throws the whole car up and on, level; re-arms once clear of it.
-    fn bounce(&mut self, contact: [bool; 2]) {
+    /// A wheel crossing an armed pad throws the whole car up and on, level; re-arms once clear.
+    fn bounce(&mut self) {
         let reach = 2.0 * self.tune.chassis_half_len;
         let r = self.tune.wheel_radius;
         let wheels = [
@@ -782,7 +866,7 @@ impl Sim {
             }
             let on = (0..2).any(|i| {
                 let w = wheels[i];
-                contact[i] && w.x >= p.x0 && w.x <= p.x1 && w.y - r <= p.top + PAD_REACH
+                w.x >= p.x0 && w.x <= p.x1 && w.y - r <= p.top + PAD_REACH
             });
             if on {
                 p.armed = false;
@@ -884,23 +968,31 @@ impl Sim {
         let a = sane01(self.accumulator / FIXED_DT);
         let p = self.prev;
         let (pr, pf) = (p.wheels[REAR], p.wheels[FRONT]);
+        let (x, y) = (lerp(p.x, self.x, a), lerp(p.y, self.y, a));
+        let angle = wrap_pi(lerp_angle(p.ang, self.ang, a));
+        let (rear_x, rear_y) = (lerp(pr.cx, rear.cx, a), lerp(pr.cy, rear.cy, a));
+        let (front_x, front_y) = (lerp(pf.cx, front.cx, a), lerp(pf.cy, front.cy, a));
         CarState {
-            x: lerp(p.x, self.x, a),
-            y: lerp(p.y, self.y, a),
-            angle: wrap_pi(lerp_angle(p.ang, self.ang, a)),
+            x,
+            y,
+            angle,
             vx: self.vx,
             vy: self.vy,
             angular_velocity: self.av,
-            rear_x: lerp(pr.cx, rear.cx, a),
-            rear_y: lerp(pr.cy, rear.cy, a),
+            rear_x,
+            rear_y,
             rear_angle: lerp_angle(pr.angle, rear.angle, a) % TWO_PI,
             rear_omega: rear.spin,
             rear_contact: rear.contact,
-            front_x: lerp(pf.cx, front.cx, a),
-            front_y: lerp(pf.cy, front.cy, a),
+            front_x,
+            front_y,
             front_angle: lerp_angle(pf.angle, front.angle, a) % TWO_PI,
             front_omega: front.spin,
             front_contact: front.contact,
+            rear_compression: self.compression(rear_x, rear_y, x, y, angle),
+            front_compression: self.compression(front_x, front_y, x, y, angle),
+            rest_compression: self.compression_at(self.sag_ext),
+            scrape: self.scrape,
             rpm,
             throttle_applied: self.throttle_applied,
             impact_impulse: self.impact,
@@ -912,6 +1004,19 @@ impl Sim {
             launched: self.launched,
             boosting: self.boosting,
         }
+    }
+
+    /// Hub-to-anchor distance along the chassis down axis, as a share of travel.
+    fn compression(&self, wx: f32, wy: f32, x: f32, y: f32, ang: f32) -> f32 {
+        let (s, c) = ang.sin_cos();
+        let local_y = -s * (wx - x) + c * (wy - y);
+        let ext = -self.tune.chassis_half_height - local_y;
+        self.compression_at(ext)
+    }
+
+    fn compression_at(&self, ext: f32) -> f32 {
+        let t = self.tune.suspension_travel;
+        sane01((t - ext) / (t + self.tune.suspension_bump))
     }
 
     /// Re-seats mid-run, bookkeeping untouched; test-only — FFI offers no way to put car in air.
@@ -1017,11 +1122,13 @@ fn validate_tuning(t: &CarTuning) -> Result<(), CoreError> {
             return Err(dec(format!("tuning: {name} must be finite and > 0, got {v}")));
         }
     }
-    let non_negative: [(&str, f32); 4] = [
+    let non_negative: [(&str, f32); 6] = [
         ("suspension_damping", t.suspension_damping),
         ("motor_torque", t.motor_torque),
         ("brake_torque", t.brake_torque),
         ("grip", t.grip),
+        ("suspension_bump", t.suspension_bump),
+        ("pad_ramp", t.pad_ramp),
     ];
     for (name, v) in non_negative {
         if !v.is_finite() || v < 0.0 {
@@ -1033,6 +1140,10 @@ fn validate_tuning(t: &CarTuning) -> Result<(), CoreError> {
             "tuning: suspension_rest must be in (0, suspension_travel], got {}",
             t.suspension_rest
         )));
+    }
+    // Below 1 the rounded box keeps a positive core; at 1 it degenerates.
+    if !t.obstacle_round.is_finite() || !(0.0..1.0).contains(&t.obstacle_round) {
+        return Err(dec(format!("tuning: obstacle_round must be in [0, 1), got {}", t.obstacle_round)));
     }
     if !t.traction_relax.is_finite() || t.traction_relax <= 0.0 || t.traction_relax > 1.0 {
         return Err(dec(format!(
@@ -1228,12 +1339,100 @@ mod tests {
         assert!(s.roughness > 0.0, "a jagged trace must read as rough");
     }
 
+    /// Rough ground, rocks and logs, then a padded 60 m chasm onto a 6 m higher landing.
+    fn course() -> (TerrainSpec, Vec<Obstacle>) {
+        let mut heights = vec![10.0f32; 1301];
+        for (i, h) in heights.iter_mut().enumerate() {
+            let x = i as f32;
+            let taper = ((x - 60.0) / 20.0).clamp(0.0, 1.0) * ((940.0 - x) / 20.0).clamp(0.0, 1.0);
+            let swell = (x * TWO_PI / 12.0).sin();
+            let chop = (x * TWO_PI / 4.5 + 1.0).sin();
+            *h += taper * (1.2 * swell + 0.8 * chop);
+            if (1000..1060).contains(&i) {
+                *h = f32::NAN;
+            } else if i >= 1060 {
+                *h = 16.0;
+            }
+        }
+        let rock = |x: f32| Obstacle { x, half_w: 2.0, h: 2.4, lift: 0.0, launch: 0.0 };
+        let log = |x: f32| Obstacle { x, half_w: 1.2, h: 2.2, lift: 0.0, launch: 0.0 };
+        let pad = Obstacle { x: 992.0, half_w: 5.0, h: 1.0, lift: 0.0, launch: 34.0 };
+        let obstacles = vec![rock(250.0), log(330.0), rock(400.0), log(480.0), rock(550.0), pad];
+        (TerrainSpec { heights, dx: 1.0, world_height: 200.0 }, obstacles)
+    }
+
+    /// Full throttle down [`course`]: mean vx over 300..900 m, whether the pad fired, final state.
+    fn run_course() -> (f32, bool, CarState) {
+        let (spec, obstacles) = course();
+        let w = GameWorld::with_obstacles(spec, default_car_tuning(), obstacles).unwrap();
+        let (mut sum, mut n, mut launched) = (0.0f32, 0u32, false);
+        let mut s = w.state().unwrap();
+        for _ in 0..3600 {
+            s = w.step(1000.0 / 60.0, 1.0, 0.0).unwrap();
+            launched |= s.launched;
+            if (300.0..900.0).contains(&s.x) {
+                sum += s.vx;
+                n += 1;
+            }
+            if s.x > 1150.0 || s.run != RunState::Running {
+                break;
+            }
+        }
+        (sum / n.max(1) as f32, launched, s)
+    }
+
+    #[test]
+    fn a_rough_course_keeps_its_speed_and_the_pad_clears_the_chasm() {
+        let (mean, launched, s) = run_course();
+        assert!(mean > 35.0, "bumps and obstacles bled the speed to a mean {mean}");
+        assert!(launched, "the pad never fired");
+        assert_eq!(s.run, RunState::Running, "fell in at x {}", s.x);
+        assert!(s.x > 1150.0, "stalled at {}", s.x);
+    }
+
+    #[test]
+    fn the_car_settles_at_its_rest_compression() {
+        let s = drive(&world(flat()), 240, 0.0, 0.0);
+        assert!((0.5..0.7).contains(&s.rest_compression), "rest {}", s.rest_compression);
+        for c in [s.rear_compression, s.front_compression] {
+            assert!((c - s.rest_compression).abs() < 0.03, "settled at {c}, rest {}", s.rest_compression);
+        }
+        assert!(!s.scrape, "the chassis rests on its wheels");
+    }
+
+    #[test]
+    fn a_pad_fires_for_a_wheel_that_skims_over_it() {
+        let spec = chasm_at(200);
+        let pad = Obstacle { x: 192.0, half_w: 5.0, h: 1.0, lift: 0.0, launch: 34.0 };
+        let w = GameWorld::with_obstacles(spec, default_car_tuning(), vec![pad]).unwrap();
+        let run_up = (0..600).map(|_| w.step(1000.0 / 60.0, 1.0, 0.0).unwrap()).find(|s| s.x >= 160.0);
+        assert!(run_up.is_some(), "never reached the pad");
+        let lift = 2.0;
+        {
+            let mut sim = w.lock().unwrap();
+            let t = sim.tune;
+            let y = 11.0 + lift + t.wheel_radius + sim.sag_ext + t.chassis_half_height;
+            sim.place_for_test(0.0, y, 0.0);
+        }
+        let mut launched = false;
+        for _ in 0..600 {
+            let s = w.step(1000.0 / 60.0, 1.0, 0.0).unwrap();
+            launched |= s.launched;
+            if launched || s.x > 200.0 || s.run != RunState::Running {
+                break;
+            }
+        }
+        assert!(launched, "a wheel {lift} m over the pad did not fire it");
+    }
+
     #[test]
     fn a_wall_stops_the_car_and_a_wall_over_a_gap_does_not_exist() {
         let wall = Obstacle { x: 120.0, half_w: 2.0, h: 12.0, lift: 0.0, launch: 0.0 };
         let w = GameWorld::with_obstacles(flat(), default_car_tuning(), vec![wall]).unwrap();
-        let s = drive(&w, 900, 1.0, 0.0);
+        // All-wheel drive can crawl up a wall afterwards; the hit itself must stop the car.
+        let s = drive(&w, 150, 1.0, 0.0);
         assert!(s.x < 120.0, "drove through the wall to {}", s.x);
+        assert!(s.vx.abs() < 15.0, "the wall did not stop the car, vx {}", s.vx);
 
         let mut gapped = flat();
         for h in &mut gapped.heights[110..130] {

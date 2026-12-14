@@ -63,6 +63,12 @@ data class CarTuning(
     val tractionRelax: Float,
     val gravity: Float,
     val crashTiltRad: Float,
+    /** Bump travel (m): how far the hub can rise above the chassis underside. */
+    val suspensionBump: Float,
+    /** Corner radius of a plain obstacle's collider, as a share of its smaller half-extent. */
+    val obstacleRound: Float,
+    /** Length (m) of a pad's left-hand approach ramp, capped at its half-width. */
+    val padRamp: Float,
 )
 
 /** Pose interpolates: [x] can lag [vx] by one tick — read [vx], don't differentiate [x]. */
@@ -99,6 +105,13 @@ data class CarState(
     val launched: Boolean = false,
     /** Nitro was delivered during this step. */
     val boosting: Boolean = false,
+    /** Suspension compression in [0, 1]: 0 at full droop, 1 on the bump stop. */
+    val rearCompression: Float = 0f,
+    val frontCompression: Float = 0f,
+    /** Compression the loaded car settles at on level ground. */
+    val restCompression: Float = 0f,
+    /** The chassis itself touches ground or an obstacle. */
+    val scrape: Boolean = false,
 )
 
 /** The same trace played as a hole. [Holed] is TERMINAL: the world freezes until it is re-teed. */
