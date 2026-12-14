@@ -48,8 +48,11 @@ interface NativeHead : AutoCloseable {
     /** Step states from the graph's `hidden` (T·d_model) through the head's step_weight (§8.2). */
     fun stepStates(hidden: List<Float>): List<Double>
 
-    /** head_raw for nPatches of stepStates, assembleDecode's layout; no adapter = graph's own. */
+    /** head_raw for nPatches of stepStates, decode's layout; no adapter = graph's own. */
     fun forward(stepStates: List<Double>, nPatches: Int): List<Double>
+
+    /** head_raw (P·S·7, risk) -> quantile fan, mg/dL, grown by this head's table (§8.1). */
+    fun decode(desc: ModelDescriptor, headRaw: List<Double>, anchor: Double, carrySpread: List<Double>): Forecast
 }
 
 interface NativeCore {
@@ -97,14 +100,6 @@ interface NativeCore {
         gapPatches: List<Int>,
         smoothingWindow: Int,
     ): GraphInput
-
-    /** head_raw (P·S·7, risk) -> quantile fan, mg/dL (§8); raw, §8.4 applied downstream. */
-    fun assembleDecode(
-        desc: ModelDescriptor,
-        headRaw: List<Double>,
-        anchor: Double,
-        carrySpread: List<Double>,
-    ): Forecast
 
     /** Fan's line at arbitrary tau, mg/dL: risk-space interp, clamped outside published levels. */
     fun bandLine(desc: ModelDescriptor, f: Forecast, tau: Double): List<Double>

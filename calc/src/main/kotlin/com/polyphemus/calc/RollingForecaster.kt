@@ -159,7 +159,7 @@ class RollingForecaster(
                     val out = withContext(dispatchers.inference) { model.run(GraphIo.tensors(built)) }
                     // Not a fallback: `adapt` throws if an attached adapter cannot be applied.
                     val head = model.adapt(out, built) ?: out.headRaw.map { it.toDouble() }
-                    native.assembleDecode(desc, head, built.anchor, carrySpread)
+                    model.decode(head, built.anchor, carrySpread)
                 }
             } catch (t: Throwable) {
                 Timber.tag(TAG).w(t, "roll %d failed for candidate %s U", r, request.candidateU)

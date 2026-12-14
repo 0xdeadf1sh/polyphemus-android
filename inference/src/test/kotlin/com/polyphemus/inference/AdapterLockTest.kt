@@ -108,6 +108,13 @@ class AdapterLockTest {
 
         override fun forward(stepStates: List<Double>, nPatches: Int): List<Double> = List(stepStates.size) { 0.0 }
 
+        override fun decode(
+            desc: com.polyphemus.core.model.ModelDescriptor,
+            headRaw: List<Double>,
+            anchor: Double,
+            carrySpread: List<Double>,
+        ): com.polyphemus.core.model.Forecast = error("no fan decoded here")
+
         override fun close() = Unit
     }
 

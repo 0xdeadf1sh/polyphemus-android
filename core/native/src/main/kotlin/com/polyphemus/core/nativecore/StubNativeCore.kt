@@ -90,13 +90,6 @@ open class StubNativeCore : NativeCore {
         smoothingWindow: Int,
     ): GraphInput = TODO("Phase 2: native build_graph_input")
 
-    override fun assembleDecode(
-        desc: ModelDescriptor,
-        headRaw: List<Double>,
-        anchor: Double,
-        carrySpread: List<Double>,
-    ): Forecast = TODO("Phase 2: native assemble_decode")
-
     override fun bandLine(desc: ModelDescriptor, f: Forecast, tau: Double): List<Double> =
         TODO("Phase 2: native band_line")
 

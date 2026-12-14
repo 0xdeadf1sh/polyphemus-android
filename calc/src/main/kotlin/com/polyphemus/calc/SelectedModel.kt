@@ -1,5 +1,6 @@
 package com.polyphemus.calc
 
+import com.polyphemus.core.model.Forecast
 import com.polyphemus.core.model.GraphInput
 import com.polyphemus.core.model.ModelDescriptor
 import com.polyphemus.core.model.UiText
@@ -14,6 +15,9 @@ interface SelectedModelHandle {
 
     /** head_raw with adapter applied; null=frozen, never to paper over an apply failure. */
     suspend fun adapt(out: GraphOutput, gi: GraphInput): List<Double>? = null
+
+    /** head_raw -> fan through this model's own head (§8.1); throws when it has none. */
+    suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>): Forecast
 }
 
 /** null ⇒ no runnable model, and the forecast is MISSING. */

@@ -100,6 +100,8 @@ class RollingForecasterAlignmentTest {
             override val descriptor = this@RollingForecasterAlignmentTest.descriptor.copy(blind = true)
             override val backendInfo = fp32Backend()
             override suspend fun run(input: GraphTensors): GraphOutput = head(descriptor)
+            override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                native.decode(descriptor, headRaw, anchor, carrySpread)
         }
         val forecaster = RollingForecaster(
             native, dispatchers, ChannelBuilder(CurveEngine(native, dispatchers), store), history,
@@ -142,6 +144,8 @@ class RollingForecasterAlignmentTest {
             override val descriptor = this@RollingForecasterAlignmentTest.descriptor
             override val backendInfo = fp32Backend()
             override suspend fun run(input: GraphTensors): GraphOutput = head(descriptor)
+            override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                native.decode(descriptor, headRaw, anchor, carrySpread)
         }
         val forecaster = RollingForecaster(native, dispatchers, channels, history, SelectedModelProvider { model })
 
@@ -201,6 +205,8 @@ class RollingForecasterAlignmentTest {
                 override val descriptor = this@RollingForecasterAlignmentTest.descriptor
                 override val backendInfo = fp32Backend()
                 override suspend fun run(input: GraphTensors): GraphOutput = head(descriptor)
+                override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                    native.decode(descriptor, headRaw, anchor, carrySpread)
             }
             val forecaster = RollingForecaster(
                 native,
@@ -247,6 +253,8 @@ class RollingForecasterAlignmentTest {
             override val descriptor = this@RollingForecasterAlignmentTest.descriptor
             override val backendInfo = fp32Backend()
             override suspend fun run(input: GraphTensors): GraphOutput = head(descriptor)
+            override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                native.decode(descriptor, headRaw, anchor, carrySpread)
         }
         val forecaster = RollingForecaster(
             native, dispatchers, ChannelBuilder(CurveEngine(native, dispatchers), store),
@@ -300,6 +308,8 @@ class RollingForecasterAlignmentTest {
                 override val descriptor = this@RollingForecasterAlignmentTest.descriptor.copy(predictionHorizonHours = hours)
                 override val backendInfo = fp32Backend()
                 override suspend fun run(input: GraphTensors): GraphOutput = head(descriptor)
+                override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                    native.decode(descriptor, headRaw, anchor, carrySpread)
             }
             val forecaster = RollingForecaster(
                 native, dispatchers, ChannelBuilder(CurveEngine(native, dispatchers), store),
@@ -390,7 +400,7 @@ class RollingForecasterAlignmentTest {
             )
         }
 
-        override fun assembleDecode(
+        fun decode(
             desc: ModelDescriptor,
             headRaw: List<Double>,
             anchor: Double,

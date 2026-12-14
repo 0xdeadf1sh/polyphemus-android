@@ -97,7 +97,6 @@ import uniffi.polyphemus_core.applyQuantileConformalBatch as uniffiApplyQuantile
 import uniffi.polyphemus_core.advancedStats as uniffiAdvancedStats
 import uniffi.polyphemus_core.clinicalCuts as uniffiClinicalCuts
 import uniffi.polyphemus_core.advertCrc32 as uniffiAdvertCrc32
-import uniffi.polyphemus_core.assembleDecode as uniffiAssembleDecode
 import uniffi.polyphemus_core.bateman as uniffiBateman
 import uniffi.polyphemus_core.bucketize as uniffiBucketize
 import uniffi.polyphemus_core.buildGraphInput as uniffiBuildGraphInput
@@ -256,13 +255,6 @@ class UniffiNativeCore : NativeCore {
         desc.toUniffi(), bg, doses, announced, gapPatches, smoothingWindow,
     ).toModel()
 
-    override fun assembleDecode(
-        desc: ModelDescriptor,
-        headRaw: List<Double>,
-        anchor: Double,
-        carrySpread: List<Double>,
-    ): Forecast = uniffiAssembleDecode(desc.toUniffi(), headRaw, anchor, carrySpread).toModel()
-
     override fun bandLine(desc: ModelDescriptor, f: Forecast, tau: Double): List<Double> =
         uniffiBandLine(desc.toUniffi(), f.toUniffi(), tau)
 
@@ -276,6 +268,12 @@ class UniffiNativeCore : NativeCore {
         override fun stepStates(hidden: List<Float>): List<Double> = inner.stepStates(hidden)
         override fun forward(stepStates: List<Double>, nPatches: Int): List<Double> =
             inner.forward(stepStates, nPatches)
+        override fun decode(
+            desc: ModelDescriptor,
+            headRaw: List<Double>,
+            anchor: Double,
+            carrySpread: List<Double>,
+        ): Forecast = inner.decode(desc.toUniffi(), headRaw, anchor, carrySpread).toModel()
         override fun close() = inner.destroy()
     }
 

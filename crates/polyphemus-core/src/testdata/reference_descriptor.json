@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "id": "d16-dilate",
+  "id": "d16-dilate-mdi-2h",
   "engine": "executorch_xnnpack_fp32",
-  "executorch_version": "1.3.1+cpu",
-  "artifact": "d16-dilate.xnnpack.pte",
+  "executorch_version": "1.3.1",
+  "artifact": "d16-dilate-mdi-2h.xnnpack.pte",
   "precision": "fp32",
   "arch_version": "risk-v7",
   "io": {
@@ -165,16 +165,16 @@
   },
   "normalization_stats": {
     "bg_absolute": {
-      "mean": 0.15462544974122547,
-      "std": 1.0604166602508778
+      "mean": 0.24867293553348369,
+      "std": 1.1527894390962896
     },
     "carb_intake": {
-      "mean": 0.2789949640387876,
-      "std": 0.4557762468369288
+      "mean": 0.24804588026398908,
+      "std": 0.43445786447167184
     },
     "insulin_combined": {
-      "mean": 0.10866761317145504,
-      "std": 0.09156040707619355
+      "mean": 0.1077173442133545,
+      "std": 0.09184983592328165
     }
   },
   "constants": {
@@ -183,7 +183,7 @@
     "NORMALIZE_STD_FLOOR": 1e-08,
     "BG_QUANTILE_SPREAD_MIN": 0.001,
     "SPREAD_TIE_BETA": 1.0,
-    "SPREAD_GROWTH": "sqrt-origin-distance",
+    "SPREAD_GROWTH": "learned-step-table",
     "N_SPREADS": 3,
     "N_QUANTILES": 7,
     "QUANTILE_LEVELS": [
@@ -213,13 +213,13 @@
     "note": "simulator-fit delta omitted for real CGM; raw bands are bit-identical (INFERENCE.md \u00a78.4)"
   },
   "head": {
-    "file": "d16-dilate.head.bin",
+    "file": "d16-dilate-mdi-2h.head.bin",
     "dtype": "fp32",
     "byte_order": "little",
     "layout": "flat C-contiguous tensors concatenated in the order listed below",
     "activation": "silu",
-    "sha256": "039f01607a4741f8dec1b2fff123e14a528861b39ebbd36f16665c90721eb305",
-    "bytes": 3132,
+    "sha256": "376a1c79f125ceb99cfb2e521e9f0f9b74d757799248425cccef4b46b470037b",
+    "bytes": 3708,
     "d_model": 16,
     "hidden": 16,
     "out_dim": 7,
@@ -269,45 +269,52 @@
           24,
           5
         ]
+      },
+      {
+        "name": "spread_growth",
+        "shape": [
+          24,
+          6
+        ]
       }
     ],
-    "note": "head_raw[b,p,s,:] = l2(silu(l1(silu(l0(H[b,p,s]))))), H the step state of step s of horizon patch p: row p*S+s of step_weight applied to the last PREDICTION_PATCHES + 1 rows of hidden",
+    "note": "head_raw[b,p,s,:] = l2(silu(l1(silu(l0(H[b,p,s]))))), H the step state of step s of horizon patch p: row p*S+s of step_weight applied to the last PREDICTION_PATCHES + 1 rows of hidden; spread_growth row p*S+s is that step's per-level spread growth, columns [.75 .9 .95 | .25 .1 .05]",
     "decoder": "learned-step-weights"
   },
   "model_card": {
-    "param_count": 31371,
+    "param_count": 31401,
     "val_step": 9999,
     "reference_metrics": {
       "source": "sim-validation",
-      "note": "held-out simulator validation at the exported checkpoint (polyphemus-ai train.py); reference only, not on-device realized accuracy",
+      "note": "held-out simulator validation at the exported checkpoint (T1DMAItrain.py); reference only, not on-device realized accuracy",
       "horizons_min": [
         30,
         60,
         120
       ],
       "rmse_mgdl": [
-        15.3636,
-        22.6862,
-        33.0134
+        19.6601,
+        27.8168,
+        37.2776
       ],
       "mard_pct": [
-        7.7377,
-        11.2239,
-        21.7584
+        9.6559,
+        14.0528,
+        21.5036
       ],
       "clarke_a_pct": [
-        96.5,
-        85.2,
-        71.2
+        91.0,
+        78.6,
+        63.2
       ],
       "coverage90": [
-        0.88,
-        0.883,
-        0.91
+        0.896,
+        0.893,
+        0.896
       ],
-      "clarke_ab_pct": 97.9958,
-      "tod_mae_h": 0.357,
-      "tod_mae_hiconf_h": 0.2701
+      "clarke_ab_pct": 96.975,
+      "tod_mae_h": 0.4078,
+      "tod_mae_hiconf_h": 0.3277
     }
   }
 }

@@ -2457,6 +2457,9 @@ class AppContainer(context: Context) {
                 out: com.polyphemus.inference.backend.GraphOutput,
                 gi: com.polyphemus.core.model.GraphInput,
             ): List<Double>? = inferenceController.adaptedHeadRawFor(info, out, gi)
+
+            override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                inferenceController.decodeSelected(info, headRaw, anchor, carrySpread)
         }
     }
 

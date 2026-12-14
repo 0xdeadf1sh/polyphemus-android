@@ -20,8 +20,8 @@ const LOG_RATIO_FLOOR: f64 = 1e-6;
 const N_SPREADS: usize = 3;
 /// The only architecture this build decodes.
 const ARCH_VERSION: &str = "risk-v7";
-/// SPEC/inference.md §8.1's spread growth profile.
-const SPREAD_GROWTH: &str = "sqrt-origin-distance";
+/// SPEC/inference.md §8.1's spread growth: the head file's learned per-level table.
+const SPREAD_GROWTH: &str = "learned-step-table";
 /// The only `head.decoder` this build implements — the learned map of INFERENCE.md §8.2.
 pub(crate) const HEAD_DECODER: &str = "learned-step-weights";
 const N_QUANTILES: usize = 1 + 2 * N_SPREADS;
@@ -950,13 +950,6 @@ pub fn build_graph_input(
     })
 }
 
-/// §8.1: g = √d / mean √d over `n` steps, d = p + 1 the steps from the forecast origin.
-pub(crate) fn spread_growth(n: usize) -> Vec<f64> {
-    let root: Vec<f64> = (1..=n).map(|d| (d as f64).sqrt()).collect();
-    let mean = root.iter().sum::<f64>() / n as f64;
-    root.iter().map(|r| r / mean).collect()
-}
-
 /// Matches PyTorch `F.softplus` (beta=1, threshold=20).
 fn softplus(x: f64) -> f64 {
     if x > SOFTPLUS_THRESHOLD {
@@ -976,9 +969,10 @@ pub struct Forecast {
 }
 
 /// head_raw is P·PATCH_SIZE·7 risk-space: col0 median delta, 1-3 τ>.5, 4-6 τ<.5, INFERENCE §8.1.
-#[uniffi::export]
-pub fn assemble_decode(
+pub(crate) fn assemble_decode(
     desc: &ModelDescriptor,
+    // The head file's spread_growth: (P·PATCH_SIZE)×6, in head_raw[..., 1:]'s layout.
+    growth: &[f64],
     head_raw: Vec<f64>,
     anchor: f64,
     carry_spread: Vec<f64>,
@@ -990,6 +984,12 @@ pub fn assemble_decode(
                 "head_raw length {} is not a multiple of PATCH_SIZE*N_QUANTILES {stride}",
                 head_raw.len()
             ),
+        });
+    }
+    let want = head_raw.len() / N_QUANTILES * 2 * N_SPREADS;
+    if growth.len() != want {
+        return Err(CoreError::Internal {
+            reason: format!("spread_growth holds {} values; this head_raw needs {want}", growth.len()),
         });
     }
     if !anchor.is_finite() {
@@ -1035,8 +1035,6 @@ pub fn assemble_decode(
     for s in mean.iter_mut() {
         *s /= n_steps as f64;
     }
-    let growth = spread_growth(n_steps);
-
     let mut median_risk = vec![0.0f64; n_steps];
     let mut q_tau_risk = vec![0.0f64; n_steps * N_QUANTILES];
     let mut median_bg = vec![0.0f64; n_steps];
@@ -1047,10 +1045,11 @@ pub fn assemble_decode(
         let mut dn = [0.0f64; N_SPREADS];
         let mut cs_up = 0.0f64;
         let mut cs_dn = 0.0f64;
-        let scale = growth[i] * (1.0 + beta * head_raw[i * N_QUANTILES].abs());
+        let tie = 1.0 + beta * head_raw[i * N_QUANTILES].abs();
+        let g = &growth[i * 2 * N_SPREADS..(i + 1) * 2 * N_SPREADS];
         for k in 0..N_SPREADS {
-            cs_up += mean[k] * scale;
-            cs_dn += mean[N_SPREADS + k] * scale;
+            cs_up += mean[k] * g[k] * tie;
+            cs_dn += mean[N_SPREADS + k] * g[N_SPREADS + k] * tie;
             // Independent increments add variances; zero-skip keeps single-window decode exact.
             let (c_up, c_dn) = (carry[k], carry[N_SPREADS + k]);
             up[k] = mi + if c_up == 0.0 { cs_up } else { c_up.hypot(cs_up) };
@@ -1374,8 +1373,26 @@ mod tests {
 
     /// The reference's own head output and anchor; feeding ours would let two errors cancel.
     fn decoded(c: &Value, d: &ModelDescriptor) -> Forecast {
-        assemble_decode(d, f64s(&c["head_raw"]), c["anchor"].as_f64().unwrap(), vec![])
+        let g = pipeline()["head"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == "spread_growth")
+            .map(|t| f64s(&t["values"]))
+            .expect("golden head ships spread_growth");
+        assemble_decode(d, &g, f64s(&c["head_raw"]), c["anchor"].as_f64().unwrap(), vec![])
             .expect("golden decode")
+    }
+
+    /// A per-level table of §8.1's shape: grows from the origin, differs by level, column mean 1.
+    fn test_growth(n: usize) -> Vec<f64> {
+        let raw = |i: usize, k: usize| ((i + 1) as f64).sqrt() * (1.0 + 0.15 * k as f64 + 0.01 * (i % 3) as f64);
+        let mut g = vec![0.0f64; n * 2 * N_SPREADS];
+        for k in 0..2 * N_SPREADS {
+            let mean = (0..n).map(|i| raw(i, k)).sum::<f64>() / n as f64;
+            (0..n).for_each(|i| g[i * 2 * N_SPREADS + k] = raw(i, k) / mean);
+        }
+        g
     }
 
     fn f64s(v: &Value) -> Vec<f64> {
@@ -1633,7 +1650,7 @@ mod tests {
         assert!(matches!(parse_descriptor(v.to_string()), Err(CoreError::Decode { .. })));
 
         // Tied but grown otherwise, or not at all: a different fan, refused rather than misread.
-        for growth in [None, Some("none")] {
+        for growth in [None, Some("none"), Some("sqrt-origin-distance")] {
             let mut v: Value = serde_json::from_str(REFERENCE_DESCRIPTOR).unwrap();
             let c = v["constants"].as_object_mut().unwrap();
             match growth {
@@ -1648,15 +1665,16 @@ mod tests {
         }
     }
 
-    /// §8.1's g: averages 1, grows from the origin, √n wider at the horizon's end.
+    /// A table sized for another horizon would decode finite and wrong, so it is refused.
     #[test]
-    fn growth_profile_opens_from_the_origin() {
-        for d in horizons() {
-            let n = pred_steps(&d);
-            let g = spread_growth(n);
-            assert!(g.windows(2).all(|w| w[1] > w[0]));
-            assert!((g.iter().sum::<f64>() / n as f64 - 1.0).abs() < 1e-12);
-            assert!((g[n - 1] / g[0] - (n as f64).sqrt()).abs() < 1e-12);
+    fn decode_refuses_a_growth_table_of_another_horizon() {
+        let d = test_descriptor();
+        let n = pred_steps(&d);
+        let head = vec![0.0; n * N_QUANTILES];
+        assert!(assemble_decode(&d, &test_growth(n), head.clone(), 120.0, vec![]).is_ok());
+        for m in [n - 1, n + 1, 0] {
+            assert!(assemble_decode(&d, &test_growth(m.max(1))[..m * 2 * N_SPREADS], head.clone(), 120.0, vec![])
+                .is_err());
         }
     }
 
@@ -1670,7 +1688,8 @@ mod tests {
         let gi = build_graph_input(&d, vec![120.0; n], vec![vec![0.0; n]; 2], None, vec![], 1)
             .unwrap();
         assert_eq!(gi.first_forecast_patch as usize, gi.t as usize - 16);
-        let f = assemble_decode(&d, vec![0.0; pred_steps(&d) * N_QUANTILES], 120.0, vec![])
+        let n = pred_steps(&d);
+        let f = assemble_decode(&d, &test_growth(n), vec![0.0; n * N_QUANTILES], 120.0, vec![])
             .unwrap();
         assert_eq!(f.median_bg.len(), 96);
     }
@@ -1689,8 +1708,8 @@ mod tests {
         for (i, h) in head.iter_mut().enumerate() {
             *h = ((i * 37 % 23) as f64 - 11.0) / 7.0;
         }
-        let f = assemble_decode(&d, head.clone(), 120.0, vec![]).unwrap();
-        let grow = spread_growth(n);
+        let grow = test_growth(n);
+        let f = assemble_decode(&d, &grow, head.clone(), 120.0, vec![]).unwrap();
         let mut mean = [0.0f64; 2 * N_SPREADS];
         for i in 0..n {
             for (k, m) in mean.iter_mut().enumerate() {
@@ -1698,13 +1717,14 @@ mod tests {
             }
         }
         for i in 0..n {
-            let scale = grow[i] * (1.0 + 0.7 * head[i * N_QUANTILES].abs());
+            let tie = 1.0 + 0.7 * head[i * N_QUANTILES].abs();
+            let g = &grow[i * 2 * N_SPREADS..(i + 1) * 2 * N_SPREADS];
             let row = i * N_QUANTILES;
             let m = f.q_tau_risk[row + 3];
             let (mut up, mut dn) = (0.0, 0.0);
             for k in 0..N_SPREADS {
-                up += mean[k] * scale;
-                dn += mean[N_SPREADS + k] * scale;
+                up += mean[k] * g[k] * tie;
+                dn += mean[N_SPREADS + k] * g[N_SPREADS + k] * tie;
                 let (got_up, got_dn) = (f.q_tau_risk[row + 4 + k] - m, m - f.q_tau_risk[row + 2 - k]);
                 assert!((got_up - up).abs() < 1e-12, "step {i} up {k}");
                 assert!((got_dn - dn).abs() < 1e-12, "step {i} dn {k}");
@@ -1785,7 +1805,7 @@ mod tests {
         let flat = vec![0.0f64; pred_steps(&test_descriptor()) * N_QUANTILES];
         for kov in [OTHER_KOVATCHEV, SHIPPED_KOVATCHEV] {
             let d = ModelDescriptor { kovatchev: kov, ..test_descriptor() };
-            let f = assemble_decode(&d, flat.clone(), 120.0, vec![]).unwrap();
+            let f = assemble_decode(&d, &test_growth(pred_steps(&d)), flat.clone(), 120.0, vec![]).unwrap();
             for v in &f.median_bg {
                 assert!((v - 120.0).abs() < 1e-6, "anchor round trip under {kov:?} gave {v}");
             }
@@ -1936,7 +1956,8 @@ mod tests {
         for (i, h) in head.iter_mut().enumerate() {
             *h = ((i % 5) as f64 - 2.0) * 0.3; // asymmetric on both sides
         }
-        let dec = |carry: Vec<f64>| assemble_decode(&d, head.clone(), 120.0, carry);
+        let g = test_growth(pred_steps(&d));
+        let dec = |carry: Vec<f64>| assemble_decode(&d, &g, head.clone(), 120.0, carry);
         let bare = dec(vec![]).unwrap();
         // [up .75 .9 .95 | dn .25 .1 .05]
         let carry = vec![0.10, 0.20, 0.30, 0.40, 0.50, 0.60];
@@ -1990,7 +2011,7 @@ mod tests {
             for i in 0..n {
                 head[i * N_QUANTILES] = 100.0;
             }
-            let f = assemble_decode(&d, head, 120.0, vec![]).unwrap();
+            let f = assemble_decode(&d, &test_growth(n), head, 120.0, vec![]).unwrap();
             let hi = d.kovatchev.bg_clamp_max;
             assert!(f.median_bg.iter().all(|&v| (v - hi).abs() < 1e-6));
             assert_eq!(forecast_degeneracy_check(&d, &f), ForecastStatus::RailPinned);

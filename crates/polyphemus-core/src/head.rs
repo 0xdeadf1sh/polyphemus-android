@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::accuracy::{dts_abs_risk_grad, dts_risk, dts_zone_of_abs_risk, horizon_step, DtsZone};
 use crate::curve::DT_MINUTES;
 use crate::preproc::{
-    assemble_decode, spread_growth, HeadSpec, ModelDescriptor, HEAD_DECODER, QUANTILE_LEVELS,
+    assemble_decode, Forecast, HeadSpec, ModelDescriptor, HEAD_DECODER, QUANTILE_LEVELS,
 };
 use crate::CoreError;
 
@@ -99,6 +99,8 @@ pub struct HeadModel {
     l2: Linear,
     /// (P·S, P+1) row-major: horizon steps from the last P+1 patch states (INFERENCE.md §8.2).
     step_weight: Vec<f64>,
+    /// (P·PATCH_SIZE, 6) row-major, as shipped: the §8.1 fan's learned per-level growth.
+    spread_growth: Vec<f64>,
     n_horizon: usize,
     d_model: usize,
     hidden: usize,
@@ -217,12 +219,33 @@ impl HeadModel {
                 })
             }
         };
+        let n_growth = n_horizon * PATCH_SIZE;
+        let sg_shape = ten
+            .iter()
+            .find(|(n, _, _)| n == "spread_growth")
+            .map(|(_, _, s)| s.clone())
+            .unwrap_or_default();
+        if sg_shape != [n_growth as i32, (2 * N_SPREADS) as i32] {
+            return Err(CoreError::Decode {
+                reason: format!(
+                    "spread_growth shaped {sg_shape:?}, want ({n_growth}, {}); §8.1 decodes no other fan",
+                    2 * N_SPREADS
+                ),
+            });
+        }
+        let spread_growth = take("spread_growth")?;
+        if spread_growth.iter().any(|g| !(g.is_finite() && *g > 0.0)) {
+            return Err(CoreError::Decode {
+                reason: "spread_growth has a non-finite or non-positive entry".into(),
+            });
+        }
         Ok(std::sync::Arc::new(HeadModel {
             sha256: digest,
             l0: mk("l0.weight", "l0.bias", d, h)?,
             l1: mk("l1.weight", "l1.bias", h, h)?,
             l2: mk("l2.weight", "l2.bias", h, out)?,
             step_weight: take("step_weight")?,
+            spread_growth,
             n_horizon,
             d_model: d,
             hidden: h,
@@ -291,7 +314,18 @@ impl HeadModel {
         Ok(out)
     }
 
-    /// n_patches·PATCH_SIZE·d_model in, ·N_QUANTILES out, assemble_decode's layout.
+    /// head_raw (P·PATCH_SIZE·7, risk) → quantile fan (§8.1), grown by this head's own table.
+    pub fn decode(
+        &self,
+        desc: &ModelDescriptor,
+        head_raw: Vec<f64>,
+        anchor: f64,
+        carry_spread: Vec<f64>,
+    ) -> Result<Forecast, CoreError> {
+        assemble_decode(desc, &self.spread_growth, head_raw, anchor, carry_spread)
+    }
+
+    /// n_patches·PATCH_SIZE·d_model in, ·N_QUANTILES out, decode's layout.
     pub fn forward(&self, step_states: Vec<f64>, n_patches: i32) -> Result<Vec<f64>, CoreError> {
         let n = n_patches.max(0) as usize;
         let n_steps = n * PATCH_SIZE;
@@ -1546,7 +1580,7 @@ fn sample_loss_and_grad(
         acts.push(a);
     }
 
-    let fan = assemble_decode(desc, head_raw.clone(), sample.anchor, vec![])?;
+    let fan = head.decode(desc, head_raw.clone(), sample.anchor, vec![])?;
     let kov = desc.kovatchev;
     // d loss / d q_tau_risk, and d loss / d median risk from a median-only term.
     let mut dq = vec![0.0f64; n_steps * N_QUANTILES];
@@ -1630,17 +1664,17 @@ fn sample_loss_and_grad(
         let dm: f64 = if median_moves_levels { dq[row..row + N_QUANTILES].iter().sum() } else { 0.0 };
         d_head_raw[row] = dm + d_med[i] + c_distill * err[i];
     }
-    // §8.1: spread_k(i) = mean_k·g_i·(1 + β|delta_i|), the scale holding no gradient.
-    let growth = spread_growth(n_steps);
+    // §8.1: spread_k(i) = mean_k·g_ik·(1 + β|delta_i|), the scale holding no gradient.
     let mut d_mean = [0.0f64; 2 * N_SPREADS];
     for i in 0..n_steps {
         let row = i * N_QUANTILES;
-        let scale = growth[i] * (1.0 + desc.spread_tie_beta * head_raw[row].abs());
+        let tie = 1.0 + desc.spread_tie_beta * head_raw[row].abs();
+        let g = &head.spread_growth[i * 2 * N_SPREADS..(i + 1) * 2 * N_SPREADS];
         // up_j (levels 4..6) = m + Σ_{t<=j} spread_t ; dn_j (level 2−j) = m − Σ_{t<=j} spread_3+t
         for t in 0..N_SPREADS {
             for j in t..N_SPREADS {
-                d_mean[t] += dq[row + 4 + j] * scale;
-                d_mean[N_SPREADS + t] -= dq[row + 2 - j] * scale;
+                d_mean[t] += dq[row + 4 + j] * g[t] * tie;
+                d_mean[N_SPREADS + t] -= dq[row + 2 - j] * g[N_SPREADS + t] * tie;
             }
         }
     }
@@ -1807,12 +1841,15 @@ mod tests {
             ("l2.weight", vec![out_dim as i32, hidden as i32]),
             ("l2.bias", vec![out_dim as i32]),
             ("step_weight", vec![4 * PATCH_SIZE as i32, 5]),
+            ("spread_growth", vec![4 * PATCH_SIZE as i32, 2 * N_SPREADS as i32]),
         ];
         let mut bytes = Vec::new();
-        for (_, shape) in &shapes {
+        for (name, shape) in &shapes {
             let n: usize = shape.iter().map(|d| *d as usize).product();
             for _ in 0..n {
-                bytes.extend_from_slice(&((rng.normal() * 0.3) as f32).to_le_bytes());
+                // Growth differs per level, so a gradient that shares one g across levels fails.
+                let v = if *name == "spread_growth" { 0.5 + rng.normal().abs() * 0.5 } else { rng.normal() * 0.3 };
+                bytes.extend_from_slice(&(v as f32).to_le_bytes());
             }
         }
         let spec = HeadSpec {
@@ -1878,6 +1915,32 @@ mod tests {
         let mut short = spec.clone();
         short.tensors.pop();
         assert!(HeadModel::parse(bytes, short).is_err(), "a truncated tensor list must not parse");
+    }
+
+    /// §8.1: no table, a misshapen one or a non-positive entry is refused, never decoded around.
+    #[test]
+    fn head_file_must_ship_a_positive_growth_table() {
+        let (_, spec) = synthetic_head(8, 6);
+        let parse = |mut spec: HeadSpec, growth: f32| {
+            let mut bytes = Vec::new();
+            for t in &spec.tensors {
+                let n: usize = t.shape.iter().map(|d| *d as usize).product();
+                let v = if t.name == "spread_growth" { growth } else { 0.1 };
+                (0..n).for_each(|_| bytes.extend_from_slice(&v.to_le_bytes()));
+            }
+            spec.sha256 = format!("{:x}", Sha256::digest(&bytes));
+            HeadModel::parse(bytes, spec)
+        };
+        assert!(parse(spec.clone(), 1.0).is_ok());
+        for g in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert!(parse(spec.clone(), g).is_err(), "growth {g} decoded");
+        }
+        let mut none = spec.clone();
+        none.tensors.retain(|t| t.name != "spread_growth");
+        assert!(parse(none, 1.0).is_err(), "a head without spread_growth decoded");
+        let mut short = spec.clone();
+        short.tensors.last_mut().unwrap().shape = vec![4 * PATCH_SIZE as i32 - 1, 6];
+        assert!(parse(short, 1.0).is_err(), "a table one step short decoded");
     }
 
     #[test]
@@ -2380,7 +2443,7 @@ mod tests {
             raw[i * N_QUANTILES] = r;
         }
         let n = s.n_patches as usize;
-        let fan = assemble_decode(d, raw, s.anchor, vec![]).unwrap();
+        let fan = head.decode(d, raw, s.anchor, vec![]).unwrap();
         let mut sink = vec![0.0f64; fan.q_tau_risk.len()];
         pinball(d, &fan.q_tau_risk, &s.target_bg, n * PATCH_SIZE, &SPREAD_LEVELS, 1.0, &mut sink)
     }

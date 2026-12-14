@@ -543,7 +543,7 @@ class InferenceController(
                 val graph = withContext(dispatchers.inference) { entry.backend.run(entry.handle, GraphIo.tensors(gi)) }
                 verifiedHeadRaw(entry, gi, graph, lora)
             }
-            val decoded = decode(desc, headRaw, gi)
+            val decoded = decode(entry, headRaw, gi)
             out += ModelPrediction(
                 modelId = modelId,
                 cycleTsMs = input.cycleTsMs,
@@ -1212,7 +1212,7 @@ class InferenceController(
 
         heads.verify(entry.bundle, stepStates(entry.bundle, out, needed = false), out.headRaw, gi.nHorizon)
         val adapted = adaptedHeadRaw(entry, gi, out)
-        val (forecast, anchorBg, status) = decode(desc, adapted ?: out.headRaw.map { it.toDouble() }, gi)
+        val (forecast, anchorBg, status) = decode(entry, adapted ?: out.headRaw.map { it.toDouble() }, gi)
 
         // Fail-OPEN to null, so the time probe can never perturb the BG forecast above.
         val predictedTime: PredictedTime? = decodeTimeSafely(desc, out.timeLogits)
@@ -1238,12 +1238,38 @@ class InferenceController(
 
     private data class Decoded(val forecast: Forecast, val anchorBg: Double, val status: ForecastStatus)
 
-    private suspend fun decode(desc: ModelDescriptor, headRaw: List<Double>, gi: GraphInput): Decoded {
-        val forecast: Forecast = withContext(dispatchers.default) {
-            native.assembleDecode(desc, headRaw, gi.anchor, CARRY_SPREAD)
-        }
+    private suspend fun decode(entry: Entry, headRaw: List<Double>, gi: GraphInput): Decoded {
+        val desc = entry.bundle.descriptor
+        val forecast = decodeWith(entry.bundle, desc, headRaw, gi.anchor, CARRY_SPREAD)
         val status = withContext(dispatchers.default) { native.forecastDegeneracyCheck(desc, forecast) }
         return Decoded(forecast, gi.anchor, status)
+    }
+
+    /** §8.1 grows the fan by the head file's own table: no head, no fan, never a guessed one. */
+    private suspend fun decodeWith(
+        bundle: ModelBundle,
+        desc: ModelDescriptor,
+        headRaw: List<Double>,
+        anchor: Double,
+        carrySpread: List<Double>,
+    ): Forecast {
+        val state = heads.stateOf(bundle)
+        if (state !is HeadCache.State.Ready) {
+            val why = (state as? HeadCache.State.Unusable)?.why ?: UiText.res(R.string.inference_head_none)
+            throw UiTextException(why, "model ${bundle.id} has no usable head to decode its fan")
+        }
+        return withContext(dispatchers.default) { state.head.decode(desc, headRaw, anchor, carrySpread) }
+    }
+
+    /** The rolling forecaster's decode, through the selected authority's own head. */
+    suspend fun decodeSelected(
+        expected: SelectedModelInfo,
+        headRaw: List<Double>,
+        anchor: Double,
+        carrySpread: List<Double>,
+    ): Forecast {
+        val bundle = cycleMutex.withLock { authorityEntry(expected).bundle }
+        return decodeWith(bundle, expected.descriptor, headRaw, anchor, carrySpread)
     }
 
     /** Fail-OPEN: null unless desc has a time section AND a matching flat tensor. Never throws. */
