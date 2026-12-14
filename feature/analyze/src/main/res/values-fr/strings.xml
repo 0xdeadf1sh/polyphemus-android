@@ -280,4 +280,33 @@
     <string name="analyze_group_cleft">Cleft</string>
     <string name="analyze_group_chromosomal">Chromosomique</string>
     <string name="analyze_group_craniofacial_syndrome">Syndrome craniofacial</string>
+
+    <string name="report_mode_standard">Standard</string>
+    <string name="report_mode_advanced">Avancé</string>
+    <string name="std_low">Faible</string>
+    <string name="std_medium">Moyen</string>
+    <string name="std_high">Élevé</string>
+    <string name="std_bmi_under">Insuffisance pondérale</string>
+    <string name="std_bmi_normal">Poids normal</string>
+    <string name="std_bmi_over">Surpoids</string>
+    <string name="std_bmi_obese">Obésité</string>
+    <string name="std_age">Âge estimé</string>
+    <string name="std_age_gap">Par rapport à l’âge saisi</string>
+    <string name="std_older">Paraît %1$d a de plus</string>
+    <string name="std_younger">Paraît %1$d a de moins</string>
+    <string name="std_same_age">Paraît le même âge</string>
+    <string name="std_sex">Sexe</string>
+    <string name="std_female">Probablement femme</string>
+    <string name="std_male">Probablement homme</string>
+    <string name="std_race">Origine estimée</string>
+    <string name="std_mortality">Risque de décès</string>
+    <string name="std_mortality_prob">D’après des données de personnalités publiques</string>
+    <string name="std_relative">Score relatif, pas une probabilité</string>
+    <string name="std_within">D’ici %1$d a</string>
+    <string name="std_within_title">Risque de décès d’ici %1$d a</string>
+    <string name="std_health">Signaux de santé</string>
+    <string name="std_spec">Signes visibles</string>
+    <string name="std_not_diagnosis">Scores relatifs, pas des diagnostics</string>
+    <string name="std_none">Rien de notable</string>
+    <string name="std_level">Niveau %1$d</string>
 </resources>

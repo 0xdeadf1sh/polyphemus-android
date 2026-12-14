@@ -280,4 +280,33 @@
     <string name="analyze_group_cleft">Cleft</string>
     <string name="analyze_group_chromosomal">Kromozomal</string>
     <string name="analyze_group_craniofacial_syndrome">Kraniyofasiyal sendrom</string>
+
+    <string name="report_mode_standard">Standart</string>
+    <string name="report_mode_advanced">Gelişmiş</string>
+    <string name="std_low">Düşük</string>
+    <string name="std_medium">Orta</string>
+    <string name="std_high">Yüksek</string>
+    <string name="std_bmi_under">Zayıf</string>
+    <string name="std_bmi_normal">Normal kilo</string>
+    <string name="std_bmi_over">Fazla kilolu</string>
+    <string name="std_bmi_obese">Obez</string>
+    <string name="std_age">Tahmini yaş</string>
+    <string name="std_age_gap">Girilen yaşa göre</string>
+    <string name="std_older">%1$d y daha büyük görünüyor</string>
+    <string name="std_younger">%1$d y daha genç görünüyor</string>
+    <string name="std_same_age">Aynı yaşta görünüyor</string>
+    <string name="std_sex">Cinsiyet</string>
+    <string name="std_female">Muhtemelen kadın</string>
+    <string name="std_male">Muhtemelen erkek</string>
+    <string name="std_race">Tahmini köken</string>
+    <string name="std_mortality">Ölüm riski</string>
+    <string name="std_mortality_prob">Tanınmış kişilerin verilerine dayanır</string>
+    <string name="std_relative">Göreli puan, olasılık değil</string>
+    <string name="std_within">%1$d y içinde</string>
+    <string name="std_within_title">%1$d y içinde ölüm riski</string>
+    <string name="std_health">Sağlık sinyalleri</string>
+    <string name="std_spec">Görünür belirtiler</string>
+    <string name="std_not_diagnosis">Göreli puanlar, tanı değil</string>
+    <string name="std_none">Dikkat çeken bir şey yok</string>
+    <string name="std_level">Düzey %1$d</string>
 </resources>

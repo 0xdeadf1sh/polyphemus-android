@@ -145,6 +145,7 @@ import com.polyphemus.analyze.store.CaptureKind
 import com.polyphemus.analyze.store.Report
 import com.polyphemus.feature.analyze.MetricScreen
 import com.polyphemus.feature.analyze.ReportActions
+import com.polyphemus.feature.analyze.ReportMode
 import com.polyphemus.feature.analyze.ReportScreen
 import com.polyphemus.feature.analyze.ReportsScreen
 import com.polyphemus.feature.analyze.rememberReportData
@@ -576,6 +577,12 @@ private fun rememberReports(container: AppContainer): List<Report>? {
     val reports by container.reportStore.items.collectAsState()
     LaunchedEffect(Unit) { container.reportStore.load() }
     return reports
+}
+
+@Composable
+private fun rememberReportMode(container: AppContainer): ReportMode {
+    val advanced by container.settingsStore.reportAdvanced.collectAsState(false)
+    return remember(advanced) { ReportMode(advanced) { on -> container.appScope.launch { container.settingsStore.setReportAdvanced(on) } } }
 }
 
 private fun reportActions(container: AppContainer, nav: NavHostController) = ReportActions(
@@ -1618,7 +1625,7 @@ private fun PolyphemusNavHost(
         }
         composable(REPORTS_ROUTE) {
             val data = rememberReportData(rememberReports(container)) ?: return@composable
-            ReportsScreen(data, reportActions(container, navController))
+            ReportsScreen(data, reportActions(container, navController), rememberReportMode(container))
         }
         composable(REPORT_ROUTE) { entry ->
             val id = entry.arguments?.getString("id") ?: return@composable
@@ -1630,13 +1637,14 @@ private fun PolyphemusNavHost(
                 data = data,
                 captureIds = remember(captures) { captures.orEmpty().mapTo(HashSet()) { it.id } },
                 actions = reportActions(container, navController),
+                mode = rememberReportMode(container),
                 onBack = { navController.popBackStack() },
             )
         }
         composable(METRIC_ROUTE) { entry ->
             val key = entry.arguments?.getString("key")?.let(MetricKey::parse) ?: return@composable
             val data = rememberReportData(rememberReports(container)) ?: return@composable
-            MetricScreen(key, data, reportActions(container, navController), onBack = { navController.popBackStack() })
+            MetricScreen(key, data, reportActions(container, navController), rememberReportMode(container), onBack = { navController.popBackStack() })
         }
         composable("twin/shoot/{kind}") { entry ->
             val kind = CaptureKind.of(entry.arguments?.getString("kind").orEmpty()) ?: return@composable

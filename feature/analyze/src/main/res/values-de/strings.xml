@@ -280,4 +280,33 @@
     <string name="analyze_group_cleft">Cleft</string>
     <string name="analyze_group_chromosomal">Chromosomal</string>
     <string name="analyze_group_craniofacial_syndrome">Kraniofaziales Syndrom</string>
+
+    <string name="report_mode_standard">Standard</string>
+    <string name="report_mode_advanced">Erweitert</string>
+    <string name="std_low">Niedrig</string>
+    <string name="std_medium">Mittel</string>
+    <string name="std_high">Hoch</string>
+    <string name="std_bmi_under">Untergewicht</string>
+    <string name="std_bmi_normal">Normalgewicht</string>
+    <string name="std_bmi_over">Übergewicht</string>
+    <string name="std_bmi_obese">Adipositas</string>
+    <string name="std_age">Geschätztes Alter</string>
+    <string name="std_age_gap">Im Vergleich zum angegebenen Alter</string>
+    <string name="std_older">Wirkt %1$d J älter</string>
+    <string name="std_younger">Wirkt %1$d J jünger</string>
+    <string name="std_same_age">Wirkt gleich alt</string>
+    <string name="std_sex">Geschlecht</string>
+    <string name="std_female">Wahrscheinlich weiblich</string>
+    <string name="std_male">Wahrscheinlich männlich</string>
+    <string name="std_race">Geschätzte Herkunft</string>
+    <string name="std_mortality">Sterberisiko</string>
+    <string name="std_mortality_prob">Auf Basis von Daten bekannter Personen</string>
+    <string name="std_relative">Relativer Wert, keine Wahrscheinlichkeit</string>
+    <string name="std_within">Innerhalb von %1$d J</string>
+    <string name="std_within_title">Sterberisiko innerhalb von %1$d J</string>
+    <string name="std_health">Gesundheitssignale</string>
+    <string name="std_spec">Sichtbare Merkmale</string>
+    <string name="std_not_diagnosis">Relative Werte, keine Diagnosen</string>
+    <string name="std_none">Nichts Auffälliges</string>
+    <string name="std_level">Stufe %1$d</string>
 </resources>

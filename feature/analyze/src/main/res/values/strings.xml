@@ -280,4 +280,33 @@
     <string name="analyze_group_cleft">Cleft</string>
     <string name="analyze_group_chromosomal">Chromosomal</string>
     <string name="analyze_group_craniofacial_syndrome">Craniofacial syndrome</string>
+
+    <string name="report_mode_standard">Standard</string>
+    <string name="report_mode_advanced">Advanced</string>
+    <string name="std_low">Low</string>
+    <string name="std_medium">Medium</string>
+    <string name="std_high">High</string>
+    <string name="std_bmi_under">Underweight</string>
+    <string name="std_bmi_normal">Healthy weight</string>
+    <string name="std_bmi_over">Overweight</string>
+    <string name="std_bmi_obese">Obese</string>
+    <string name="std_age">Estimated age</string>
+    <string name="std_age_gap">Compared with age entered</string>
+    <string name="std_older">Looks %1$d y older</string>
+    <string name="std_younger">Looks %1$d y younger</string>
+    <string name="std_same_age">Looks the same</string>
+    <string name="std_sex">Sex</string>
+    <string name="std_female">Likely female</string>
+    <string name="std_male">Likely male</string>
+    <string name="std_race">Ethnicity estimate</string>
+    <string name="std_mortality">Risk of death</string>
+    <string name="std_mortality_prob">Based on data from public figures</string>
+    <string name="std_relative">Relative score, not a chance</string>
+    <string name="std_within">Within %1$d y</string>
+    <string name="std_within_title">Risk of death within %1$d y</string>
+    <string name="std_health">Health signals</string>
+    <string name="std_spec">Visible signs</string>
+    <string name="std_not_diagnosis">Relative scores, not diagnoses</string>
+    <string name="std_none">Nothing notable</string>
+    <string name="std_level">Level %1$d</string>
 </resources>

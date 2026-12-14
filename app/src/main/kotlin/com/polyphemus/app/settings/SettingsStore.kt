@@ -442,6 +442,9 @@ class SettingsStore(
     val diabeticMode: Flow<Boolean> = boolFlow(K_UI_DIABETIC_MODE, false)
     suspend fun setDiabeticMode(on: Boolean) = put(K_UI_DIABETIC_MODE, if (on) "1" else "0")
 
+    val reportAdvanced: Flow<Boolean> = boolFlow(K_UI_REPORT_ADVANCED, false)
+    suspend fun setReportAdvanced(on: Boolean) = put(K_UI_REPORT_ADVANCED, if (on) "1" else "0")
+
     // Not exportable: whether THIS install has shown the intro. Null: never decided.
     val introSeen: Flow<Boolean?> = repository.observeKv(K_INTRO_SEEN).map { it?.let { s -> s == "1" } }
     suspend fun setIntroSeen(seen: Boolean) = put(K_INTRO_SEEN, if (seen) "1" else "0")
@@ -882,6 +885,7 @@ class SettingsStore(
 
         private const val K_UI_ANIMATIONS = "ui.animations"
         private const val K_UI_DIABETIC_MODE = "ui.diabetic_mode"
+        private const val K_UI_REPORT_ADVANCED = "ui.report_advanced"
         private const val K_INTRO_SEEN = "intro.seen"
         private const val K_UI_HEALTH_UNITS = "ui.health_units"
 

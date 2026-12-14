@@ -40,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.polyphemus.analyze.DecodedReport
 import com.polyphemus.analyze.JobInfo
@@ -49,6 +50,7 @@ import com.polyphemus.analyze.MetricSeries
 import com.polyphemus.analyze.Outcome
 import com.polyphemus.analyze.ReportMetrics
 import com.polyphemus.analyze.face.FaceCovariates
+import com.polyphemus.analyze.face.FaceDecode
 import com.polyphemus.analyze.face.FaceResult
 import com.polyphemus.analyze.face.Logit
 import com.polyphemus.analyze.face.Sex
@@ -64,10 +66,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Every report decoded, and each metric's series over them. */
 class ReportData(val decoded: List<DecodedReport>, val series: Map<MetricKey, MetricSeries>) {
     fun byId(id: String): DecodedReport? = decoded.firstOrNull { it.report.id == id }
+
+    /** One result per model and task, for how a task's trend reads. */
+    internal val tasks: Map<Pair<String, String>, TaskResult> by lazy {
+        decoded.mapNotNull { it.outcome as? Outcome.Specialist }.flatMap { o -> o.tasks.map { (o.model to it.task) to it } }.toMap()
+    }
 }
 
 /** Decodes off the main thread; null until the first pass is done. */
@@ -104,12 +112,14 @@ fun ReportScreen(
     /** Captures still stored; a report whose photo is among them links to it. */
     captureIds: Set<String>,
     actions: ReportActions,
+    mode: ReportMode,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val d = data.byId(id) ?: return
     val style = rememberReportStyle()
     var askDelete by remember { mutableStateOf(false) }
+    val advanced = mode.advanced
 
     if (askDelete) {
         DiscardDialog(stringResource(R.string.report_delete_confirm, 1), onDismiss = { askDelete = false }) {
@@ -123,20 +133,30 @@ fun ReportScreen(
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { ModeSwitch(mode, Modifier.fillMaxWidth()) }
         item { Header(style, d.report, actions.thumb) { askDelete = true } }
         when (val o = d.outcome) {
             null -> item { Card(style, stringResource(R.string.report_undecodable)) {} }
             is Outcome.Face -> {
                 val series = data.series
-                item { FaceHero(style, o.result, o.cov, series, actions.openMetric) }
-                item { Race(style, o.result) }
-                item { Survival(style, o.result, series, actions.openMetric) }
-                item { Logits(style, R.string.analyze_res_health, MetricFamily.HEALTH, o.result.health, series, actions.openMetric) }
-                item { Logits(style, R.string.analyze_res_spec, MetricFamily.SPEC, o.result.spec, series, actions.openMetric) }
+                val open = actions.openMetric
+                if (advanced) {
+                    item { FaceHero(style, o.result, o.cov, series, open) }
+                    item { Race(style, o.result) }
+                    item { Survival(style, o.result, series, open) }
+                    item { Logits(style, R.string.analyze_res_health, MetricFamily.HEALTH, o.result.health, series, open) }
+                    item { Logits(style, R.string.analyze_res_spec, MetricFamily.SPEC, o.result.spec, series, open) }
+                } else {
+                    item { FacePlain(style, o.result, o.cov, series, open) }
+                    item { RacePlain(style, o.result) }
+                    item { SurvivalPlain(style, o.result, series, open) }
+                    item { Signals(style, R.string.std_health, MetricFamily.HEALTH, o.result.health, series, open) }
+                    item { Signals(style, R.string.std_spec, MetricFamily.SPEC, o.result.spec, series, open) }
+                }
                 item { Entered(style, d.report, o.cov) }
             }
             is Outcome.Specialist -> {
-                item { Tasks(style, o, data.series, actions.openMetric) }
+                item { Tasks(style, o, data.series, actions.openMetric, advanced) }
                 item { Entered(style, d.report, null) }
             }
         }
@@ -225,7 +245,7 @@ private fun Card(style: ReportStyle, title: String, content: @Composable ColumnS
 @Composable
 private fun Note(text: String) = Text(text, style = MaterialTheme.typography.labelSmall)
 
-/** [fraction] null shows no bar; [zero] is where a signed bar starts. */
+/** [fraction] null: no bar; [zero]: where a signed bar starts; [valueWidth] null fits the value. */
 @Composable
 internal fun MetricRow(
     style: ReportStyle,
@@ -235,6 +255,7 @@ internal fun MetricRow(
     series: MetricSeries?,
     onClick: (() -> Unit)?,
     zero: Float = 0f,
+    valueWidth: Dp? = 50.dp,
 ) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
@@ -245,7 +266,7 @@ internal fun MetricRow(
         if (fraction != null) Bar(style, fraction, Modifier.width(80.dp), zero)
         Text(
             value,
-            Modifier.width(50.dp),
+            if (valueWidth != null) Modifier.width(valueWidth) else Modifier,
             textAlign = TextAlign.End,
             maxLines = 1,
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalPolyphemusFonts.current.mono),
@@ -349,10 +370,136 @@ private fun Logits(
 }
 
 @Composable
-private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+private fun FacePlain(style: ReportStyle, r: FaceResult, cov: FaceCovariates, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+    val age = MetricKey(MetricFamily.AGE, FACE)
+    val gap = MetricKey(MetricFamily.AGE_GAP, FACE)
+    val bmi = MetricKey(MetricFamily.BMI, FACE)
+    val cls = bmiClass(r.bmi)
+    val female = r.pFemale >= 0.5
     Card(style, stringResource(R.string.analyze_res_output)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clickable { open(age) }, contentAlignment = Alignment.Center) {
+                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    HeroNumber(r.ageYears.roundToInt().toString(), MaterialTheme.typography.headlineMedium)
+                    Text(stringResource(R.string.std_age), style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Column(Modifier.weight(1f).clickable { open(bmi) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(stringResource(R.string.analyze_res_bmi), style = MaterialTheme.typography.labelSmall)
+                HeroNumber(f1(r.bmi), MaterialTheme.typography.headlineSmall)
+                Text(
+                    stringResource(cls.text),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (cls == BmiClass.NORMAL) style.primary else MaterialTheme.colorScheme.error,
+                )
+                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_TICKS)
+            }
+        }
+        ageGap(r.ageYears, cov.age)?.let { g ->
+            MetricRow(style, stringResource(R.string.std_age_gap), gapText(g), null, series[gap], { open(gap) }, valueWidth = null)
+        }
+        MetricRow(
+            style,
+            stringResource(R.string.std_sex),
+            stringResource(if (female) R.string.std_female else R.string.std_male) + SEP + pct(if (female) r.pFemale else 1 - r.pFemale),
+            null, null, null, valueWidth = null,
+        )
+    }
+}
+
+@Composable
+internal fun gapText(years: Int): String = when {
+    years > 0 -> stringResource(R.string.std_older, years)
+    years < 0 -> stringResource(R.string.std_younger, -years)
+    else -> stringResource(R.string.std_same_age)
+}
+
+@Composable
+private fun RacePlain(style: ReportStyle, r: FaceResult) {
+    Card(style, stringResource(R.string.std_race)) {
+        topShares(r.race).forEach { (k, v) -> MetricRow(style, label(raceText(k), k), pct(v), v.toFloat(), null, null) }
+    }
+}
+
+/** S(T) is the chance of death within T years; only a calibrated probability shows as one. */
+@Composable
+private fun SurvivalPlain(style: ReportStyle, r: FaceResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+    if (r.survival.isEmpty()) return
+    val prob = r.survCalibrated && r.survReading == SurvReading.PROBABILITY
+    Card(style, stringResource(R.string.std_mortality)) {
+        Note(stringResource(if (prob) R.string.std_mortality_prob else R.string.std_relative))
+        r.survival.forEach { (t, s) ->
+            val key = MetricKey(MetricFamily.SURV, FACE, sub = ReportMetrics.horizon(t))
+            MetricRow(
+                style, stringResource(R.string.std_within, t.toInt()), if (prob) pct(s) else stringResource(band(s).text), s.toFloat(),
+                series[key].takeIf { prob }, if (prob) ({ open(key) }) else null, valueWidth = 64.dp,
+            )
+        }
+    }
+}
+
+/** Ranking scores read as bands after the sigmoid; only medium and high are listed. */
+@Composable
+private fun Signals(
+    style: ReportStyle,
+    title: Int,
+    family: MetricFamily,
+    logits: List<Logit>,
+    series: Map<MetricKey, MetricSeries>,
+    open: (MetricKey) -> Unit,
+) {
+    if (logits.isEmpty()) return
+    val shown = remember(logits) {
+        logits.map { it to FaceDecode.sigmoid(it.logit) }.filter { band(it.second) != Band.LOW }.sortedByDescending { it.second }
+    }
+    Card(style, stringResource(title)) {
+        Note(stringResource(R.string.std_not_diagnosis))
+        if (shown.isEmpty()) Note(stringResource(R.string.std_none))
+        shown.forEach { (l, p) ->
+            val key = MetricKey(family, FACE, name = l.group)
+            MetricRow(style, label(groupText(l.group), l.group), stringResource(band(p).text), p.toFloat(), series[key], { open(key) }, valueWidth = 64.dp)
+        }
+    }
+}
+
+@Composable
+private fun Tasks(style: ReportStyle, o: Outcome.Specialist, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit, advanced: Boolean) {
+    Card(style, stringResource(R.string.analyze_res_output)) {
+        if (!advanced) {
+            o.tasks.forEach { t -> TaskPlain(style, o, t, series, open) }
+            return@Card
+        }
         if (o.tasks.any { it.calibrated }) Note(stringResource(R.string.analyze_res_specialist_note))
         o.tasks.forEach { t -> Task(style, o, t, series, open) }
+    }
+}
+
+/** Calibrated: a percent; uncalibrated: a band; an ordinal task: its likeliest level. */
+@Composable
+private fun TaskPlain(style: ReportStyle, o: Outcome.Specialist, t: TaskResult, series: Map<MetricKey, MetricSeries>, open: (MetricKey) -> Unit) {
+    fun key(sub: String = "") = MetricKey(MetricFamily.TASK, o.model, o.token, t.task, sub)
+    val name = label(taskText(t.task), t.task)
+    val bands = Band.entries.associateWith { stringResource(it.text) }
+    fun chance(p: Double) = if (t.calibrated) pct(p) else bands.getValue(band(p))
+    when (t.kind) {
+        "binary" -> {
+            val v = t.values[0].second
+            MetricRow(style, name, chance(v), v.toFloat(), series[key()], { open(key()) }, valueWidth = 64.dp)
+        }
+        "regression" -> MetricRow(style, name, f1(t.values[0].second), null, series[key()], { open(key()) })
+        "ordinal" -> {
+            val levels = ordinalLevels(t.values.map { it.second })
+            val k = levels.indices.maxBy { levels[it] }
+            val text = stringResource(R.string.std_level, k) + if (t.calibrated) SEP + pct(levels[k]) else ""
+            MetricRow(style, name, text, null, series[key()], { open(key()) }, valueWidth = null)
+        }
+        else -> {
+            Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            topShares(t.values).forEach { (k, v) ->
+                MetricRow(style, idLabel(k), chance(v), v.toFloat(), series[key(k)], { open(key(k)) }, valueWidth = 64.dp)
+            }
+        }
     }
 }
 
