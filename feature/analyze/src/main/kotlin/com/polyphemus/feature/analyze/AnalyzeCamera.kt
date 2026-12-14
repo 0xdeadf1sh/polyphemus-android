@@ -200,6 +200,7 @@ fun AnalyzeCamera(
                                 selected = option == f,
                                 onClick = { framing = option },
                                 shape = SegmentedButtonDefaults.itemShape(i, framings.size),
+                                icon = {},
                             ) { Text(stringResource(framingLabel(option))) }
                         }
                     }
