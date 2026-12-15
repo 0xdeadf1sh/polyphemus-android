@@ -112,7 +112,7 @@ class AnalyzeSetupTest {
     private val script = ConcurrentHashMap<String, ConcurrentLinkedQueue<MockResponse>>()
     private val kv = ConcurrentHashMap<String, String>()
     private val tokens = InMemoryTokenStore()
-    private val pack = mapOf(
+    @Volatile private var pack = mapOf(
         "heads_packed.json" to javaClass.getResource("/face/heads_packed.json")!!.readBytes(),
         "heads_packed.hdr" to javaClass.getResource("/face/heads_packed.hdr")!!.readBytes(),
         "embedder_qat_int8.pte" to "not a real program".toByteArray(),
@@ -137,12 +137,15 @@ class AnalyzeSetupTest {
             others = otherLayouts
             listOf("cc.bin", "public.key").forEach { File(clientDir, it).writeText(it) }
             primaryLayout.copyTo(File(clientDir, "layout.txt"), overwrite = true)
+            File(clientDir, "rotations.txt").writeText(rotationIndices(primaryLayout).joinToString("\n"))
             listOf("cc.bin", "mult.key", "rot.key").forEach { File(serverDir, it).writeText("server $it ${System.nanoTime()}") }
             return byteArrayOf(7, 7, 7)
         }
         override fun encrypt(clientDir: File, layout: File, contract: String, x: DoubleArray) = ByteArray(0)
         override fun decrypt(clientDir: File, secretKey: ByteArray, ciphertext: ByteArray, outputs: Int) = DoubleArray(outputs)
-        override fun rotationIndices(layout: File) = IntArray(0)
+        /** A header's second line lists its rotations here. */
+        override fun rotationIndices(layout: File) =
+            layout.readLines().getOrNull(1).orEmpty().split(' ').mapNotNull { it.toIntOrNull() }.toIntArray()
     }
 
     private class XorSealer : Sealer {
@@ -410,12 +413,131 @@ class AnalyzeSetupTest {
         val first = ready(files)
         val packs = first.state.value.packs
         val pte = MessageDigest.getInstance("SHA-256").digest(pack.getValue("embedder_qat_int8.pte")).toHex()
-        assertEquals(listOf(InstalledPack("face", pack.values.sumOf { it.size.toLong() }, 224, 256, pte)), packs)
+        val fetched = packs.single().fetchedAt
+        assertTrue(System.currentTimeMillis() - fetched in -2_000L..60_000L)
+        assertEquals(listOf(InstalledPack("face", null, fetched, pack.values.sumOf { it.size.toLong() }, 224, 256, pte)), packs)
 
         val offline = controller(files, FakeFhe(), offline = true)
         until("the packs") { offline.state.value.packs == packs }
         offline.wipeLocal()
         assertEquals(emptyList<InstalledPack>(), offline.state.value.packs)
+    }
+
+    private fun serve(vararg changed: Pair<String, ByteArray>) {
+        pack = pack + changed
+    }
+
+    /** The face header with one more rotation than the key set was made for. */
+    private fun wider() = "heads_packed.hdr" to
+        (String(pack.getValue("heads_packed.hdr")).lines().first() + "\n1 2 999\n").toByteArray()
+
+    @Test
+    fun `an update is offered after a check and downloads only what changed`() = runBlocking {
+        val files = AnalyzeFiles(tmp.newFolder())
+        val c = ready(files)
+        assertEquals(emptySet<String>(), c.state.value.updates)
+        serve("embedder_qat_int8.pte" to "newer".toByteArray(), "version" to "2026.12.15\n".toByteArray())
+        c.checkUpdates()
+        c.awaitIdle()
+        assertEquals(setOf("face"), c.state.value.updates)
+        assertNull(c.state.value.packs.single().version)
+        assertFalse(seen.any { it.startsWith("GET /v1/models/face/") })
+
+        c.updatePack("face")
+        c.awaitIdle()
+        val s = c.state.value
+        assertNull(s.error)
+        assertEquals(emptySet<String>(), s.updates)
+        assertEquals("2026.12.15", s.packs.single().version)
+        assertEquals("newer", File(files.modelDir("face"), "embedder_qat_int8.pte").readText())
+        assertEquals(2, seen.count { it.startsWith("GET /v1/models/face/") })
+        assertFalse(File(files.modelDir("face"), "next").exists())
+        assertEquals(Keys.READY, s.keys)
+        assertFalse(s.askKeySync)
+    }
+
+    @Test
+    fun `an update that breaks off leaves the old pack whole and resumes`() = runBlocking {
+        val files = AnalyzeFiles(tmp.newFolder())
+        val c = ready(files)
+        val before = c.state.value.packs
+        serve("embedder_qat_int8.pte" to "newer".toByteArray(), "version" to "2026.12.15".toByteArray())
+        enqueue("GET /v1/models/face/version", err(404, "not_found"))
+        c.updatePack("face")
+        c.awaitIdle()
+        assertNotNull(c.state.value.error)
+        assertEquals(before, c.state.value.packs)
+        assertEquals("not a real program", File(files.modelDir("face"), "embedder_qat_int8.pte").readText())
+        seen.clear()
+        c.updatePack("face")
+        c.awaitIdle()
+        assertEquals(listOf("GET /v1/models/face/version"), seen.filter { it.startsWith("GET /v1/models/face/") })
+        assertEquals("2026.12.15", c.state.value.packs.single().version)
+    }
+
+    @Test
+    fun `an update the keys do not cover asks for a sync, which makes new keys`() = runBlocking {
+        val files = AnalyzeFiles(tmp.newFolder())
+        val fhe = FakeFhe()
+        val c = ready(files, fhe)
+        val old = files.keysId
+        serve(wider())
+        c.updatePack("face")
+        c.awaitIdle()
+        assertTrue(c.state.value.askKeySync)
+        assertEquals(Keys.LOCAL, c.state.value.keys)
+        c.refresh()
+        c.awaitIdle()
+        assertEquals("the server's ready set does not bring the old keys back", Keys.LOCAL, c.state.value.keys)
+        assertEquals(1, fhe.keygens)
+
+        c.syncKeys()
+        c.awaitIdle()
+        assertNull(c.state.value.error)
+        assertEquals(Keys.READY, c.state.value.keys)
+        assertFalse(c.state.value.askKeySync)
+        assertEquals(2, fhe.keygens)
+        assertNotEquals(old, files.keysId)
+    }
+
+    @Test
+    fun `a skipped key sync is not asked again and setup still makes new keys`() = runBlocking {
+        val files = AnalyzeFiles(tmp.newFolder())
+        val fhe = FakeFhe()
+        val c = ready(files, fhe)
+        serve(wider())
+        c.updatePack("face")
+        c.awaitIdle()
+        c.skipKeySync()
+        until("the skip") { !files.askKeySync }
+        c.refresh()
+        c.awaitIdle()
+        assertFalse(c.state.value.askKeySync)
+        assertEquals(Keys.LOCAL, c.state.value.keys)
+        assertEquals(1, fhe.keygens)
+        c.setup()
+        c.awaitIdle()
+        assertEquals(Keys.READY, c.state.value.keys)
+        assertEquals(2, fhe.keygens)
+    }
+
+    @Test
+    fun `keys the server dropped ask for a sync`() = runBlocking {
+        val c = ready(AnalyzeFiles(tmp.newFolder()))
+        serverDropsKeys()
+        c.refresh()
+        c.awaitIdle()
+        assertTrue(c.state.value.askKeySync)
+    }
+
+    @Test
+    fun `a check without a code says so`() = runBlocking {
+        tokens.remove(AnalyzeKeys.TOKEN_ID)
+        val c = controller(AnalyzeFiles(tmp.newFolder()), FakeFhe())
+        c.awaitIdle()
+        c.checkUpdates()
+        c.awaitIdle()
+        assertEquals(Fail.SIGNED_OUT, c.state.value.error?.kind)
     }
 
     @Test

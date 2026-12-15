@@ -20,6 +20,10 @@
     <string name="models_tab_embedding">Embedding</string>
     <string name="models_embedding_empty">Téléchargés à la configuration du serveur d\'analyse</string>
     <string name="models_embedding_dim">%1$d dim.</string>
+    <string name="models_embedding_version">Version %1$s</string>
+    <string name="models_embedding_fetched">téléchargé %1$s</string>
+    <string name="models_embedding_current">À jour</string>
+    <string name="models_update">Mettre à jour</string>
     <string name="models_forecasting_needs_diabetic">Activez le mode diabète dans Réglages pour utiliser ces modèles</string>
     <string name="models_download">Télécharger</string>
     <string name="models_sync">Synchroniser</string>

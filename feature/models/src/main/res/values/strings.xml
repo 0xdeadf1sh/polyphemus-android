@@ -19,6 +19,10 @@
     <string name="models_tab_embedding">Embedding</string>
     <string name="models_embedding_empty">Downloaded during analysis server setup</string>
     <string name="models_embedding_dim">%1$d dims</string>
+    <string name="models_embedding_version">Version %1$s</string>
+    <string name="models_embedding_fetched">fetched %1$s</string>
+    <string name="models_embedding_current">Up to date</string>
+    <string name="models_update">Update</string>
     <string name="models_forecasting_needs_diabetic">Enable diabetes mode in Settings to use these models</string>
     <string name="models_download">Download</string>
     <string name="models_sync">Sync</string>

@@ -167,7 +167,21 @@ private fun LevelPicker(state: AnalyzeState, enabled: Boolean, onPick: (String) 
     }
 }
 
-/** Evaluation-key upload in MB: ~160 MB at ring 16,384, linear in the ring dimension. */
+/** Asks once when the uploaded keys stopped being usable; an outside tap answers nothing. */
+@Composable
+fun KeySyncDialog(state: AnalyzeState, onSync: () -> Unit, onSkip: () -> Unit) {
+    if (!state.askKeySync || state.busy) return
+    val mb = uploadMb(state.levels.firstOrNull { it.id == state.level })
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text(stringResource(R.string.analyze_key_sync_title)) },
+        text = { Text(stringResource(R.string.analyze_key_sync_body, mb)) },
+        confirmButton = { TextButton(onClick = onSync) { Text(stringResource(R.string.analyze_key_sync)) } },
+        dismissButton = { TextButton(onClick = onSkip) { Text(stringResource(R.string.analyze_key_sync_skip)) } },
+    )
+}
+
+/** Evaluation-key upload in MB:~160 MB at ring 16,384, linear in the ring dimension. */
 private fun uploadMb(s: ParamSetInfo?): Int = ((s?.ringDim?.takeIf { it > 0 } ?: 16_384) / 16_384.0 * 160).toInt()
 
 /** Progress with its cancel, then the error lines. */
@@ -186,7 +200,7 @@ internal fun StatusLines(state: AnalyzeState, onCancel: () -> Unit, hideOrigin: 
 internal fun ErrorLine(text: String) = Text(text, color = MaterialTheme.colorScheme.error)
 
 @Composable
-internal fun failLine(e: Failure): String {
+fun failLine(e: Failure): String {
     val wait = e.retryAfterS
     if (e.kind == Fail.COOLDOWN && wait != null) {
         return stringResource(R.string.analyze_fail_cooldown, ceil(wait / 60.0).toInt().coerceAtLeast(1))
@@ -264,7 +278,7 @@ private fun ProgressLine(p: Progress, onCancel: () -> Unit) {
 internal fun charged(p: Progress) = p.step == Step.QUEUED || p.step == Step.EVALUATING || p.step == Step.DECRYPTING
 
 @Composable
-internal fun progressText(p: Progress): String {
+fun progressText(p: Progress): String {
     val label = when (p.step) {
         Step.CONNECTING -> stringResource(R.string.analyze_step_connecting)
         Step.WAIT_WIFI -> stringResource(R.string.analyze_step_wifi)

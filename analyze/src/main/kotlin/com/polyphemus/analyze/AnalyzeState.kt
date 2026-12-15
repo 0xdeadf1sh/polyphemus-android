@@ -54,6 +54,10 @@ data class AnalyzeState(
     val models: List<ModelState> = emptyList(),
     /** Read from disk, so known without the server. */
     val packs: List<InstalledPack> = emptyList(),
+    /** Ids of [packs] that differ from the manifest last read. */
+    val updates: Set<String> = emptySet(),
+    /** The uploaded keys stopped being usable; cleared by a sync or a skip. */
+    val askKeySync: Boolean = false,
     /** The face model's revealable groups, once its metadata is on the phone. */
     val revealable: List<String> = emptyList(),
     /** Charged jobs whose results are not yet collected. */

@@ -207,6 +207,10 @@
     <string name="analyze_res_entered">Entered</string>
     <string name="analyze_res_output">Model output</string>
     <string name="analyze_keys_ready">Keys ready</string>
+    <string name="analyze_key_sync_title">Sync keys?</string>
+    <string name="analyze_key_sync_body">The uploaded keys no longer work. Analysis needs new ones: keygen, ~%1$d MB upload</string>
+    <string name="analyze_key_sync">Sync</string>
+    <string name="analyze_key_sync_skip">Skip</string>
     <string name="captures_analyze">Analyze</string>
     <string name="captures_empty">No captures</string>
     <string name="captures_selected">%1$d selected</string>

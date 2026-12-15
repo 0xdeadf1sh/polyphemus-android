@@ -161,7 +161,10 @@ import com.polyphemus.feature.analyze.CapturesScreen
 import com.polyphemus.feature.analyze.PolyphemusAccount
 import com.polyphemus.analyze.Fail
 import com.polyphemus.feature.analyze.failLabel
+import com.polyphemus.feature.analyze.failLine
 import com.polyphemus.feature.analyze.modelText
+import com.polyphemus.feature.analyze.progressText
+import com.polyphemus.feature.analyze.KeySyncDialog
 import com.polyphemus.feature.twin.IntroActions
 import com.polyphemus.feature.twin.IntroLink
 import com.polyphemus.feature.twin.IntroState
@@ -219,6 +222,7 @@ import com.polyphemus.feature.models.LoraPanel
 import com.polyphemus.feature.models.ModelsScreen
 import com.polyphemus.feature.models.Catalog
 import com.polyphemus.feature.models.EmbedderRow
+import com.polyphemus.feature.models.EmbedderSync
 import com.polyphemus.core.model.CgEga
 import com.polyphemus.core.model.BandCalibration
 import com.polyphemus.core.model.BandCalibrationOutcome
@@ -1649,6 +1653,7 @@ private fun PolyphemusNavHost(
                     setFill = container::setAnalyzeFillFromLast,
                 ),
             )
+            KeySyncDialog(state, onSync = ctl::syncKeys, onSkip = ctl::skipKeySync)
         }
         composable(REPORTS_ROUTE) {
             val data = rememberReportData(rememberReports(container)) ?: return@composable
@@ -1921,7 +1926,10 @@ private fun PolyphemusNavHost(
             val comparison by container.comparison.collectAsState()
             val diabetic by container.settingsStore.diabeticMode.collectAsState(null)
             val hf by container.hfCatalog.state.collectAsState()
-            val analyze by container.analyzeController.state.collectAsState()
+            val ctl = container.analyzeController
+            val analyze by ctl.state.collectAsState()
+            // An error is shown here only after something was asked for here.
+            var asked by remember { mutableStateOf(false) }
             val isDiabetic = diabetic ?: return@composable
             // Disk only: Hugging Face is reached on Sync alone.
             LaunchedEffect(Unit) { container.hfCatalog.load() }
@@ -1949,8 +1957,24 @@ private fun PolyphemusNavHost(
                 onOpen = { id -> navController.navigate("models/$id") },
                 onOpenAdapters = { id -> navController.navigate("models/$id/lora") },
                 onDelete = { id -> scope.launch { container.removeModel(id) } },
-                embedders = analyze.packs.map { EmbedderRow(stringResource(modelText(it.id)), it.bytes, it.side, it.dim, it.sha256) },
+                embedders = analyze.packs.map {
+                    EmbedderRow(
+                        it.id, stringResource(modelText(it.id)), it.version, it.fetchedAt, it.id in analyze.updates,
+                        it.bytes, it.side, it.dim, it.sha256,
+                    )
+                },
+                embedderSync = EmbedderSync(
+                    busy = analyze.busy,
+                    step = analyze.progress?.let { progressText(it) },
+                    fraction = analyze.progress?.takeIf { it.total > 0 }?.let { (it.done.toFloat() / it.total).coerceIn(0f, 1f) },
+                    error = analyze.error?.takeIf { asked && !analyze.busy }?.let { failLine(it) },
+                    current = asked && !analyze.busy && analyze.error == null && analyze.updates.isEmpty(),
+                ),
+                onSyncEmbedders = { asked = true; ctl.checkUpdates() },
+                onUpdateEmbedder = { id -> asked = true; ctl.updatePack(id) },
+                onCancelEmbedders = ctl::cancel,
             )
+            KeySyncDialog(analyze, onSync = { asked = true; ctl.syncKeys() }, onSkip = ctl::skipKeySync)
         }
         composable("models/{modelId}") { entry ->
             val modelId = entry.arguments?.getString("modelId") ?: return@composable
@@ -2875,6 +2899,7 @@ private fun PolyphemusNavHost(
                     )
                 },
             )
+            KeySyncDialog(state, onSync = ctl::syncKeys, onSkip = ctl::skipKeySync)
         }
         composable("settings/trackers") {
             val on by container.trackers.collectAsState(null)

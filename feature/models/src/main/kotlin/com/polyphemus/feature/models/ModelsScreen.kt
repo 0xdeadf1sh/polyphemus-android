@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -57,6 +59,10 @@ import com.polyphemus.core.model.ModelPrediction
 import com.polyphemus.core.model.RunningModel
 import com.polyphemus.core.design.label
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun ModelsScreen(
@@ -80,6 +86,10 @@ fun ModelsScreen(
     onSync: () -> Unit = {},
     onSyncFoundation: () -> Unit = {},
     embedders: List<EmbedderRow> = emptyList(),
+    embedderSync: EmbedderSync = EmbedderSync(),
+    onSyncEmbedders: () -> Unit = {},
+    onUpdateEmbedder: (String) -> Unit = {},
+    onCancelEmbedders: () -> Unit = {},
 ) {
     val haptics = rememberPolyphemusHaptics()
     var tab by rememberSaveable { mutableStateOf(if (diabetic) ModelsTab.FORECASTING else ModelsTab.FOUNDATION) }
@@ -101,7 +111,9 @@ fun ModelsScreen(
                     actions = listOf(EmptyAction(stringResource(R.string.models_sync), onSyncFoundation)),
                 )
             }
-            tab == ModelsTab.EMBEDDING -> EmbeddingModels(embedders)
+            tab == ModelsTab.EMBEDDING -> EmbeddingModels(
+                embedders, embedderSync, onSyncEmbedders, onUpdateEmbedder, onCancelEmbedders,
+            )
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
                 zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
@@ -119,7 +131,13 @@ enum class ModelsTab(@StringRes val label: Int) {
 
 /** A photo embedder downloaded from the analysis server. */
 data class EmbedderRow(
+    val id: String,
     val name: String,
+    /** Null when the server gave none. */
+    val version: String?,
+    val fetchedAt: Long,
+    /** The server holds other files for it. */
+    val update: Boolean,
     val bytes: Long,
     /** Input side in pixels; null when unknown. */
     val side: Int?,
@@ -127,17 +145,78 @@ data class EmbedderRow(
     val sha256: String,
 )
 
+/** The analysis server operation under way, or how the last one asked for here ended. */
+data class EmbedderSync(
+    val busy: Boolean = false,
+    val step: String? = null,
+    /** Null while the step has no measurable length. */
+    val fraction: Float? = null,
+    val error: String? = null,
+    /** A sync ended and found no update. */
+    val current: Boolean = false,
+)
+
 @Composable
-private fun EmbeddingModels(embedders: List<EmbedderRow>) {
+private fun EmbeddingModels(
+    embedders: List<EmbedderRow>,
+    sync: EmbedderSync,
+    onSync: () -> Unit,
+    onUpdate: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
     if (embedders.isEmpty()) {
         EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_embedding_empty))
         return
     }
     val listState = rememberLazyListState()
+    val haptics = rememberPolyphemusHaptics()
+    val locale = LocalConfiguration.current.locales[0]
+    val date = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp).fadingEdges(listState), state = listState) {
-        items(embedders, key = { it.name }) { e ->
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                SyncButton(sync.busy, onSync)
+                if (sync.current) {
+                    Text(stringResource(R.string.models_embedding_current), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (sync.busy) {
+                sync.step?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                val fraction = sync.fraction
+                if (fraction != null) {
+                    LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = { haptics.perform(HapticEvent.Reject); onCancel() }) {
+                    Text(stringResource(R.string.models_cancel))
+                }
+            }
+            sync.error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            HorizontalDivider(Modifier.padding(top = 8.dp))
+        }
+        items(embedders, key = { it.id }) { e ->
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Text(e.name, style = MaterialTheme.typography.bodyLarge)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(e.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    if (e.update) {
+                        OutlinedButton(
+                            onClick = { haptics.perform(HapticEvent.Tap); onUpdate(e.id) },
+                            enabled = !sync.busy,
+                        ) { Text(stringResource(R.string.models_update)) }
+                    }
+                }
+                val day = Instant.ofEpochMilli(e.fetchedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                Text(
+                    listOfNotNull(
+                        e.version?.let { stringResource(R.string.models_embedding_version, it) },
+                        stringResource(R.string.models_embedding_fetched, date.format(day)),
+                    ).joinToString(" | "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(
                     listOfNotNull(
                         fmtBytes(e.bytes),

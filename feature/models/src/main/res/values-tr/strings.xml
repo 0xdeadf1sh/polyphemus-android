@@ -18,6 +18,10 @@
     <string name="models_tab_embedding">Embedding</string>
     <string name="models_embedding_empty">Analiz sunucusu kurulurken indirilir</string>
     <string name="models_embedding_dim">%1$d boyut</string>
+    <string name="models_embedding_version">Sürüm %1$s</string>
+    <string name="models_embedding_fetched">indirildi %1$s</string>
+    <string name="models_embedding_current">Güncel</string>
+    <string name="models_update">Güncelle</string>
     <string name="models_forecasting_needs_diabetic">Bu modelleri kullanmak için Ayarlar\'da diyabet modunu açın</string>
     <string name="models_download">İndir</string>
     <string name="models_sync">Eşitle</string>

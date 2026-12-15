@@ -207,6 +207,10 @@
     <string name="analyze_res_entered">Girilen</string>
     <string name="analyze_res_output">Model çıktısı</string>
     <string name="analyze_keys_ready">Anahtarlar hazır</string>
+    <string name="analyze_key_sync_title">Anahtarlar eşitlensin mi?</string>
+    <string name="analyze_key_sync_body">Yüklenen anahtarlar artık geçersiz. Analiz için yenileri gerekli: üretim, ~%1$d MB yükleme</string>
+    <string name="analyze_key_sync">Eşitle</string>
+    <string name="analyze_key_sync_skip">Atla</string>
     <string name="captures_analyze">Analiz et</string>
     <string name="captures_empty">Çekim yok</string>
     <string name="captures_selected">%1$d seçildi</string>

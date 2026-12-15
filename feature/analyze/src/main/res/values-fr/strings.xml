@@ -207,6 +207,10 @@
     <string name="analyze_res_entered">Saisi</string>
     <string name="analyze_res_output">Sortie du modèle</string>
     <string name="analyze_keys_ready">Clés prêtes</string>
+    <string name="analyze_key_sync_title">Synchroniser les clés ?</string>
+    <string name="analyze_key_sync_body">Les clés envoyées ne sont plus valables. L\'analyse en exige de nouvelles : génération, envoi ~%1$d Mo</string>
+    <string name="analyze_key_sync">Synchroniser</string>
+    <string name="analyze_key_sync_skip">Ignorer</string>
     <string name="captures_analyze">Analyser</string>
     <string name="captures_empty">Aucune photo</string>
     <string name="captures_selected">%1$d sélectionnées</string>

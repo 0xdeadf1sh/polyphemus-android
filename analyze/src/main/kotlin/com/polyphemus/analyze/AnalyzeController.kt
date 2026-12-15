@@ -5,6 +5,7 @@ import com.polyphemus.analyze.client.BoundToken
 import com.polyphemus.analyze.client.IntegrityException
 import com.polyphemus.analyze.client.Me
 import com.polyphemus.analyze.client.ModelEntry
+import com.polyphemus.analyze.client.ModelFile
 import com.polyphemus.analyze.client.ParamSetInfo
 import com.polyphemus.analyze.client.PolyphemusApi
 import com.polyphemus.analyze.client.RefusedException
@@ -144,6 +145,26 @@ class AnalyzeController(
 
     fun redeem(code: String) = launchOp { redeemNow(code) }
 
+    /** Reads the manifest, which names the packs that have an update. */
+    fun checkUpdates() = launchOp { refreshRemote() ?: throw Refusal(Fail.SIGNED_OUT) }
+
+    fun updatePack(id: String) = launchOp {
+        refreshRemote() ?: throw Refusal(Fail.SIGNED_OUT)
+        ensurePack(manifest.firstOrNull { it.id == id && it.available } ?: throw Refusal(Fail.UNAVAILABLE))
+    }
+
+    /** A new key set in place of one that stopped being usable. */
+    fun syncKeys() = launchOp {
+        files.keySyncAnswered()
+        publishLocal()
+        setupNow()
+    }
+
+    fun skipKeySync() {
+        _state.update { it.copy(askKeySync = false) }
+        scope.launch { lock.withLock { files.keySyncAnswered() } }
+    }
+
     /** Pack downloads, key generation, key upload (missing parts only) and commit. */
     fun setup() = launchOp { setupNow() }
 
@@ -171,7 +192,8 @@ class AnalyzeController(
         for (e in manifest.filter { it.available }) ensurePack(e)
         if (files.hasKeySet() && !sealer.hasKey()) markLost("keystore entry missing")
         val want = wantedLevel()
-        if (files.hasKeySet() && files.isCommitted && files.paramSet == want) return
+        val covers = keysCover()
+        if (files.hasKeySet() && files.isCommitted && files.paramSet == want && covers) return
         if (files.commitUnanswered && me?.hasKeysId == false) {
             // An older server names no key set, so the unanswered commit cannot be checked.
             live()
@@ -179,7 +201,7 @@ class AnalyzeController(
             files.commitUnanswered = false
         }
         val lost = !files.isCommitted && (AnalyzeFiles.PARTS - files.uploadedParts()).isNotEmpty() && !files.serverPartsPresent()
-        if (!files.hasKeySet() || lost || files.paramSet != want) keygen(want)
+        if (!files.hasKeySet() || lost || files.paramSet != want || !covers) keygen(want)
         val set = files.paramSet ?: throw Refusal(Fail.INTERNAL, "key set has no parameter set")
         publishLocal()
         var attempt = 0
@@ -248,11 +270,20 @@ class AnalyzeController(
         live()
         files.isCommitted = false
         files.clearUploaded()
+        files.markStale()
+    }
+
+    /** Whether the key set holds every rotation the packs on the phone need. */
+    private fun keysCover(): Boolean {
+        val have = files.keyRotations() ?: return true
+        return PolyphemusApi.MODEL_IDS.map { File(files.modelDir(it), "heads_packed.hdr") }.filter { it.isFile }
+            .all { hdr -> runCatching { fhe.rotationIndices(hdr).all { it in have } }.getOrDefault(true) }
     }
 
     private fun markCommitted() {
         live()
         files.isCommitted = true
+        files.keySyncAnswered()
         files.keyInfo?.let { if (it.committedAt == null) files.keyInfo = it.copy(committedAt = clock()) }
         files.dropServerParts()
     }
@@ -261,7 +292,7 @@ class AnalyzeController(
     fun runFace(photo: Photo, cov: FaceCovariates, capture: String = "") = launchOp {
         requireFhe()
         val entry = runnable("face")
-        val dir = ensurePack(entry)
+        val dir = runnablePack(entry)
         val metaText = File(dir, "heads_packed.json").readText()
         val meta = FaceMeta.parse(metaText)
         val pte = File(dir, meta.embedderFile)
@@ -284,7 +315,7 @@ class AnalyzeController(
         requireFhe()
         val model = SpecialistModel.of(id) ?: throw Refusal(Fail.UNAVAILABLE)
         val entry = runnable(id)
-        val dir = ensurePack(entry)
+        val dir = runnablePack(entry)
         val metaText = File(dir, "heads_packed.json").readText()
         val meta = SpecialistMeta.parse(metaText)
         SpecialistMath.checkLayout(model, meta)
@@ -439,7 +470,7 @@ class AnalyzeController(
         val other = me.keys == "ready" && me.keysId != null && me.keysId != local
         when {
             files.isCommitted && (me.keys != "ready" || other) -> uncommit()
-            !files.isCommitted && ours && files.hasKeySet() && !files.keysLost -> markCommitted()
+            !files.isCommitted && ours && files.hasKeySet() && !files.keysLost && keysCover() -> markCommitted()
             me.keys == "none" && !files.isCommitted && files.uploadedParts().isNotEmpty() -> {
                 files.clearUploaded()
                 files.commitUnanswered = false
@@ -500,6 +531,7 @@ class AnalyzeController(
         }.getOrDefault(emptyList())
         val pending = runCatching { files.pendingJobs().size }.getOrDefault(0)
         val packs = installedPacks()
+        val updates = manifest.filter { e -> e.available && packs.any { it.id == e.id } && staleFiles(e).isNotEmpty() }
         val levels = offeredLevels()
         val level = settings.paramSet()?.takeIf { id -> levels.any { it.id == id } } ?: levels.firstOrNull()?.id
         _state.update {
@@ -511,6 +543,8 @@ class AnalyzeController(
                 uploaded = files.uploadedParts(),
                 models = models,
                 packs = packs,
+                updates = updates.map { e -> e.id }.toSet(),
+                askKeySync = files.askKeySync && files.hasKeySet() && !files.keysLost,
                 revealable = revealable,
                 pending = pending,
                 keysId = files.keysId.takeIf { files.hasKeySet() },
@@ -581,28 +615,42 @@ class AnalyzeController(
         if (waited) progress(Step.CONNECTING)
     }
 
-    /** Downloads whichever of [e]'s files are missing or differ from the manifest. */
+    /** [e]'s files that are missing on the phone or differ from the manifest. */
+    private fun staleFiles(e: ModelEntry): List<ModelFile> {
+        val have = files.verified(e.id)
+        return e.files.filter { f -> have[f.name] != f.sha256 || !File(files.modelDir(e.id), f.name).isFile }
+    }
+
+    /** Downloads [e]'s stale files aside, then swaps them in together: a pack is never mixed. */
     private suspend fun ensurePack(e: ModelEntry): File {
         val dir = files.modelDir(e.id)
-        val have = files.verified(e.id)
-        val stale = e.files.filter { f -> have[f.name] != f.sha256 || !File(dir, f.name).isFile }
+        val stale = staleFiles(e)
         if (stale.isEmpty()) return dir
-        val keep = have.filterKeys { k -> e.files.any { it.name == k && it.sha256 == have[k] } }.toMutableMap()
+        val next = File(dir, AnalyzeFiles.NEXT)
         for (f in stale) {
+            val dest = File(next, f.name)
+            // Left by an interrupted download of the same file.
+            if (dest.isFile && KeyInfo.sha256(dest) == f.sha256) continue
             awaitUnmetered()
             live()
-            dir.mkdirs()
             progress(Step.DOWNLOAD, 0, f.size)
-            api.download(e.id, f, File(dir, f.name)) { n, t -> progress(Step.DOWNLOAD, n, t) }
-            keep[f.name] = f.sha256
-            live()
-            files.setVerified(e.id, keep)
-            val packs = installedPacks()
-            _state.update { it.copy(packs = packs) }
+            api.download(e.id, f, dest) { n, t -> progress(Step.DOWNLOAD, n, t) }
         }
-        dir.listFiles()?.filter { it.name != AnalyzeFiles.VERIFIED &&e.files.none { f -> f.name == it.name } }?.forEach { it.delete() }
+        live()
+        for (f in stale) {
+            if (!File(next, f.name).renameTo(File(dir, f.name))) throw IOException("cannot rename ${f.name}")
+        }
+        files.setVerified(e.id, e.files.associate { it.name to it.sha256 })
+        val names = e.files.map { it.name } + AnalyzeFiles.VERIFIED
+        dir.listFiles()?.filter { it.name !in names }?.forEach { it.deleteRecursively() }
+        if (files.isCommitted && !keysCover()) uncommit()
+        publishLocal()
         return dir
     }
+
+    /** [ensurePack] before a job; an update may have outgrown the key set. */
+    private suspend fun runnablePack(e: ModelEntry): File =
+        ensurePack(e).also { if (!files.isCommitted) throw Refusal(Fail.NO_KEYS) }
 
     private suspend fun uploadMissing() {
         for (part in AnalyzeFiles.PARTS - files.uploadedParts()) {

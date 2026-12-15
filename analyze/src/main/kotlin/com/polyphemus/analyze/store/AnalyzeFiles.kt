@@ -19,6 +19,7 @@ class AnalyzeFiles(val root: File) {
     private val unansweredFile = File(server, "unanswered")
     private val keyInfoFile = File(client, "info.json")
     private val paramSetFile = File(client, "param_set")
+    private val staleFile = File(client, "stale")
 
     /** Lives in [client], so it goes with the key set. */
     var keyInfo: KeyInfo?
@@ -102,8 +103,24 @@ class AnalyzeFiles(val root: File) {
             if (v) writeAtomic(lost, "1".toByteArray()) else lost.delete()
         }
 
+    /** A committed key set stopped being usable and the user has not yet answered the prompt. */
+    val askKeySync: Boolean
+        get() = runCatching { staleFile.readText() }.getOrNull() == "ask"
+
+    fun markStale() = writeAtomic(staleFile, "ask".toByteArray())
+
+    fun keySyncAnswered() {
+        staleFile.delete()
+    }
+
+    /** Rotations the key set was made for, as the native keygen lists them; null when unlisted. */
+    fun keyRotations(): Set<Int>? = runCatching {
+        File(client, "rotations.txt").readLines().filter { it.isNotBlank() }.map { it.trim().toInt() }.toSet()
+    }.getOrNull()
+
     /** Server-side state belongs to one token; a new token starts without it. */
     fun resetTokenState() {
+        keySyncAnswered()
         clearUploaded()
         isCommitted = false
         commitUnanswered = false
@@ -163,6 +180,8 @@ class AnalyzeFiles(val root: File) {
     companion object {
         val PARTS = listOf("cc", "mult", "rot")
         const val VERIFIED = "verified"
+        const val VERSION = "version"
+        const val NEXT = "next"
 
         /** What every pack of [id] holds beside its `.pte`. */
         fun packFiles(id: String): List<String> =
