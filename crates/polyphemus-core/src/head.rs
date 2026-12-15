@@ -97,11 +97,13 @@ pub struct HeadModel {
     l0: Linear,
     l1: Linear,
     l2: Linear,
-    /// (P·S, P+1) row-major: horizon steps from the last P+1 patch states (INFERENCE.md §8.2).
+    /// (P·S, P+L+1) row-major: horizon steps from the last P+L+1 patch states (INFERENCE.md §8.2).
     step_weight: Vec<f64>,
     /// (P·PATCH_SIZE, 6) row-major, as shipped: the §8.1 fan's learned per-level growth.
     spread_growth: Vec<f64>,
     n_horizon: usize,
+    /// P+L+1: the last context patch, the horizon, then the lookahead.
+    n_nodes: usize,
     d_model: usize,
     hidden: usize,
     lora: Mutex<Option<Lora>>,
@@ -209,13 +211,16 @@ impl HeadModel {
             .find(|(n, _, _)| n == "step_weight")
             .map(|(_, _, s)| s.clone())
             .unwrap_or_default();
-        let n_horizon = match sw_shape.as_slice() {
-            [rows, cols] if *cols > 1 && *rows as usize == (*cols as usize - 1) * PATCH_SIZE => {
-                *cols as usize - 1
+        // Every extent is >= 1 here: an empty shape was refused above.
+        let (n_horizon, n_nodes) = match sw_shape.as_slice() {
+            &[rows, cols]
+                if rows as usize % PATCH_SIZE == 0 && cols as usize > rows as usize / PATCH_SIZE =>
+            {
+                (rows as usize / PATCH_SIZE, cols as usize)
             }
             _ => {
                 return Err(CoreError::Decode {
-                    reason: format!("step_weight shaped {sw_shape:?}, want (P*{PATCH_SIZE}, P+1)"),
+                    reason: format!("step_weight shaped {sw_shape:?}, want (P*{PATCH_SIZE}, P+L+1)"),
                 })
             }
         };
@@ -247,6 +252,7 @@ impl HeadModel {
             step_weight: take("step_weight")?,
             spread_growth,
             n_horizon,
+            n_nodes,
             d_model: d,
             hidden: h,
             lora: Mutex::new(None),
@@ -288,10 +294,9 @@ impl HeadModel {
         self.n_horizon as i32
     }
 
-    /// hidden (T, d_model) → (P·PATCH_SIZE, d_model) fp64: `step_weight · hidden[T−P−1:]`.
+    /// hidden (T, d_model) → (P·PATCH_SIZE, d_model) fp64: `step_weight · hidden[T−P−L−1:]`.
     pub fn step_states(&self, hidden: Vec<f32>) -> Result<Vec<f64>, CoreError> {
-        let (d, p) = (self.d_model, self.n_horizon);
-        let n_nodes = p + 1;
+        let (d, p, n_nodes) = (self.d_model, self.n_horizon, self.n_nodes);
         if hidden.is_empty() || hidden.len() % d != 0 || hidden.len() / d < n_nodes {
             return Err(CoreError::Internal {
                 reason: format!(
@@ -1840,7 +1845,7 @@ mod tests {
             ("l1.bias", vec![hidden as i32]),
             ("l2.weight", vec![out_dim as i32, hidden as i32]),
             ("l2.bias", vec![out_dim as i32]),
-            ("step_weight", vec![4 * PATCH_SIZE as i32, 5]),
+            ("step_weight", vec![4 * PATCH_SIZE as i32, 7]),
             ("spread_growth", vec![4 * PATCH_SIZE as i32, 2 * N_SPREADS as i32]),
         ];
         let mut bytes = Vec::new();
@@ -1910,7 +1915,7 @@ mod tests {
         let mut bad = spec.clone();
         bad.sha256 = "0".repeat(64);
         let bytes =
-            vec![0u8; 4 * (6 * 8 + 6 + 6 * 6 + 6 + N_QUANTILES * 6 + N_QUANTILES + 24 * 5)];
+            vec![0u8; 4 * (6 * 8 + 6 + 6 * 6 + 6 + N_QUANTILES * 6 + N_QUANTILES + 24 * 7)];
         assert!(HeadModel::parse(bytes.clone(), bad).is_err(), "digest must be checked");
         let mut short = spec.clone();
         short.tensors.pop();

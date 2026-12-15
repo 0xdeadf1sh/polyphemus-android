@@ -612,8 +612,7 @@ class InferenceController(
         // Captured under the lock, re-checked pre-forward: a refresh can close it mid-replay.
         val entry = cycleMutex.withLock { entryLocked(modelId) } ?: error("model $modelId is not installed")
         val desc = entry.bundle.descriptor
-        val predSteps = predSteps(desc)
-        val shape = loraSpanShape(desc.minContextPatches, desc.patchSize, predSteps)
+        val shape = loraSpanShape(desc.minContextPatches, desc.patchSize, predSteps(desc), desc.lookaheadPatches)
             ?: return LoraWindows(emptyList(), 0)
         val ctxSteps = shape.ctxSteps
         // Without the log no span can be shown free of events, so no window is admissible.
@@ -681,7 +680,7 @@ class InferenceController(
             val o = ctxFrom + ctxSteps
             val window = ch.slice(ctxFrom, o)
             // Doses that ACTUALLY happened are the window's plan, not a no-event baseline.
-            val ahead = ch.slice(o, o + predSteps)
+            val ahead = ch.slice(o, ctxFrom + shape.winLen)
             val gaps = gapPatchesOf(ctxSteps, desc.patchSize) { !g.target[ctxFrom + it].isNaN() }
             val gi = buildGraphInput(
                 desc, g.dense.mgdl.copyOfRange(ctxFrom, o), window, ahead, gaps, smoothingWindow(),
@@ -1337,11 +1336,10 @@ class InferenceController(
         source: FutureOverrideSource? = futureOverrides,
     ): ModelChannels? {
         val src = source ?: return null
-        val predSteps = predSteps(desc)
-        if (predSteps <= 0) return null
+        if (predSteps(desc) <= 0) return null
         val rollStartMs = series.gridStartMs + series.mgdl.size.toLong() * GRID_MS
         return runCatching {
-            src.overrides(rollStartMs, predSteps)
+            src.overrides(rollStartMs, announcedSteps(desc))
         }.getOrElse {
             Timber.tag(TAG).w(it, "future-override build failed; prediction zone falls back to no-dose baseline")
             null
@@ -1351,6 +1349,10 @@ class InferenceController(
     /** P·S, mirroring `RollingForecaster`. */
     private fun predSteps(desc: ModelDescriptor): Int =
         (desc.predictionHorizonHours * STEPS_PER_HOUR / desc.patchSize) * desc.patchSize
+
+    /** (P+L)·S: the horizon, then the lookahead, whose doses are announced as the horizon's are. */
+    private fun announcedSteps(desc: ModelDescriptor): Int =
+        predSteps(desc) + desc.lookaheadPatches * desc.patchSize
 
     /** Null [future], or a blind model, fills the pred zone with normalize(0). */
     private suspend fun buildGraphInput(
@@ -1362,9 +1364,9 @@ class InferenceController(
         smoothingWindow: Int,
     ): GraphInput =
         withContext(dispatchers.default) {
-            val predSteps = predSteps(desc)
+            val steps = announcedSteps(desc)
             val announced = future?.takeIf { !desc.blind }?.series(desc)?.map { s ->
-                List(predSteps) { s.getOrElse(it) { 0.0 } }
+                List(steps) { s.getOrElse(it) { 0.0 } }
             }
             native.buildGraphInput(
                 desc,

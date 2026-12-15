@@ -19,7 +19,7 @@ const LOG_RATIO_FLOOR: f64 = 1e-6;
 /// Per side of the median.
 const N_SPREADS: usize = 3;
 /// The only architecture this build decodes.
-const ARCH_VERSION: &str = "risk-v7";
+const ARCH_VERSION: &str = "risk-v8";
 /// SPEC/inference.md §8.1's spread growth: the head file's learned per-level table.
 const SPREAD_GROWTH: &str = "learned-step-table";
 /// The only `head.decoder` this build implements — the learned map of INFERENCE.md §8.2.
@@ -182,6 +182,8 @@ pub struct ModelDescriptor {
     /// Blocked-position fill, fp16-safe.
     pub neg_fill: f64,
     pub prediction_horizon_hours: i32,
+    /// L: masked patches after the horizon, never forecast (SPEC/inference.md §4).
+    pub lookahead_patches: i32,
     pub max_context_patches: i32,
     pub min_context_patches: i32,
     pub patch_size: i32,
@@ -189,7 +191,7 @@ pub struct ModelDescriptor {
     /// T: window left-padded into it so future patches sit at the right edge, matching RoPE.
     pub seq_len: i32,
     pub d_model: i32,
-    /// The architecture the checkpoint was trained under; only `risk-v7` decodes through here.
+    /// The architecture the checkpoint was trained under; only `risk-v8` decodes through here.
     pub arch_version: String,
     /// INFERENCE.md §5.
     pub kovatchev: KovatchevParams,
@@ -221,6 +223,11 @@ impl ModelDescriptor {
         }
         let per_hour = 60 / step_min;
         Ok((self.prediction_horizon_hours as i64 * per_hour) as usize)
+    }
+
+    /// P + L: the window's trailing block, all of it masked.
+    pub(crate) fn masked_patches(&self) -> Result<usize, CoreError> {
+        Ok(self.prediction_patches()? + self.lookahead_patches as usize)
     }
 }
 
@@ -352,6 +359,9 @@ struct GeometryDto {
     min_context_patches: i32,
     #[serde(rename = "MAX_CONTEXT_PATCHES")]
     max_context_patches: i32,
+    /// Optional here so that an older export is refused by its arch_version, not a parse error.
+    #[serde(rename = "LOOKAHEAD_PATCHES", default)]
+    lookahead_patches: Option<i32>,
     #[serde(rename = "D_MODEL")]
     d_model: i32,
 }
@@ -422,16 +432,24 @@ pub fn parse_descriptor(json: String) -> Result<ModelDescriptor, CoreError> {
             ),
         });
     }
-    // risk-v5 would decode finite and wrong: its masked set and step states were per span.
+    // An earlier one would decode finite and wrong: its trailing masked block was laid otherwise.
     if d.arch_version != ARCH_VERSION {
         return Err(CoreError::Decode {
             reason: format!(
-                "arch_version {:?} is not {ARCH_VERSION}; this build decodes the trailing-horizon \
-                 head and cannot run another architecture",
+                "arch_version {:?} is not {ARCH_VERSION}; this build decodes the horizon and \
+                 lookahead head and cannot run another architecture",
                 d.arch_version
             ),
         });
     }
+    let lookahead_patches = match d.geometry.lookahead_patches {
+        Some(l) if l >= 0 => l,
+        other => {
+            return Err(CoreError::Decode {
+                reason: format!("geometry LOOKAHEAD_PATCHES {other:?} must be present and >= 0"),
+            })
+        }
+    };
     if let Some(h) = &d.head {
         if h.decoder != HEAD_DECODER {
             return Err(CoreError::Decode {
@@ -488,6 +506,7 @@ pub fn parse_descriptor(json: String) -> Result<ModelDescriptor, CoreError> {
         spread_tie_beta: c.spread_tie_beta,
         neg_fill: c.neg_fill,
         prediction_horizon_hours: c.prediction_horizon_hours,
+        lookahead_patches,
         max_context_patches: g.max_context_patches,
         min_context_patches: g.min_context_patches,
         patch_size: g.patch_size,
@@ -509,14 +528,6 @@ pub fn parse_descriptor(json: String) -> Result<ModelDescriptor, CoreError> {
                 reason: format!("geometry {name} = {v} must be >= 1"),
             });
         }
-    }
-    if desc.seq_len < desc.max_context_patches {
-        return Err(CoreError::Decode {
-            reason: format!(
-                "seq_len {} cannot hold max_context_patches {}",
-                desc.seq_len, desc.max_context_patches
-            ),
-        });
     }
     if desc.patch_size != PATCH_SIZE as i32 {
         return Err(CoreError::Decode {
@@ -610,13 +621,32 @@ pub fn parse_descriptor(json: String) -> Result<ModelDescriptor, CoreError> {
             reason: format!("kovatchev transform is not total on [{}, {}]", k.bg_clamp_min, k.bg_clamp_max),
         });
     }
-    if desc.prediction_patches().is_err() {
+    let Ok(p) = desc.prediction_patches() else {
         return Err(CoreError::Decode {
             reason: format!(
                 "patch_size {} / prediction_horizon_hours {} does not tile the prediction hour",
                 desc.patch_size, desc.prediction_horizon_hours
             ),
         });
+    };
+    let (p, l) = (p as i64, desc.lookahead_patches as i64);
+    if desc.max_context_patches as i64 != desc.seq_len as i64 - p - l {
+        return Err(CoreError::Decode {
+            reason: format!(
+                "max_context_patches {} != T {} - {p} horizon - {l} lookahead patches",
+                desc.max_context_patches, desc.seq_len
+            ),
+        });
+    }
+    // The head reads its nodes by this shape; off by one node it decodes finite and wrong.
+    if let Some(h) = &desc.head {
+        let shape = h.tensors.iter().find(|t| t.name == "step_weight").map(|t| t.shape.as_slice());
+        let want = [p * PATCH_SIZE as i64, p + l + 1];
+        if !shape.is_some_and(|s| s.iter().map(|&n| n as i64).eq(want)) {
+            return Err(CoreError::Decode {
+                reason: format!("head step_weight shaped {shape:?}, want {want:?}"),
+            });
+        }
     }
 
     Ok(desc)
@@ -761,7 +791,7 @@ pub struct GraphInput {
     pub n_ctx: i32,
     pub t: i32,
     pub patch_dim: i32,
-    /// P: the horizon is always the window's last `n_horizon` patches.
+    /// P: the horizon is the `n_horizon` patches from `first_forecast_patch`, then the lookahead.
     pub n_horizon: i32,
     pub patches: Vec<f32>,
     pub attn_mask: Vec<f32>,
@@ -787,7 +817,7 @@ fn resolve_gaps(gaps: &[i32], n_ctx: usize) -> Result<Vec<usize>, CoreError> {
     Ok(out)
 }
 
-/// INFERENCE.md §§7.2-7.4: smoothing is BG-only; `doses`/`announced` follow `desc.doses` order.
+/// INFERENCE.md §§7.2-7.4, BG-only smoothing; `announced` spans P+L patches, `desc.doses` order.
 #[uniffi::export]
 pub fn build_graph_input(
     desc: &ModelDescriptor,
@@ -824,23 +854,24 @@ pub fn build_graph_input(
     }
     let t = desc.seq_len as usize;
     let p = desc.prediction_patches()?;
-    let n_real = n_ctx + p;
+    let n_masked = desc.masked_patches()?;
+    let n_real = n_ctx + n_masked;
     if n_real > t {
         return Err(CoreError::Internal {
             reason: format!("window of {n_real} patches does not fit the graph's T={t}"),
         });
     }
     let gaps = resolve_gaps(&gap_patches, n_ctx)?;
-    let pred_steps = p * PATCH_SIZE;
+    let masked_steps = n_masked * PATCH_SIZE;
     if let Some(a) = &announced {
         let refuse = |reason: String| Err(CoreError::Internal { reason });
         if desc.blind {
             return refuse("a blind model reads no announced dose".into());
         }
-        if a.len() != n_dose || a.iter().any(|v| v.len() != pred_steps) {
+        if a.len() != n_dose || a.iter().any(|v| v.len() != masked_steps) {
             let lens: Vec<usize> = a.iter().map(Vec::len).collect();
             return refuse(format!(
-                "announced doses must be {n_dose} channels of P*S {pred_steps} steps, got {lens:?}"
+                "announced doses must be {n_dose} channels of (P+L)*S {masked_steps} steps, got {lens:?}"
             ));
         }
     }
@@ -891,7 +922,7 @@ pub fn build_graph_input(
 
     // No-event baseline is normalize(0); a literal z=0 would fake a phantom dose via log1p.
     let no_dose: Vec<f32> = (0..n_dose).map(|k| normalize_feat(desc, 1 + k, 0.0) as f32).collect();
-    for j in 0..pred_steps {
+    for j in 0..masked_steps {
         let patch = pad0 + n_ctx + j / PATCH_SIZE;
         let base = (patch * PATCH_SIZE + j % PATCH_SIZE) * n_feat;
         for k in 0..n_dose {
@@ -906,7 +937,7 @@ pub fn build_graph_input(
     for v in visible.iter_mut().take(pad0) {
         *v = false; // a pad row is neither visible nor masked
     }
-    // A gap keeps its logged doses under either policy; only the horizon's are withheld.
+    // A gap keeps its logged doses under either policy; only the trailing block's are withheld.
     let withheld = gaps.iter().map(|&q| pad0 + q).chain(pad0 + n_ctx..pad0 + n_real);
     for patch in withheld {
         visible[patch] = false;
@@ -1312,7 +1343,7 @@ mod tests {
 
     /// polyphemus-ai's reference for these inputs, from `polyphemus-ai/exporters/rust_golden.py`.
     const PIPELINE: &str = include_str!("testdata/pipeline_golden.json");
-    /// Events, blind risk-v5 export, keys hand-moved to v7; read: gap-free forecast's input only.
+    /// Events and blind; both goldens' heads are untrained risk-v8, so their fans mean nothing.
     const PIPELINE_EVENTS: &str = include_str!("testdata/pipeline_golden_events.json");
     const REFERENCE_DESCRIPTOR_EVENTS: &str = include_str!("testdata/reference_descriptor_events.json");
 
@@ -1430,6 +1461,14 @@ mod tests {
         let extra = (8 - base.prediction_horizon_hours) * 60 / (base.patch_size * 5);
         v["constants"]["PREDICTION_HORIZON_HOURS"] = serde_json::json!(8);
         v["geometry"]["T"] = serde_json::json!(base.seq_len + extra);
+        let rows = 16 * PATCH_SIZE;
+        for t in v["head"]["tensors"].as_array_mut().unwrap() {
+            match t["name"].as_str().unwrap() {
+                "step_weight" => t["shape"] = serde_json::json!([rows, 17 + base.lookahead_patches]),
+                "spread_growth" => t["shape"] = serde_json::json!([rows, 2 * N_SPREADS]),
+                _ => {}
+            }
+        }
         parse_descriptor(v.to_string()).expect("8 h descriptor")
     }
 
@@ -1464,7 +1503,9 @@ mod tests {
         assert_eq!(d.prediction_patches().unwrap(), 4);
         assert!(!d.conformal_enabled);
         assert_eq!(d.n_input_features, N_FEAT as i32);
-        assert_eq!(d.seq_len, d.max_context_patches + d.prediction_patches().unwrap() as i32);
+        assert_eq!(d.lookahead_patches, 2);
+        assert_eq!(d.masked_patches().unwrap(), 6);
+        assert_eq!(d.seq_len, d.max_context_patches + 6);
         assert!(d.max_context_patches >= d.min_context_patches);
         assert!(d.d_model > 0);
         assert!(d.doses.iter().all(|c| c.stat.std > 0.0));
@@ -1520,9 +1561,9 @@ mod tests {
     fn a_blind_model_refuses_announced_doses() {
         let d = events_descriptor();
         let n = d.min_context_patches as usize * PATCH_SIZE;
-        let pred_steps = d.prediction_patches().unwrap() * PATCH_SIZE;
+        let masked_steps = d.masked_patches().unwrap() * PATCH_SIZE;
         let doses = vec![vec![0.0; n]; d.doses.len()];
-        let announced = vec![vec![0.0; pred_steps]; d.doses.len()];
+        let announced = vec![vec![0.0; masked_steps]; d.doses.len()];
         let call = |a: Option<Vec<Vec<f64>>>| {
             build_graph_input(&d, vec![120.0; n], doses.clone(), a, vec![], 1)
         };
@@ -1540,7 +1581,7 @@ mod tests {
         doses[0][step] = 40.0;
         doses[1][step] = 70.0;
         let gi = build_graph_input(&d, vec![120.0; n], doses, None, vec![10, 11], 1).unwrap();
-        let pad0 = gi.t as usize - gi.n_ctx as usize - d.prediction_patches().unwrap();
+        let pad0 = gi.t as usize - gi.n_ctx as usize - d.masked_patches().unwrap();
         let base = (pad0 * PATCH_SIZE + step) * d.n_feat();
         for (k, x) in [(0, 40.0), (1, 70.0)] {
             let logged = normalize_feat(&d, 1 + k, x) as f32;
@@ -1683,11 +1724,12 @@ mod tests {
     fn an_8h_descriptor_forecasts_its_own_horizon() {
         let d = descriptor_8h();
         assert_eq!(d.prediction_patches().unwrap(), 16);
-        assert_eq!(d.seq_len, d.max_context_patches + 16);
+        assert_eq!(d.seq_len, d.max_context_patches + 16 + d.lookahead_patches);
         let n = d.min_context_patches as usize * PATCH_SIZE;
         let gi = build_graph_input(&d, vec![120.0; n], vec![vec![0.0; n]; 2], None, vec![], 1)
             .unwrap();
-        assert_eq!(gi.first_forecast_patch as usize, gi.t as usize - 16);
+        assert_eq!(gi.n_horizon, 16);
+        assert_eq!(gi.first_forecast_patch, gi.t - 16 - d.lookahead_patches);
         let n = pred_steps(&d);
         let f = assemble_decode(&d, &test_growth(n), vec![0.0; n * N_QUANTILES], 120.0, vec![])
             .unwrap();
@@ -1732,10 +1774,44 @@ mod tests {
         }
     }
 
-    /// risk-v5 decodes finite/plausible/wrong here: its step states were a per-span spline.
+    /// Off by one node or patch, the decode is finite, plausible and wrong.
+    #[test]
+    fn parse_descriptor_refuses_a_lookahead_its_window_or_head_denies() {
+        let refused = |edit: &dyn Fn(&mut Value)| {
+            let mut v: Value = serde_json::from_str(REFERENCE_DESCRIPTOR).unwrap();
+            edit(&mut v);
+            matches!(parse_descriptor(v.to_string()), Err(CoreError::Decode { .. }))
+        };
+        assert!(!refused(&|_| {}));
+        assert!(refused(&|v| {
+            v["geometry"].as_object_mut().unwrap().remove("LOOKAHEAD_PATCHES");
+        }));
+        assert!(refused(&|v| v["geometry"]["LOOKAHEAD_PATCHES"] = serde_json::json!(-1)));
+        assert!(refused(&|v| v["geometry"]["LOOKAHEAD_PATCHES"] = serde_json::json!(1)));
+        assert!(refused(&|v| v["geometry"]["MAX_CONTEXT_PATCHES"] = serde_json::json!(338)));
+        // Window and lookahead agree with each other and not with the head file.
+        assert!(refused(&|v| {
+            v["geometry"]["LOOKAHEAD_PATCHES"] = serde_json::json!(1);
+            v["geometry"]["MAX_CONTEXT_PATCHES"] = serde_json::json!(337);
+        }));
+        assert!(refused(&|v| {
+            v["head"]["tensors"].as_array_mut().unwrap().retain(|t| t["name"] != "step_weight")
+        }));
+    }
+
+    /// An earlier one decodes finite/plausible/wrong here: its trailing masked block differed.
     #[test]
     fn parse_descriptor_refuses_an_earlier_architecture() {
-        for old in ["risk-v4", "risk-v5"] {
+        // A real risk-v7 export names no lookahead; the refusal must still name the version.
+        let mut v: Value = serde_json::from_str(REFERENCE_DESCRIPTOR).unwrap();
+        v["arch_version"] = serde_json::json!("risk-v7");
+        v["geometry"].as_object_mut().unwrap().remove("LOOKAHEAD_PATCHES");
+        match parse_descriptor(v.to_string()) {
+            Err(CoreError::Decode { reason }) => assert!(reason.contains("risk-v7"), "{reason}"),
+            other => panic!("risk-v7 parsed: {other:?}"),
+        }
+
+        for old in ["risk-v4", "risk-v5", "risk-v7"] {
             let mut v: Value = serde_json::from_str(REFERENCE_DESCRIPTOR).unwrap();
             v["arch_version"] = serde_json::json!(old);
             assert!(matches!(parse_descriptor(v.to_string()), Err(CoreError::Decode { .. })));
@@ -2292,7 +2368,7 @@ mod tests {
         assert!(ran >= 2, "only {ran} cases carried a hidden state to rebuild from");
     }
 
-    /// The horizon and every gap are masked; nothing else is.
+    /// The horizon, the lookahead and every gap are masked; nothing else is.
     fn masked_patches(c: &Value) -> std::collections::HashSet<i32> {
         let (t, pad0) = (c["t"].as_i64().unwrap() as i32, c["pad0"].as_i64().unwrap() as i32);
         let n_ctx = c["n_ctx"].as_i64().unwrap() as i32;
@@ -2307,7 +2383,7 @@ mod tests {
         let gi = built(&c, &d);
         let stride = PATCH_SIZE * N_FEAT;
         let masked = masked_patches(&c);
-        assert!(masked.len() > d.prediction_patches().unwrap(), "the case carries no gap");
+        assert!(masked.len() > d.masked_patches().unwrap(), "the case carries no gap");
         for patch in 0..gi.t {
             let bit = gi.patches[patch as usize * stride + BG_MASKED_FEAT];
             if masked.contains(&patch) {
@@ -2330,7 +2406,7 @@ mod tests {
         let gi = built(&c, &d);
         let t = gi.t as usize;
         let masked = masked_patches(&c);
-        let pad0 = t - gi.n_ctx as usize - gi.n_horizon as usize;
+        let pad0 = t - gi.n_ctx as usize - d.masked_patches().unwrap();
         let mut checked = 0;
         for row in pad0..t {
             if masked.contains(&(row as i32)) {
@@ -2382,7 +2458,7 @@ mod tests {
         let gaps = [30i32, 31];
         let masked_from = gaps[0] as usize * PATCH_SIZE;
         let masked_to = (gaps[1] as usize + 1) * PATCH_SIZE;
-        let pad0 = d.seq_len as usize - n_ctx - d.prediction_patches().unwrap();
+        let pad0 = d.seq_len as usize - n_ctx - d.masked_patches().unwrap();
 
         let build = |bg: Vec<f64>| {
             build_graph_input(&d, bg, vec![vec![0.0; n]; 2], None, gaps.to_vec(), 7)
@@ -2455,17 +2531,21 @@ mod tests {
 
     fn announced_doses_at(d: ModelDescriptor) {
         let n = d.min_context_patches as usize * PATCH_SIZE;
-        let pred_steps = pred_steps(&d);
-        let carb: Vec<f64> = (0..pred_steps).map(|i| i as f64 * 0.5).collect();
-        let announced = vec![carb.clone(), vec![0.0; pred_steps]];
+        let masked_steps = d.masked_patches().unwrap() * PATCH_SIZE;
+        assert!(masked_steps > pred_steps(&d), "no lookahead to announce a dose into");
+        let carb: Vec<f64> = (0..masked_steps).map(|i| i as f64 * 0.5).collect();
+        let announced = vec![carb.clone(), vec![0.0; masked_steps]];
         let ctx = vec![vec![0.0; n]; 2];
+        // The horizon alone is short: the lookahead's doses are the caller's to announce.
+        let short = vec![vec![0.0; pred_steps(&d)]; 2];
+        assert!(build_graph_input(&d, vec![120.0; n], ctx.clone(), Some(short), vec![], 1).is_err());
         let gi = build_graph_input(&d, vec![120.0; n], ctx.clone(), Some(announced), vec![], 1)
             .unwrap();
         let t = gi.t as usize;
         let first = gi.first_forecast_patch as usize;
-        assert_eq!(first, t - d.prediction_patches().unwrap());
+        assert_eq!(first, t - d.masked_patches().unwrap());
         let zbase = normalize_sample(&d, vec![0.0, 0.0, 0.0]).unwrap();
-        for j in 0..pred_steps {
+        for j in 0..masked_steps {
             let base = ((first + j / PATCH_SIZE) * PATCH_SIZE + j % PATCH_SIZE) * N_FEAT;
             let want_carb = normalize_sample(&d, vec![0.0, carb[j], 0.0]).unwrap()[1];
             assert!((gi.patches[base + 1] as f64 - want_carb).abs() < 1e-6, "carb step {j}");

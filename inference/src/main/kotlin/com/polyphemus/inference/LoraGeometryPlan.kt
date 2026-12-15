@@ -8,11 +8,11 @@ internal class LoraSpanShape(
     val winLen: Int,
 )
 
-/** The trailing forecast; null when the model forecasts nothing. */
-internal fun loraSpanShape(ctxPatches: Int, patchSize: Int, predSteps: Int): LoraSpanShape? {
+/** The window ends in a lookahead read for its doses alone; null when nothing is forecast. */
+internal fun loraSpanShape(ctxPatches: Int, patchSize: Int, predSteps: Int, lookaheadPatches: Int): LoraSpanShape? {
     if (predSteps <= 0) return null
     val ctxSteps = ctxPatches * patchSize
-    return LoraSpanShape(ctxSteps, ctxSteps, predSteps, ctxSteps + predSteps)
+    return LoraSpanShape(ctxSteps, ctxSteps, predSteps, ctxSteps + predSteps + lookaheadPatches * patchSize)
 }
 
 /** Onsets chained while each is ≤ [mergeMs] after the last; each cluster as first..last ms. */

@@ -21,15 +21,16 @@ class LoraWindowPlanTest {
 
     @Test
     fun a_forecast_opens_on_the_step_after_the_last_onset() {
-        val shape = loraSpanShape(8, 6, 24)!!
+        val shape = loraSpanShape(8, 6, 24, 2)!!
         val w = eventWindowStart(shape, lastStep = 103)
         assertEquals(104, w + shape.spanOff)
         assertEquals(103, boundaryStep(shape, w))
-        assertEquals(48 + 24, shape.winLen)
+        assertEquals("the target is the horizon alone", 24, shape.spanLen)
+        assertEquals("the window holds the lookahead's doses", 48 + 24 + 12, shape.winLen)
     }
 
     @Test
     fun a_model_that_forecasts_nothing_poses_no_window() {
-        assertNull(loraSpanShape(8, 6, 0))
+        assertNull(loraSpanShape(8, 6, 0, 2))
     }
 }

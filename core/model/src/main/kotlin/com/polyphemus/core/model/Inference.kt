@@ -63,6 +63,8 @@ data class ModelDescriptor(
     val spreadTieBeta: Double,
     val negFill: Double,
     val predictionHorizonHours: Int,
+    /** Masked patches after the horizon, never forecast; their doses are announced as its are. */
+    val lookaheadPatches: Int,
     val maxContextPatches: Int,
     val minContextPatches: Int,
     val patchSize: Int,
@@ -71,7 +73,7 @@ data class ModelDescriptor(
     val seqLen: Int,
     /** Trunk width — the length of one patch's hidden state. */
     val dModel: Int,
-    /** The architecture the checkpoint was trained under; only `risk-v7` parses. */
+    /** The architecture the checkpoint was trained under; only `risk-v8` parses. */
     val archVersion: String,
     /** The risk transform THIS checkpoint was trained under; the sole decode authority. */
     val kovatchev: KovatchevParams,
@@ -86,7 +88,7 @@ data class ModelDescriptor(
 /** [descriptor] null iff the parse refused, and then [reason] is the crate's own refusal text. */
 data class DescriptorParse(val descriptor: ModelDescriptor?, val reason: String?)
 
-/** [patches]=T·PATCH·N_FEAT, [attnMask]=T·T; the horizon is the last [nHorizon] patches. */
+/** [patches]=T·PATCH·N_FEAT, [attnMask]=T·T; [nHorizon] patches from [firstForecastPatch]. */
 data class GraphInput(
     val nCtx: Int,
     val t: Int,

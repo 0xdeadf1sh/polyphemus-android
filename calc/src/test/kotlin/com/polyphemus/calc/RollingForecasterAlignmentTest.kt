@@ -51,13 +51,14 @@ class RollingForecasterAlignmentTest {
         spreadTieBeta = 1.0,
         negFill = -30000.0,
         predictionHorizonHours = 2,   // predSteps = 24
+        lookaheadPatches = 2,         // lookaheadSteps = 12
         maxContextPatches = 8,        // maxSteps = 48
         minContextPatches = 4,        // minSteps = 24
         patchSize = 6,
         nInputFeatures = 4,
-        seqLen = 12,                  // maxContextPatches + predPatches
+        seqLen = 14,                  // maxContextPatches + predPatches + lookaheadPatches
         dModel = 32,
-        archVersion = "risk-v7",
+        archVersion = "risk-v8",
         kovatchev = KovatchevParams(
             scale = 2.2211457449985317,
             power = 1.084,
@@ -162,7 +163,7 @@ class RollingForecasterAlignmentTest {
         assertTrue("the roll must complete and be eligible over the fakes", fan.eligible)
         assertTrue("buildContext must have been invoked", native.buildContextCalls.isNotEmpty())
 
-        val futureCall = native.bucketizeCalls.first { it.kind == CurveKind.INSULIN && it.nSteps == request.fullRollSteps }
+        val futureCall = native.bucketizeCalls.first { it.kind == CurveKind.INSULIN && it.nSteps == request.fullRollSteps + 12 }
         val contextCall = native.bucketizeCalls.first { it.kind == CurveKind.INSULIN && it.nSteps == nCtx }
         assertEquals("future dose channel origin must be G + n*STEP (== InferenceController's predZone)", predZoneStartMs, futureCall.gridStartMs)
         assertEquals("context dose channel origin must be series.gridStartMs", g, contextCall.gridStartMs)
@@ -182,6 +183,60 @@ class RollingForecasterAlignmentTest {
         val contextInsulin = built.insulin
         assertEquals("context insulin event must land at grid index 2", 2.5, contextInsulin[2], 1e-9)
         assertEquals("context insulin event must NOT land at the pre-fix index 5", 0.0, contextInsulin.getOrElse(5) { 0.0 }, 1e-9)
+    }
+
+    /** SPEC/inference.md §7.3: a dose past a roll's horizon is announced in its lookahead. */
+    @Test
+    fun rollAnnouncesTheLookaheadsDosesAndAdvancesByTheHorizon() = runTest {
+        val native = RecordingNativeCore()
+        val store = object : DoseStore {
+            override suspend fun carbEvents(fromMs: Long, toMs: Long): List<CurveEvent> = emptyList()
+            override suspend fun insulinEvents(fromMs: Long, toMs: Long): List<CurveEvent> = emptyList()
+            override suspend fun activeBasalSchedule(): BasalSchedule? = null
+        }
+        val history = object : BgHistoryProvider {
+            override suspend fun recentBgSeries(maxSteps: Int, minSteps: Int): BgSeries =
+                BgSeries(DoubleArray(nCtx) { 120.0 }, anchorTsMs = g + (nCtx - 1) * STEP_MS, gridStartMs = g)
+
+            override suspend fun dosingBgSeries(maxSteps: Int, minSteps: Int): BgSeries =
+                recentBgSeries(maxSteps, minSteps)
+        }
+        val model = object : SelectedModelHandle {
+            override val descriptor = this@RollingForecasterAlignmentTest.descriptor
+            override val backendInfo = fp32Backend()
+            override suspend fun run(input: GraphTensors): GraphOutput = head(descriptor)
+            override suspend fun decode(headRaw: List<Double>, anchor: Double, carrySpread: List<Double>) =
+                native.decode(descriptor, headRaw, anchor, carrySpread)
+        }
+        val forecaster = RollingForecaster(
+            native, dispatchers, ChannelBuilder(CurveEngine(native, dispatchers), store),
+            history, SelectedModelProvider { model },
+        )
+        fun carbAt(step: Int, g: Double) =
+            CurveEvent(predZoneStartMs + step * STEP_MS, STEP_MS, CurveKind.CARB, g, listOf(g))
+
+        // Two 24-step rolls: step 26 is roll 0's lookahead and roll 1's horizon, 50 past both.
+        val fan = forecaster.roll(
+            ForecastRequest(
+                rollStartMs = predZoneStartMs,
+                fullRollSteps = 48,
+                validatedSteps = 24,
+                announced = listOf(carbAt(26, 30.0), carbAt(50, 7.0)),
+                candidate = null,
+                candidateU = 0.0,
+            ),
+        )
+        assertTrue(fan.eligible)
+        assertEquals("the lookahead is never forecast", 48, fan.steps.size)
+
+        val (first, second) = native.buildContextCalls
+        assertEquals(36, first.announcedCarb!!.size)
+        assertEquals(30.0, first.announcedCarb[26], 1e-9)
+        assertEquals(36, second.announcedCarb!!.size)
+        assertEquals(30.0, second.announcedCarb[2], 1e-9)
+        assertEquals("the last roll's lookahead too", 7.0, second.announcedCarb[26], 1e-9)
+        assertEquals("the lookahead never enters the context", 0.0, second.carb.sum(), 1e-9)
+        assertEquals(nCtx, second.bg.size)
     }
 
     /** User's smoothing window (shifts last_bg); even/garbage snapped, guard rejects it. */

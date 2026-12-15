@@ -1,28 +1,28 @@
 {
   "schema_version": 2,
-  "id": "d16-dilate-mdi-2h",
+  "id": "untrained-risk-v8-curves",
   "engine": "executorch_xnnpack_fp32",
   "executorch_version": "1.3.1",
-  "artifact": "d16-dilate-mdi-2h.xnnpack.pte",
+  "artifact": "untrained-risk-v8-curves.xnnpack.pte",
   "precision": "fp32",
-  "arch_version": "risk-v7",
+  "arch_version": "risk-v8",
   "io": {
     "input_patches": {
       "name": "patches",
       "shape": [
         1,
-        340,
+        342,
         24
       ],
       "dtype": "fp32",
       "layout": "step-major: flat = t*N_INPUT_FEATURES + feat",
-      "note": "already-normalized; graph starts from z-space patches. The horizon is the last PREDICTION_PATCHES rows, bg withheld and the bg_masked bit set; a context patch with no CGM is flagged the same way and is never the last context patch"
+      "note": "already-normalized; graph starts from z-space patches. The last PREDICTION_PATCHES + LOOKAHEAD_PATCHES rows are the horizon then the lookahead, bg withheld and the bg_masked bit set, doses as the horizon's; a context patch with no CGM is flagged the same way and is never the last context patch"
     },
     "input_mask": {
       "name": "attn_mask",
       "shape": [
-        340,
-        340
+        342,
+        342
       ],
       "dtype": "fp32",
       "kind": "additive-float struct",
@@ -41,7 +41,7 @@
       ],
       "dtype": "fp32",
       "space": "kovatchev-risk",
-      "note": "(B, P, S, 1+2*N_SPREADS): col0 median delta; 1..3 tau>.5 spreads .75/.9/.95; 4..6 tau<.5 spreads .25/.1/.05. Row p is horizon patch p, the window's last PREDICTION_PATCHES in order."
+      "note": "(B, P, S, 1+2*N_SPREADS): col0 median delta; 1..3 tau>.5 spreads .75/.9/.95; 4..6 tau<.5 spreads .25/.1/.05. Row p is horizon patch p, window row T - PREDICTION_PATCHES - LOOKAHEAD_PATCHES + p; the lookahead has no row."
     },
     "output_time_logits": {
       "name": "time_logits",
@@ -60,12 +60,12 @@
       "output_index": 2,
       "shape": [
         1,
-        340,
+        342,
         16
       ],
       "dtype": "fp32",
       "space": "trunk-hidden",
-      "note": "(B, T, D_MODEL) final-normed hidden state per PATCH \u2014 the adapter seam. The nodes are the last PREDICTION_PATCHES + 1 rows: the last context patch, then the horizon. Apply the head block's step_weight to them and feed its MLP to reproduce head_raw, with or without a low-rank adapter."
+      "note": "(B, T, D_MODEL) final-normed hidden state per PATCH \u2014 the adapter seam. The nodes are the last PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1 rows: the last context patch, the horizon, then the lookahead. Apply the head block's step_weight to them and feed its MLP to reproduce head_raw, with or without a low-rank adapter."
     }
   },
   "time": {
@@ -114,16 +114,17 @@
     "co_trains_trunk": true
   },
   "geometry": {
-    "T": 340,
+    "T": 342,
     "PATCH_SIZE": 6,
     "N_INPUT_FEATURES": 4,
     "PATCH_DIM": 24,
     "PREDICTION_PATCHES": 4,
+    "LOOKAHEAD_PATCHES": 2,
     "MIN_CONTEXT_PATCHES": 48,
     "MAX_CONTEXT_PATCHES": 336,
     "ARCH_MAX_CONTEXT_PATCHES": 336,
-    "HEAD_ROWS": "the last PREDICTION_PATCHES patches",
-    "SPLINE_NODES": 5,
+    "HEAD_ROWS": "the PREDICTION_PATCHES patches before the lookahead",
+    "SPLINE_NODES": 7,
     "D_MODEL": 16,
     "N_LAYERS": 16,
     "N_HEADS": 1,
@@ -213,13 +214,13 @@
     "note": "simulator-fit delta omitted for real CGM; raw bands are bit-identical (INFERENCE.md \u00a78.4)"
   },
   "head": {
-    "file": "d16-dilate-mdi-2h.head.bin",
+    "file": "untrained-risk-v8-curves.head.bin",
     "dtype": "fp32",
     "byte_order": "little",
     "layout": "flat C-contiguous tensors concatenated in the order listed below",
     "activation": "silu",
-    "sha256": "376a1c79f125ceb99cfb2e521e9f0f9b74d757799248425cccef4b46b470037b",
-    "bytes": 3708,
+    "sha256": "c917befdc8f24a2bf468b417708723d46a7803e003ec4aec7ff380bbe936efd1",
+    "bytes": 3900,
     "d_model": 16,
     "hidden": 16,
     "out_dim": 7,
@@ -267,7 +268,7 @@
         "name": "step_weight",
         "shape": [
           24,
-          5
+          7
         ]
       },
       {
@@ -278,12 +279,12 @@
         ]
       }
     ],
-    "note": "head_raw[b,p,s,:] = l2(silu(l1(silu(l0(H[b,p,s]))))), H the step state of step s of horizon patch p: row p*S+s of step_weight applied to the last PREDICTION_PATCHES + 1 rows of hidden; spread_growth row p*S+s is that step's per-level spread growth, columns [.75 .9 .95 | .25 .1 .05]",
+    "note": "head_raw[b,p,s,:] = l2(silu(l1(silu(l0(H[b,p,s]))))), H the step state of step s of horizon patch p: row p*S+s of step_weight applied to the last PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1 rows of hidden; spread_growth row p*S+s is that step's per-level spread growth, columns [.75 .9 .95 | .25 .1 .05]",
     "decoder": "learned-step-weights"
   },
   "model_card": {
-    "param_count": 31401,
-    "val_step": 9999,
+    "param_count": 31251,
+    "val_step": 0,
     "reference_metrics": {
       "source": "sim-validation",
       "note": "held-out simulator validation at the exported checkpoint (T1DMAItrain.py); reference only, not on-device realized accuracy",
@@ -293,28 +294,28 @@
         120
       ],
       "rmse_mgdl": [
-        19.6601,
-        27.8168,
-        37.2776
+        null,
+        null,
+        null
       ],
       "mard_pct": [
-        9.6559,
-        14.0528,
-        21.5036
+        null,
+        null,
+        null
       ],
       "clarke_a_pct": [
-        91.0,
-        78.6,
-        63.2
+        null,
+        null,
+        null
       ],
       "coverage90": [
-        0.896,
-        0.893,
-        0.896
+        null,
+        null,
+        null
       ],
-      "clarke_ab_pct": 96.975,
-      "tod_mae_h": 0.4078,
-      "tod_mae_hiconf_h": 0.3277
+      "clarke_ab_pct": null,
+      "tod_mae_h": null,
+      "tod_mae_hiconf_h": null
     }
   }
 }

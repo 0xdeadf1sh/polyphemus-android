@@ -1,28 +1,28 @@
 {
-  "schema_version": 1,
-  "id": "t1dm_events_blind",
+  "schema_version": 2,
+  "id": "untrained-risk-v8-events",
   "engine": "executorch_xnnpack_fp32",
-  "executorch_version": "1.3.1+cpu",
-  "artifact": "t1dm_events_blind.xnnpack.pte",
+  "executorch_version": "1.3.1",
+  "artifact": "untrained-risk-v8-events.xnnpack.pte",
   "precision": "fp32",
-  "arch_version": "risk-v7",
+  "arch_version": "risk-v8",
   "io": {
     "input_patches": {
       "name": "patches",
       "shape": [
         1,
-        100,
+        342,
         60
       ],
       "dtype": "fp32",
       "layout": "step-major: flat = t*N_INPUT_FEATURES + feat",
-      "note": "already-normalized; graph starts from z-space patches"
+      "note": "already-normalized; graph starts from z-space patches. The last PREDICTION_PATCHES + LOOKAHEAD_PATCHES rows are the horizon then the lookahead, bg withheld and the bg_masked bit set, doses as the horizon's; a context patch with no CGM is flagged the same way and is never the last context patch"
     },
     "input_mask": {
       "name": "attn_mask",
       "shape": [
-        100,
-        100
+        342,
+        342
       ],
       "dtype": "fp32",
       "kind": "additive-float struct",
@@ -30,52 +30,42 @@
       "block": -30000.0,
       "note": "the sole additive term on the attention logits; position enters through RoPE alone, so nothing is pre-combined here"
     },
-    "input_slot_sel": {
-      "name": "slot_sel",
-      "shape": [
-        12,
-        100
-      ],
-      "dtype": "fp32",
-      "kind": "one-hot selection",
-      "note": "row j is one-hot at the patch head slot j reads, in ascending patch order; surplus slots repeat patch 0 and their outputs are discarded. A selection matmul, not a gather, so no int64 tensor crosses the runtime boundary."
-    },
     "output_head_raw": {
       "name": "head_raw",
       "output_index": 0,
       "shape": [
         1,
-        12,
+        4,
         6,
         7
       ],
       "dtype": "fp32",
       "space": "kovatchev-risk",
-      "note": "(B, M, S, 1+2*N_SPREADS): col0 median delta; 1..3 tau>.5 spreads .75/.9/.95; 4..6 tau<.5 spreads .25/.1/.05. One row per head slot, in slot_sel order."
+      "note": "(B, P, S, 1+2*N_SPREADS): col0 median delta; 1..3 tau>.5 spreads .75/.9/.95; 4..6 tau<.5 spreads .25/.1/.05. Row p is horizon patch p, window row T - PREDICTION_PATCHES - LOOKAHEAD_PATCHES + p; the lookahead has no row."
     },
     "output_time_logits": {
       "name": "time_logits",
       "output_index": 1,
       "shape": [
         1,
-        12,
+        4,
         12
       ],
       "dtype": "fp32",
       "space": "raw-logits",
-      "note": "(B, M, N_BINS): per-slot hour-of-day bin logits from the co-trained time probe; softmax over the N_BINS hour-of-day circle downstream (Rust). Present iff the time section below is present."
+      "note": "(B, P, N_BINS): per-horizon-patch hour-of-day bin logits from the co-trained time probe; softmax over the N_BINS hour-of-day circle downstream (Rust). Present iff the time section below is present."
     },
     "output_hidden": {
       "name": "hidden",
       "output_index": 2,
       "shape": [
         1,
-        100,
-        32
+        342,
+        16
       ],
       "dtype": "fp32",
       "space": "trunk-hidden",
-      "note": "(B, T, D_MODEL) final-normed hidden state per PATCH \u2014 the adapter seam. A span's spline nodes are its masked patches plus the visible neighbour on each side, so the seam carries the whole window: gather the nodes, build the step weights, and feed the head block's weights to reproduce head_raw, with or without a low-rank adapter."
+      "note": "(B, T, D_MODEL) final-normed hidden state per PATCH \u2014 the adapter seam. The nodes are the last PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1 rows: the last context patch, the horizon, then the lookahead. Apply the head block's step_weight to them and feed its MLP to reproduce head_raw, with or without a low-rank adapter."
     }
   },
   "time": {
@@ -83,12 +73,12 @@
     "output_name": "time_logits",
     "shape": [
       1,
-      12,
+      4,
       12
     ],
     "n_bins": 12,
     "bin_hours": 2.0,
-    "layout": "per head slot: row j = the hour-of-day bin logits of the patch slot_sel row j selected",
+    "layout": "per horizon patch: row p = the hour-of-day bin logits of horizon patch p",
     "value_kind": "raw logits (softmax over the N_BINS-bin hour-of-day circle)",
     "bin_centers_hours": [
       1.0,
@@ -107,9 +97,9 @@
     "circle": "bin k center angle th_k = 2*pi*center_hour_k/24; hour 0 at angle 0, increasing with hour",
     "reduction": "origin_slot",
     "reduction_detail": {
-      "slot_index": "the slot holding the FIRST forecast patch \u2014 with an infill span in the masked set that is no longer slot 0",
+      "slot_index": 0,
       "steps": [
-        "probs = softmax(time_logits[0, origin_slot, :])",
+        "probs = softmax(time_logits[0, 0, :])",
         "res = sum_k probs[k] * (cos th_k, sin th_k)   # th_k = 2*pi*center_hour_k/24",
         "hour = (atan2(res.sin, res.cos) mod 2*pi) * 24/(2*pi)",
         "R = hypot(res.cos, res.sin)   # in [0,1], concentration/confidence"
@@ -124,29 +114,20 @@
     "co_trains_trunk": true
   },
   "geometry": {
-    "T": 100,
+    "T": 342,
     "PATCH_SIZE": 6,
     "N_INPUT_FEATURES": 10,
     "PATCH_DIM": 60,
     "PREDICTION_PATCHES": 4,
+    "LOOKAHEAD_PATCHES": 2,
     "MIN_CONTEXT_PATCHES": 48,
-    "MAX_CONTEXT_PATCHES": 96,
-    "ARCH_MAX_CONTEXT_PATCHES": 96,
-    "MAX_MASKED_PATCHES": 12,
-    "MASK_MAX_SPANS": 3,
-    "MASK_SPAN_LENGTHS": [
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-      8
-    ],
-    "D_MODEL": 32,
-    "N_LAYERS": 4,
-    "N_HEADS": 2,
+    "MAX_CONTEXT_PATCHES": 336,
+    "ARCH_MAX_CONTEXT_PATCHES": 336,
+    "HEAD_ROWS": "the PREDICTION_PATCHES patches before the lookahead",
+    "SPLINE_NODES": 7,
+    "D_MODEL": 16,
+    "N_LAYERS": 16,
+    "N_HEADS": 1,
     "HEAD_DIM": 16,
     "CHANNEL_NAMES": [
       "bg_absolute",
@@ -304,48 +285,48 @@
     "note": "simulator-fit delta omitted for real CGM; raw bands are bit-identical (INFERENCE.md \u00a78.4)"
   },
   "head": {
-    "file": "t1dm_events_blind.head.bin",
+    "file": "untrained-risk-v8-events.head.bin",
     "dtype": "fp32",
     "byte_order": "little",
     "layout": "flat C-contiguous tensors concatenated in the order listed below",
     "activation": "silu",
-    "sha256": "61f6691621fe49784d6d28bd9fb0834544d44302783452a4cc91081ed6a55c46",
-    "bytes": 9372,
-    "d_model": 32,
-    "hidden": 32,
+    "sha256": "541c432764758b2d7812cfa8891916365ac5d7ba785a0423f0b9355bfbe30268",
+    "bytes": 3900,
+    "d_model": 16,
+    "hidden": 16,
     "out_dim": 7,
     "tensors": [
       {
         "name": "l0.weight",
         "shape": [
-          32,
-          32
+          16,
+          16
         ]
       },
       {
         "name": "l0.bias",
         "shape": [
-          32
+          16
         ]
       },
       {
         "name": "l1.weight",
         "shape": [
-          32,
-          32
+          16,
+          16
         ]
       },
       {
         "name": "l1.bias",
         "shape": [
-          32
+          16
         ]
       },
       {
         "name": "l2.weight",
         "shape": [
           7,
-          32
+          16
         ]
       },
       {
@@ -353,17 +334,31 @@
         "shape": [
           7
         ]
+      },
+      {
+        "name": "step_weight",
+        "shape": [
+          24,
+          7
+        ]
+      },
+      {
+        "name": "spread_growth",
+        "shape": [
+          24,
+          6
+        ]
       }
     ],
-    "note": "head_raw[b,m,s,:] = l2(silu(l1(silu(l0(H[b,m,s]))))), H the step state at the centre of step s of masked patch m: the cubic B-spline over that span's node states, gathered from hidden",
+    "note": "head_raw[b,p,s,:] = l2(silu(l1(silu(l0(H[b,p,s]))))), H the step state of step s of horizon patch p: row p*S+s of step_weight applied to the last PREDICTION_PATCHES + LOOKAHEAD_PATCHES + 1 rows of hidden; spread_growth row p*S+s is that step's per-level spread growth, columns [.75 .9 .95 | .25 .1 .05]",
     "decoder": "learned-step-weights"
   },
   "model_card": {
-    "param_count": 34835,
-    "val_step": 2300,
+    "param_count": 31827,
+    "val_step": 0,
     "reference_metrics": {
       "source": "sim-validation",
-      "note": "held-out simulator validation at the exported checkpoint (polyphemus-ai train.py); reference only, not on-device realized accuracy",
+      "note": "held-out simulator validation at the exported checkpoint (T1DMAItrain.py); reference only, not on-device realized accuracy",
       "horizons_min": [
         30,
         60,

@@ -126,7 +126,12 @@ class RollingForecaster(
         val predZoneStartMs = series.gridStartMs + nCtx.toLong() * STEP_MS
         val candShift = predZoneStartMs - request.rollStartMs
         val shiftedCandidate = request.candidate?.map { it.copy(startMs = it.startMs + candShift) }
-        val future = channels.futureOverrides(predZoneStartMs, request.fullRollSteps, request.announced, shiftedCandidate)
+        val nRolls = (request.fullRollSteps + predSteps - 1) / predSteps
+        val lookaheadSteps = desc.lookaheadPatches * desc.patchSize
+        // Through the last roll's lookahead: short of it, a dose still acting reads as none.
+        val future = channels.futureOverrides(
+            predZoneStartMs, nRolls * predSteps + lookaheadSteps, request.announced, shiftedCandidate,
+        )
         val ctx0 = channels.contextChannels(series.gridStartMs, nCtx)
 
         // mg/dL BG; raw dose series per step, in the model's feat order.
@@ -136,7 +141,6 @@ class RollingForecaster(
 
         val outSteps = ArrayList<FanStep>(request.fullRollSteps)
         var carrySpread = emptyList<Double>()
-        val nRolls = (request.fullRollSteps + predSteps - 1) / predSteps
         // Fixed for the whole roll, else the re-fed median crosses a filter discontinuity.
         val smoothingWindow = InferenceControllerDefaults.nearestSmoothingStop(
             request.smoothingWindow
@@ -146,7 +150,7 @@ class RollingForecaster(
 
         for (r in 0 until nRolls) {
             val base = r * predSteps
-            val pred = futureDoses.map { sliceOrPad(it, base, predSteps) }
+            val pred = futureDoses.map { sliceOrPad(it, base, predSteps + lookaheadSteps) }
             // The window slides by a whole horizon per roll; a gap slides out of it.
             val gaps = series.gapPatches.map { it - r * (predSteps / desc.patchSize) }.filter { it >= 0 }
 
