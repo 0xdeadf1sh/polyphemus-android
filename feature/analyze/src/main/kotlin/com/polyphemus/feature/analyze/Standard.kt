@@ -47,12 +47,10 @@ internal enum class BmiClass(@StringRes val text: Int) {
     OBESE(R.string.std_bmi_obese),
 }
 
-internal fun bmiClass(bmi: Double): BmiClass = when {
-    bmi < 18.5 -> BmiClass.UNDER
-    bmi < 25.0 -> BmiClass.NORMAL
-    bmi < 30.0 -> BmiClass.OVER
-    else -> BmiClass.OBESE
-}
+/** WHO adult BMI class boundaries; a boundary belongs to the class above it. */
+internal val BMI_CUTS = listOf(18.5, 25.0, 30.0)
+
+internal fun bmiClass(bmi: Double): BmiClass = BmiClass.entries[BMI_CUTS.count { bmi >= it }]
 
 /** The [n] largest shares at or above [floor], largest first; the largest is kept even below it. */
 internal fun topShares(shares: List<Pair<String, Double>>, n: Int = 3, floor: Double = 0.05): List<Pair<String, Double>> {

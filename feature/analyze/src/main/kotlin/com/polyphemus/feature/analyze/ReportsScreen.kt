@@ -165,9 +165,10 @@ fun ReportsScreen(data: ReportData, actions: ReportActions, mode: ReportMode, mo
 private fun headline(d: DecodedReport, plain: PlainFormat?): String? = when (val o = d.outcome) {
     null -> stringResource(R.string.report_undecodable)
     is Outcome.Face -> if (plain != null) {
-        stringResource(R.string.std_age) + " " + o.result.ageYears.roundToInt() + SEP + stringResource(bmiClass(o.result.bmi).text)
+        stringResource(R.string.std_age) + " " + withSpread(f1(o.result.ageYears), o.result.ageEstimate) + SEP + stringResource(bmiClass(o.result.bmi).text)
     } else {
-        stringResource(R.string.analyze_res_age) + " " + f1(o.result.ageYears) + SEP + stringResource(R.string.analyze_res_bmi) + " " + f1(o.result.bmi)
+        stringResource(R.string.analyze_res_age) + " " + withSpread(f1(o.result.ageYears), o.result.ageEstimate) + SEP +
+            stringResource(R.string.analyze_res_bmi) + " " + withSpread(f1(o.result.bmi), o.result.bmiEstimate)
     }
     is Outcome.Specialist -> o.tasks.firstOrNull { it.kind == "binary" }?.let {
         val v = it.values[0].second
@@ -240,7 +241,7 @@ internal class PlainFormat(private val res: Resources, private val data: ReportD
     private fun task(k: MetricKey): TaskResult? = data.tasks[k.model to k.name]
 
     fun value(k: MetricKey, v: Double): String = when (k.family) {
-        MetricFamily.AGE -> v.roundToInt().toString()
+        MetricFamily.AGE -> f1(v)
         MetricFamily.AGE_GAP -> v.roundToInt().let {
             when {
                 it > 0 -> res.getString(R.string.std_older, it)
@@ -259,8 +260,8 @@ internal class PlainFormat(private val res: Resources, private val data: ReportD
     }
 
     fun delta(k: MetricKey, d: Double): String? = when (k.family) {
-        MetricFamily.AGE, MetricFamily.AGE_GAP -> String.format(Locale.ROOT, "%+d", d.roundToInt())
-        MetricFamily.BMI -> String.format(Locale.ROOT, "%+.1f", d)
+        MetricFamily.AGE_GAP -> String.format(Locale.ROOT, "%+d", d.roundToInt())
+        MetricFamily.AGE, MetricFamily.BMI -> String.format(Locale.ROOT, "%+.1f", d)
         MetricFamily.SURV -> points(d)
         MetricFamily.HEALTH, MetricFamily.SPEC -> null
         MetricFamily.TASK -> when (task(k)?.kind) {
@@ -351,7 +352,7 @@ fun MetricScreen(key: MetricKey, data: ReportData, actions: ReportActions, mode:
         item { TrendHeader(style, key, points, at, plain != null, fmt, delta) { ask = Discard(series?.reports.orEmpty(), trend = true) } }
         item {
             Column(Modifier.fillMaxWidth().reportFrame(style).padding(horizontal = 6.dp, vertical = 10.dp)) {
-                val chart = remember(points, plain) { points.map { ChartPoint(it.t.toDouble(), it.value, fmt(it.value), dayText(it.t)) } }
+                val chart = remember(points, plain) { points.map { ChartPoint(it.t.toDouble(), it.value, fmt(it.value), dayText(it.t), it.spread?.takeIf { plain == null }?.interval(Z68)) } }
                 LineChart(
                     style, chart, if (key.family == MetricFamily.SURV) 0.0..1.0 else null, Modifier.height(240.dp),
                     labelEvery = (points.size + MAX_LABELS - 1) / MAX_LABELS,
@@ -398,7 +399,10 @@ private fun TrendHeader(
                 if (plain && key.family == MetricFamily.BMI) {
                     Text(stringResource(bmiClass(shown.value).text), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.titleSmall)
                 }
-                Text(stamp(shown.t), Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.bodySmall.copy(fontFamily = mono))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                shown.spread?.let { SpreadNumber(spreadText(it)) }
+                Text(stamp(shown.t), style = MaterialTheme.typography.bodySmall.copy(fontFamily = mono))
             }
             Row(Modifier.fillMaxWidth()) {
                 Stat(style, R.string.trend_prev, if (at > 0) delta(shown.value - values[at - 1]) ?: none else none)

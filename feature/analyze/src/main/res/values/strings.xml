@@ -321,6 +321,11 @@
     <string name="std_spec">Visible signs</string>
     <string name="std_not_diagnosis">Relative scores, not diagnoses</string>
     <string name="std_level">Level %1$d</string>
+    <string name="std_years">%1$s years</string>
+    <string name="std_spread" formatted="false">± is the model\'s own 68% range</string>
+    <string name="analyze_res_spread" formatted="false">Shaded 68%, dashed 95%, by the model\'s own estimate</string>
+    <string name="analyze_only_keratitis">Only valid for an eye with keratitis</string>
+    <string name="analyze_only_strabismus">Only valid for an eye with strabismus</string>
     <string name="analyze_age_at">Age at photo: %1$s</string>
     <string name="analyze_from_last">From last result: %1$s</string>
     <string name="analyze_fill">Fill blanks from last result</string>

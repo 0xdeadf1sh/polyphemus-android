@@ -321,6 +321,11 @@
     <string name="std_spec">Görünür belirtiler</string>
     <string name="std_not_diagnosis">Göreli puanlar, tanı değil</string>
     <string name="std_level">Düzey %1$d</string>
+    <string name="std_years">%1$s yıl</string>
+    <string name="std_spread" formatted="false">±: modelin kendi %68 aralığı</string>
+    <string name="analyze_res_spread" formatted="false">Dolgu %68, kesikli çizgi %95, modelin kendi tahmini</string>
+    <string name="analyze_only_keratitis">Yalnızca keratitli göz için geçerli</string>
+    <string name="analyze_only_strabismus">Yalnızca şaşı göz için geçerli</string>
     <string name="analyze_age_at">Fotoğraftaki yaş: %1$s</string>
     <string name="analyze_from_last">Son sonuçtan: %1$s</string>
     <string name="analyze_fill">Boş alanları son sonuçla doldur</string>

@@ -321,6 +321,11 @@
     <string name="std_spec">Signes visibles</string>
     <string name="std_not_diagnosis">Scores relatifs, pas des diagnostics</string>
     <string name="std_level">Niveau %1$d</string>
+    <string name="std_years">%1$s ans</string>
+    <string name="std_spread" formatted="false">± : plage à 68 % selon le modèle</string>
+    <string name="analyze_res_spread" formatted="false">Rempli 68 %, tirets 95 %, selon le modèle</string>
+    <string name="analyze_only_keratitis">Valable seulement pour un œil avec kératite</string>
+    <string name="analyze_only_strabismus">Valable seulement pour un œil avec strabisme</string>
     <string name="analyze_age_at">Âge sur la photo : %1$s</string>
     <string name="analyze_from_last">Du dernier résultat : %1$s</string>
     <string name="analyze_fill">Remplir les champs vides avec le dernier résultat</string>

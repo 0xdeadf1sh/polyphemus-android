@@ -306,9 +306,17 @@ internal fun Sparkline(style: ReportStyle, values: List<Double>, modifier: Modif
     }
 }
 
-/** A 270° dial over [lo]..[hi]: [value] as the arc, [mark] as a tick across the track. */
+/** A 270° dial over [lo]..[hi]: [value] as the arc, [mark] a tick, [band] a thin outer arc. */
 @Composable
-internal fun Dial(style: ReportStyle, value: Double, mark: Double?, lo: Double, hi: Double, size: Dp) {
+internal fun Dial(
+    style: ReportStyle,
+    value: Double,
+    mark: Double?,
+    lo: Double,
+    hi: Double,
+    size: Dp,
+    band: ClosedFloatingPointRange<Double>? = null,
+) {
     Canvas(Modifier.size(size)) {
         val stroke = 9.dp.toPx()
         val inset = stroke / 2f + 6.dp.toPx()
@@ -326,6 +334,14 @@ internal fun Dial(style: ReportStyle, value: Double, mark: Double?, lo: Double, 
         for (k in 0..10) drawLine(style.muted, point(k / 10f, r + stroke / 2f + 2f), point(k / 10f, r + stroke / 2f + 5.dp.toPx()), 1.5f)
         if (style.frame == Frame.LINE) drawArc(style.primary.copy(alpha = 0.2f), DIAL_START, DIAL_SWEEP * frac(value), false, origin, box, style = Stroke(stroke * 2f))
         drawArc(style.primary, DIAL_START, DIAL_SWEEP * frac(value), false, origin, box, style = Stroke(stroke, cap = cap))
+        band?.let {
+            val grow = stroke / 2f + 3.dp.toPx()
+            val from = frac(it.start)
+            drawArc(
+                style.ink, DIAL_START + DIAL_SWEEP * from, DIAL_SWEEP * (frac(it.endInclusive) - from), false,
+                Offset(origin.x - grow, origin.y - grow), Size(box.width + 2 * grow, box.height + 2 * grow), style = Stroke(2.5.dp.toPx()),
+            )
+        }
         mark?.let { drawLine(style.secondary, point(frac(it), r - stroke), point(frac(it), r + stroke), 3f) }
     }
 }
@@ -333,9 +349,17 @@ internal fun Dial(style: ReportStyle, value: Double, mark: Double?, lo: Double, 
 private const val DIAL_START = 135f
 private const val DIAL_SWEEP = 270f
 
-/** A track over [lo]..[hi] with labelled [ticks] and a marker at [value]. */
+/** A track over [lo]..[hi] with labelled [ticks], a marker at [value], [band] a line below. */
 @Composable
-internal fun Gauge(style: ReportStyle, value: Double, lo: Double, hi: Double, ticks: List<Double>, modifier: Modifier = Modifier) {
+internal fun Gauge(
+    style: ReportStyle,
+    value: Double,
+    lo: Double,
+    hi: Double,
+    ticks: List<Double>,
+    modifier: Modifier = Modifier,
+    band: ClosedFloatingPointRange<Double>? = null,
+) {
     val measurer = rememberTextMeasurer(cacheSize = 8)
     val text = TextStyle(color = style.muted, fontSize = 10.sp, fontFamily = LocalPolyphemusFonts.current.mono)
     Canvas(modifier.fillMaxWidth().height(34.dp)) {
@@ -347,11 +371,12 @@ internal fun Gauge(style: ReportStyle, value: Double, lo: Double, hi: Double, ti
             drawRect(style.ink, Offset(x(tk) - 0.5f, 0f), Size(1f, bar + 3.dp.toPx()))
             label(measurer, trim(tk), text, x(tk), bar + 4.dp.toPx())
         }
+        band?.let { drawRect(style.ink, Offset(x(it.start), bar), Size(x(it.endInclusive) - x(it.start), 2.5.dp.toPx())) }
         drawRect(style.secondary, Offset(x(value) - 1.5f, 0f), Size(3f, bar + 2.dp.toPx()))
     }
 }
 
-private fun trim(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
+internal fun trim(v: Double): String = if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
 /** [text] centred on [x] with its top at [y], kept inside the canvas. */
 internal fun DrawScope.label(measurer: TextMeasurer, text: String, style: TextStyle, x: Float, y: Float) {
@@ -360,8 +385,14 @@ internal fun DrawScope.label(measurer: TextMeasurer, text: String, style: TextSt
     drawText(l, topLeft = Offset(left, y.coerceIn(0f, max(0f, size.height - l.size.height))))
 }
 
-/** One chart point: [x] and [y] in data units, [text] drawn above it. */
-internal class ChartPoint(val x: Double, val y: Double, val text: String, val xText: String)
+/** One chart point: [x] and [y] in data units, [text] drawn above it, [band] around [y]. */
+internal class ChartPoint(
+    val x: Double,
+    val y: Double,
+    val text: String,
+    val xText: String,
+    val band: ClosedFloatingPointRange<Double>? = null,
+)
 
 /** A line over [points] on a fixed or fitted y range. */
 @Composable
@@ -410,8 +441,8 @@ internal fun LineChart(
         val x0 = points.minOf { it.x }
         val x1 = points.maxOf { it.x }
         val fit = yRange ?: run {
-            val lo = points.minOf { it.y }
-            val hi = points.maxOf { it.y }
+            val lo = points.minOf { it.band?.start ?: it.y }
+            val hi = points.maxOf { it.band?.endInclusive ?: it.y }
             val pad = ((hi - lo) * 0.15).takeIf { it > 0.0 } ?: 0.5
             (lo - pad)..(hi + pad)
         }
@@ -435,8 +466,26 @@ internal fun LineChart(
                 drawLine(style.muted, Offset(left, py(v)), Offset(right, py(v)), 1f, pathEffect = dash)
             }
         }
-        if (style.frame != Frame.PLAIN) drawPath(area, style.primary.copy(alpha = 0.14f))
-        if (style.frame == Frame.CUT || style.frame == Frame.BRACKET) {
+        val banded = points.any { it.band != null }
+        points.forEachIndexed { i, p ->
+            val b = p.band ?: return@forEachIndexed
+            val x = pts[i].x
+            val cap = 4.dp.toPx()
+            drawLine(style.muted, Offset(x, py(b.start)), Offset(x, py(b.endInclusive)), 1.5f)
+            listOf(b.start, b.endInclusive).forEach { drawLine(style.muted, Offset(x - cap, py(it)), Offset(x + cap, py(it)), 1.5f) }
+            val next = points.getOrNull(i + 1)?.band ?: return@forEachIndexed
+            if (style.frame == Frame.PLAIN) return@forEachIndexed
+            val strip = Path().apply {
+                moveTo(x, py(b.start))
+                lineTo(x, py(b.endInclusive))
+                lineTo(pts[i + 1].x, py(next.endInclusive))
+                lineTo(pts[i + 1].x, py(next.start))
+                close()
+            }
+            drawPath(strip, style.primary.copy(alpha = 0.2f))
+        }
+        if (style.frame != Frame.PLAIN && !banded) drawPath(area, style.primary.copy(alpha = 0.14f))
+        if (!banded && (style.frame == Frame.CUT || style.frame == Frame.BRACKET)) {
             pts.forEach { o -> drawLine(style.primary.copy(alpha = 0.28f), o, Offset(o.x, bottom), 1.5f) }
         }
         themedLine(style, line, 2.dp.toPx())

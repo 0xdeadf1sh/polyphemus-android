@@ -1,5 +1,6 @@
 package com.polyphemus.analyze
 
+import com.polyphemus.analyze.face.Estimate
 import com.polyphemus.analyze.face.SurvReading
 import com.polyphemus.analyze.store.Report
 
@@ -27,8 +28,8 @@ data class MetricKey(
     }
 }
 
-/** [t] is when the photo was taken. */
-data class MetricPoint(val t: Long, val value: Double, val report: String)
+/** [t] is when the photo was taken; [spread] is null where the model gives none. */
+data class MetricPoint(val t: Long, val value: Double, val report: String, val spread: Estimate? = null)
 
 data class MetricSeries(val key: MetricKey, val points: List<MetricPoint>) {
     /** The reports this series draws on; discarding the series deletes these. */
@@ -65,12 +66,22 @@ object ReportMetrics {
         }
     }.filter { it.second.isFinite() }
 
+    /** The model's own spread of a metric; it gives one for age and BMI only. */
+    fun spread(o: Outcome, k: MetricKey): Estimate? = (o as? Outcome.Face)?.let {
+        when (k.family) {
+            MetricFamily.AGE -> o.result.ageEstimate
+            MetricFamily.AGE_GAP -> o.cov.age?.let { a -> o.result.ageEstimate?.minus(a) }
+            MetricFamily.BMI -> o.result.bmiEstimate
+            else -> null
+        }
+    }
+
     /** Every series with at least one point, points oldest first. */
     fun series(reports: List<DecodedReport>): List<MetricSeries> {
         val by = LinkedHashMap<MetricKey, MutableList<MetricPoint>>()
         for (d in reports.sortedWith(compareBy({ it.report.takenAt }, { it.report.at }))) {
             val o = d.outcome ?: continue
-            for ((k, v) in values(o)) by.getOrPut(k) { ArrayList() }.add(MetricPoint(d.report.takenAt, v, d.report.id))
+            for ((k, v) in values(o)) by.getOrPut(k) { ArrayList() }.add(MetricPoint(d.report.takenAt, v, d.report.id, spread(o, k)))
         }
         return by.map { MetricSeries(it.key, it.value) }
     }

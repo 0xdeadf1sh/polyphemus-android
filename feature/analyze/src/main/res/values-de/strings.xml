@@ -321,6 +321,11 @@
     <string name="std_spec">Sichtbare Merkmale</string>
     <string name="std_not_diagnosis">Relative Werte, keine Diagnosen</string>
     <string name="std_level">Stufe %1$d</string>
+    <string name="std_years">%1$s Jahre</string>
+    <string name="std_spread" formatted="false">± ist der 68-%-Bereich laut Modell</string>
+    <string name="analyze_res_spread" formatted="false">Gefüllt 68 %, gestrichelt 95 %, laut Modell</string>
+    <string name="analyze_only_keratitis">Nur gültig bei einem Auge mit Keratitis</string>
+    <string name="analyze_only_strabismus">Nur gültig bei einem Auge mit Strabismus</string>
     <string name="analyze_age_at">Alter beim Foto: %1$s</string>
     <string name="analyze_from_last">Aus letztem Ergebnis: %1$s</string>
     <string name="analyze_fill">Leere Felder aus letztem Ergebnis füllen</string>

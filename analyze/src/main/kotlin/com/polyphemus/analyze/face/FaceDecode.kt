@@ -1,6 +1,7 @@
 package com.polyphemus.analyze.face
 
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 
 /** How S(T) may be read, per the contract.md §7 reading table. */
@@ -22,7 +23,13 @@ data class FaceResult(
     /** Live, unrevealed groups only; the rest carry no information. */
     val health: List<Logit>,
     val spec: List<Logit>,
-)
+) {
+    /** The age with the model's own spread, in years; null when the spread is unusable. */
+    val ageEstimate: Estimate? get() = Estimate.of(ageYears, exp(ageLogVar))
+
+    /** The BMI with the model's own spread, which it gives for log BMI. */
+    val bmiEstimate: Estimate? get() = Estimate.of(ln(bmi), logBmiVar, log = true)
+}
 
 object FaceDecode {
     val HORIZONS = listOf(1.0, 2.0, 3.0, 5.0, 7.0, 10.0)

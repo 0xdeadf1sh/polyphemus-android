@@ -50,6 +50,7 @@ import com.polyphemus.analyze.MetricKey
 import com.polyphemus.analyze.MetricSeries
 import com.polyphemus.analyze.Outcome
 import com.polyphemus.analyze.ReportMetrics
+import com.polyphemus.analyze.face.Estimate
 import com.polyphemus.analyze.face.FaceCovariates
 import com.polyphemus.analyze.face.FaceDecode
 import com.polyphemus.analyze.face.FaceResult
@@ -67,7 +68,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** Every report decoded, and each metric's series over them. */
 class ReportData(val decoded: List<DecodedReport>, val series: Map<MetricKey, MetricSeries>) {
@@ -144,6 +144,10 @@ fun ReportScreen(
                 // Most reliable first: age, BMI, sex, mortality, race, visible signs, health.
                 if (advanced) {
                     item { FaceHero(style, o.result, o.cov, series, open) }
+                    o.result.ageEstimate?.let { e ->
+                        item { SpreadCard(style, stringResource(R.string.analyze_res_age), e, o.cov.age) }
+                    }
+                    o.result.bmiEstimate?.let { e -> item { BmiSpread(style, e) } }
                     item { Survival(style, o.result, series, open) }
                     item { Race(style, o.result) }
                     item { Logits(style, R.string.analyze_res_spec, MetricFamily.SPEC, o.result.spec, series, open) }
@@ -221,8 +225,8 @@ internal fun DiscardButton(onClick: () -> Unit, modifier: Modifier = Modifier, c
 internal fun Caveat() = Text(stringResource(R.string.analyze_res_caveat), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
 
 @Composable
-internal fun HeroNumber(text: String, textStyle: TextStyle) {
-    Text(text, style = textStyle.copy(fontFamily = LocalPolyphemusFonts.current.mono), maxLines = 1)
+internal fun HeroNumber(text: String, textStyle: TextStyle, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = textStyle.copy(fontFamily = LocalPolyphemusFonts.current.mono), maxLines = 1)
 }
 
 @Composable
@@ -309,34 +313,83 @@ private fun FaceHero(
     val age = MetricKey(MetricFamily.AGE, FACE)
     val gap = MetricKey(MetricFamily.AGE_GAP, FACE)
     val bmi = MetricKey(MetricFamily.BMI, FACE)
+    val ageSpread = r.ageEstimate
+    val bmiSpread = r.bmiEstimate
     Card(style, stringResource(R.string.analyze_res_output)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clickable { open(age) }, contentAlignment = Alignment.Center) {
-                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp)
+                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp, ageSpread?.interval(Z68))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     HeroNumber(f1(r.ageYears), MaterialTheme.typography.headlineMedium)
+                    ageSpread?.let { SpreadNumber(spreadText(it)) }
                     Text(stringResource(R.string.analyze_res_age), style = MaterialTheme.typography.labelSmall)
                 }
             }
             Column(Modifier.weight(1f).clickable { open(bmi) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.analyze_res_bmi), style = MaterialTheme.typography.labelSmall)
-                HeroNumber(f1(r.bmi), MaterialTheme.typography.headlineSmall)
-                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_TICKS)
+                BmiNumber(r.bmi, bmiSpread)
+                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_CUTS, band = bmiSpread?.interval(Z68))
             }
         }
         val ageTint = style.reliabilityTint(Reliability.AGE)
-        MetricRow(style, stringResource(R.string.analyze_res_age), f1(r.ageYears), null, series[age], { open(age) }, tint = ageTint)
+        MetricRow(
+            style, stringResource(R.string.analyze_res_age), withSpread(f1(r.ageYears), ageSpread), null, series[age], { open(age) },
+            valueWidth = null, tint = ageTint,
+        )
         cov.age?.let {
-            MetricRow(style, stringResource(R.string.report_age_gap), signed(r.ageYears - it), null, series[gap], { open(gap) }, tint = ageTint)
+            MetricRow(
+                style, stringResource(R.string.report_age_gap), withSpread(signed(r.ageYears - it), ageSpread), null, series[gap], { open(gap) },
+                valueWidth = null, tint = ageTint,
+            )
         }
         MetricRow(
-            style, stringResource(R.string.analyze_res_bmi), f1(r.bmi), null, series[bmi], { open(bmi) },
-            tint = style.reliabilityTint(Reliability.BMI),
+            style, stringResource(R.string.analyze_res_bmi), withSpread(f1(r.bmi), bmiSpread), null, series[bmi], { open(bmi) },
+            valueWidth = null, tint = style.reliabilityTint(Reliability.BMI),
         )
         MetricRow(
             style, stringResource(R.string.analyze_res_female), f2(r.pFemale), r.pFemale.toFloat(), null, null,
             tint = style.reliabilityTint(Reliability.SEX),
         )
+    }
+}
+
+@Composable
+internal fun SpreadNumber(text: String, modifier: Modifier = Modifier) {
+    Text(text, modifier, style = MaterialTheme.typography.labelLarge.copy(fontFamily = LocalPolyphemusFonts.current.mono), maxLines = 1)
+}
+
+@Composable
+private fun BmiNumber(bmi: Double, spread: Estimate?) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        HeroNumber(f1(bmi), MaterialTheme.typography.headlineSmall, Modifier.alignByBaseline())
+        spread?.let { SpreadNumber(spreadText(it), Modifier.alignByBaseline()) }
+    }
+}
+
+/** The estimate's curve with its 68% and 95% ranges in numbers. */
+@Composable
+private fun SpreadCard(
+    style: ReportStyle,
+    title: String,
+    e: Estimate,
+    mark: Double?,
+    cuts: List<Double> = emptyList(),
+    extra: @Composable () -> Unit = {},
+) {
+    Card(style, title) {
+        Note(stringResource(R.string.analyze_res_spread))
+        DensityChart(style, e, mark, cuts = cuts)
+        MetricRow(style, P68, rangeText(e, Z68), null, null, null, valueWidth = null)
+        MetricRow(style, P95, rangeText(e, Z95), null, null, null, valueWidth = null)
+        mark?.let { MetricRow(style, stringResource(R.string.analyze_res_entered), f1(it), null, null, null, valueWidth = null) }
+        extra()
+    }
+}
+
+@Composable
+private fun BmiSpread(style: ReportStyle, e: Estimate) {
+    SpreadCard(style, stringResource(R.string.analyze_res_bmi), e, null, BMI_CUTS) {
+        bmiOdds(e).forEach { (c, p) -> MetricRow(style, stringResource(c.text), pct(p), p.toFloat(), null, null) }
     }
 }
 
@@ -414,28 +467,35 @@ private fun FacePlain(style: ReportStyle, r: FaceResult, cov: FaceCovariates, se
     val bmi = MetricKey(MetricFamily.BMI, FACE)
     val cls = bmiClass(r.bmi)
     val female = r.pFemale >= 0.5
+    val ageSpread = r.ageEstimate
+    val bmiSpread = r.bmiEstimate
     Card(style, stringResource(R.string.analyze_res_output)) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clickable { open(age) }, contentAlignment = Alignment.Center) {
-                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp)
+                Dial(style, r.ageYears, cov.age, 0.0, 100.0, 132.dp, ageSpread?.interval(Z68))
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    HeroNumber(r.ageYears.roundToInt().toString(), MaterialTheme.typography.headlineMedium)
+                    HeroNumber(f1(r.ageYears), MaterialTheme.typography.headlineMedium)
+                    ageSpread?.let { SpreadNumber(stringResource(R.string.std_years, spreadText(it))) }
                     Text(stringResource(R.string.std_age), style = MaterialTheme.typography.labelSmall)
                 }
             }
             Column(Modifier.weight(1f).clickable { open(bmi) }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(stringResource(R.string.analyze_res_bmi), style = MaterialTheme.typography.labelSmall)
-                HeroNumber(f1(r.bmi), MaterialTheme.typography.headlineSmall)
+                BmiNumber(r.bmi, bmiSpread)
                 Text(
-                    stringResource(cls.text),
+                    stringResource(cls.text) + (bmiSpread?.let { e -> SEP + pct(bmiOdds(e).first { it.first == cls }.second) } ?: ""),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (cls == BmiClass.NORMAL) style.primary else MaterialTheme.colorScheme.error,
                 )
-                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_TICKS)
+                Gauge(style, r.bmi, BMI_LO, BMI_HI, BMI_CUTS, band = bmiSpread?.interval(Z68))
             }
         }
+        if (ageSpread != null || bmiSpread != null) Note(stringResource(R.string.std_spread))
         ageGap(r.ageYears, cov.age)?.let { g ->
-            MetricRow(style, stringResource(R.string.std_age_gap), gapText(g), null, series[gap], { open(gap) }, valueWidth = null)
+            MetricRow(
+                style, stringResource(R.string.std_age_gap), withSpread(gapText(g), ageSpread), null, series[gap], { open(gap) },
+                valueWidth = null,
+            )
         }
         MetricRow(
             style,
@@ -556,6 +616,7 @@ private fun TaskPlain(
         }
         else -> {
             Text(name, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
+            taskCondition(t.task)?.let { Note(stringResource(it)) }
             topShares(t.values).forEach { (k, v) ->
                 MetricRow(
                     style, idLabel(k), chance(v), v.toFloat(), series[key(k)], { open(key(k)) },
@@ -590,10 +651,14 @@ private fun Task(
             t.values.forEach { (k, v) ->
                 MetricRow(style, stringResource(R.string.analyze_res_level, k.toInt()), f3(v), v.toFloat(), null, null)
             }
+            ordinalLevels(t.values.map { it.second }).forEachIndexed { k, p ->
+                MetricRow(style, stringResource(R.string.std_level, k), f3(p), p.toFloat(), null, null)
+            }
             t.expected?.let { MetricRow(style, stringResource(R.string.analyze_res_expected), f2(it), null, series[key()], { open(key()) }) }
         }
         else -> {
             Heading()
+            taskCondition(t.task)?.let { Note(stringResource(it)) }
             t.values.forEach { (k, v) ->
                 MetricRow(style, idLabel(k), f3(v), v.toFloat(), series[key(k)], { open(key(k)) })
             }
@@ -670,11 +735,10 @@ internal fun dayText(ms: Long): String =
 
 internal const val SEP = " | "
 private const val FACE = "face"
+private const val P68 = "68%"
+private const val P95 = "95%"
 private const val BMI_LO = 15.0
 
 /** Half a level of the expected ordinal level. */
 private const val ORDINAL_STEP = 0.5
 private const val BMI_HI = 45.0
-
-/** WHO adult BMI class boundaries. */
-private val BMI_TICKS = listOf(18.5, 25.0, 30.0)

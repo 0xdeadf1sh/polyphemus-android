@@ -75,6 +75,21 @@ class ReportMetricsTest {
     }
 
     @Test
+    fun `age, age gap and bmi carry the model's spread and nothing else does`() {
+        val all = ReportMetrics.series(listOf(face("a", 1, FaceCovariates(age = 50.0, capture = CaptureDate(2000))), eye("e", 2)))
+        val sd = kotlin.math.exp(2.0)
+        assertEquals(sd, all.of(MetricFamily.AGE).single().points[0].spread!!.plusMinus, 1e-9)
+        val gap = all.of(MetricFamily.AGE_GAP).single().points[0]
+        assertEquals(gap.value, gap.spread!!.center, 1e-9)
+        assertEquals(sd, gap.spread!!.plusMinus, 1e-9)
+        val bmi = all.of(MetricFamily.BMI).single().points[0]
+        assertEquals(bmi.value, bmi.spread!!.center, 1e-9)
+        assertEquals(kotlin.math.sqrt(0.041), bmi.spread!!.sd, 1e-12)
+        val spread = setOf(MetricFamily.AGE, MetricFamily.AGE_GAP, MetricFamily.BMI)
+        all.filter { it.key.family !in spread }.forEach { s -> s.points.forEach { assertNull(it.spread) } }
+    }
+
+    @Test
     fun `points run oldest photo first whatever the input order`() {
         val a = face("a", 30, FaceCovariates())
         val b = face("b", 10, FaceCovariates())

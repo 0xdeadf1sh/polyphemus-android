@@ -1,8 +1,11 @@
 package com.polyphemus.feature.analyze
 
+import com.polyphemus.analyze.face.Estimate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.ln
 
 class StandardTest {
     @Test
@@ -28,6 +31,32 @@ class StandardTest {
         assertEquals(BmiClass.NORMAL, bmiClass(18.5))
         assertEquals(BmiClass.OVER, bmiClass(25.0))
         assertEquals(BmiClass.OBESE, bmiClass(30.0))
+    }
+
+    @Test
+    fun `a spread reads as plus-minus and as a range`() {
+        val age = Estimate(25.3, 3.2)
+        assertEquals("25.3 ± 3.2", withSpread(f1(age.center), age))
+        assertEquals("25.3", withSpread("25.3", null))
+        assertEquals("22.1–28.5", rangeText(age, Z68))
+        assertEquals("0.0–9.9", rangeText(Estimate(4.0, 3.0), Z95))
+        assertEquals("21.7–30.9", rangeText(Estimate(ln(25.9), 0.176, log = true), Z68))
+    }
+
+    @Test
+    fun `bmi class chances follow the cut points and add up to 1`() {
+        val odds = bmiOdds(Estimate(ln(25.0), 0.176, log = true))
+        assertEquals(BmiClass.entries.toList(), odds.map { it.first })
+        assertEquals(1.0, odds.sumOf { it.second }, 1e-12)
+        assertEquals(0.5, odds.take(2).sumOf { it.second }, 1e-6)
+    }
+
+    @Test
+    fun `the density chart reaches the entered age and stops at zero`() {
+        val age = Estimate(25.0, 5.0)
+        assertTrue(70.0 in densityDomain(age, 70.0))
+        assertEquals(10.0, densityDomain(age, null).start, 1e-9)
+        assertEquals(0.0, densityDomain(Estimate(5.0, 5.0), null).start, 0.0)
     }
 
     @Test
