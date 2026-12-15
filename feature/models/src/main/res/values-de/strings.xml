@@ -19,6 +19,11 @@
     <string name="models_embedding_empty">Download beim Einrichten des Analyseservers</string>
     <string name="models_embedding_dim">%1$d Dim.</string>
     <string name="models_embedding_version">Version %1$s</string>
+    <string name="models_embedding_face">Schätzt Alter, Geschlecht, BMI, Überleben und Krankheitsgruppen aus einem Gesichtsfoto</string>
+    <string name="models_embedding_fundus">Sucht diabetische Retinopathie, Glaukom, AMD und andere Netzhauterkrankungen im Netzhautfoto</string>
+    <string name="models_embedding_eye">Sucht Anämie, Schielen, Katarakt und Hornhauterkrankungen im Augenfoto</string>
+    <string name="models_embedding_skin">Unterscheidet bösartige von gutartigen Hautläsionen und benennt ihren Typ anhand eines Fotos</string>
+    <string name="models_embedding_tongue">Sucht Belag, Risse, Rötung und Zahnabdrücke im Zungenfoto</string>
     <string name="models_embedding_fetched">geladen %1$s</string>
     <string name="models_embedding_current">Aktuell</string>
     <string name="models_update">Aktualisieren</string>

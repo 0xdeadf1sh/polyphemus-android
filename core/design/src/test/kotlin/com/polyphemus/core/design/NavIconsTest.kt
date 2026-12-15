@@ -18,6 +18,13 @@ class NavIconsTest {
     }
 
     @Test
+    fun `every scan kind has its own glyph in every geometry`() {
+        IconStyle.entries.forEach { style ->
+            assertEquals(ScanKind.entries.size, ScanKind.entries.map { scanIcon(it, style).name }.toSet().size)
+        }
+    }
+
+    @Test
     fun `an unregistered route still falls back to the gear`() {
         IconStyle.entries.forEach { style ->
             assertEquals(

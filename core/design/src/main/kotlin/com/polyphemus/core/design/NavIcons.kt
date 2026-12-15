@@ -306,12 +306,36 @@ private fun skin(s: IconStyle) = glyph("scan_skin", s) { // a square patch, a wa
     moveTo(15f, 8.3f); arcTo(1.2f, 1.2f, 0f, true, true, 14.99f, 8.3f); close()
 }
 
-enum class ScanKind { FACE, EYE, SKIN }
+private fun fundus(s: IconStyle) = glyph("scan_fundus", s) { // optic disc, vessels, macula
+    moveTo(12f, 2.5f); arcTo(9.5f, 9.5f, 0f, true, true, 11.99f, 2.5f); close()
+    moveTo(12f, 4f); arcTo(8f, 8f, 0f, true, false, 12.01f, 4f); close()
+    moveTo(15.5f, 10.6f); arcTo(1.4f, 1.4f, 0f, true, true, 15.49f, 10.6f); close()
+    moveTo(15.2f, 10.4f); curveTo(13.8f, 8f, 11.6f, 7.2f, 9.2f, 7.8f)
+    curveTo(11.4f, 7.8f, 13.2f, 8.8f, 14.4f, 10.9f); close()
+    moveTo(15.2f, 13.6f); curveTo(13.8f, 16f, 11.6f, 16.8f, 9.2f, 16.2f)
+    curveTo(11.4f, 16.2f, 13.2f, 15.2f, 14.4f, 13.1f); close()
+    moveTo(9f, 11.5f); arcTo(0.5f, 0.5f, 0f, true, true, 8.99f, 11.5f); close()
+}
+
+private fun tongue(s: IconStyle) = glyph("scan_tongue", s) { // upper lip, tongue, centre line
+    moveTo(2f, 7f); curveTo(6f, 3f, 9.5f, 3f, 12f, 5f); curveTo(14.5f, 3f, 18f, 3f, 22f, 7f)
+    curveTo(20.5f, 9f, 19f, 10f, 17.5f, 10.5f); lineTo(17.5f, 16f)
+    curveTo(17.5f, 19.5f, 15f, 21.5f, 12f, 21.5f); curveTo(9f, 21.5f, 6.5f, 19.5f, 6.5f, 16f)
+    lineTo(6.5f, 10.5f); curveTo(5f, 10f, 3.5f, 9f, 2f, 7f); close()
+    moveTo(8f, 9.5f); lineTo(8f, 16f); curveTo(8f, 18.6f, 9.8f, 20f, 12f, 20f)
+    curveTo(14.2f, 20f, 16f, 18.6f, 16f, 16f); lineTo(16f, 9.5f)
+    curveTo(13.5f, 8.6f, 10.5f, 8.6f, 8f, 9.5f); close()
+    moveTo(11.4f, 11.5f); lineTo(12.6f, 11.5f); lineTo(12.6f, 16.5f); lineTo(11.4f, 16.5f); close()
+}
+
+enum class ScanKind { FACE, FUNDUS, EYE, SKIN, TONGUE }
 
 fun scanIcon(kind: ScanKind, style: IconStyle): ImageVector = when (kind) {
     ScanKind.FACE -> face(style)
     ScanKind.EYE -> eye(style)
     ScanKind.SKIN -> skin(style)
+    ScanKind.FUNDUS -> fundus(style)
+    ScanKind.TONGUE -> tongue(style)
 }
 
 fun vitalIcon(v: TwinVital, style: IconStyle): ImageVector = when (v) {

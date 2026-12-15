@@ -21,6 +21,11 @@
     <string name="models_embedding_empty">Téléchargés à la configuration du serveur d\'analyse</string>
     <string name="models_embedding_dim">%1$d dim.</string>
     <string name="models_embedding_version">Version %1$s</string>
+    <string name="models_embedding_face">Estime l\'âge, le sexe, l\'IMC, la survie et les groupes de maladies d\'après une photo du visage</string>
+    <string name="models_embedding_fundus">Cherche rétinopathie diabétique, glaucome, DMLA et autres maladies de la rétine sur une photo du fond d\'œil</string>
+    <string name="models_embedding_eye">Cherche anémie, strabisme, cataracte et maladies de la cornée sur une photo de l\'œil</string>
+    <string name="models_embedding_skin">Distingue les lésions cutanées malignes des bénignes et nomme leur type d\'après une photo</string>
+    <string name="models_embedding_tongue">Cherche enduit, fissures, rougeur et marques de dents sur une photo de la langue</string>
     <string name="models_embedding_fetched">téléchargé %1$s</string>
     <string name="models_embedding_current">À jour</string>
     <string name="models_update">Mettre à jour</string>

@@ -19,6 +19,11 @@
     <string name="models_embedding_empty">Analiz sunucusu kurulurken indirilir</string>
     <string name="models_embedding_dim">%1$d boyut</string>
     <string name="models_embedding_version">Sürüm %1$s</string>
+    <string name="models_embedding_face">Yüz fotoğrafından yaş, cinsiyet, VKİ, sağkalım ve hastalık gruplarını tahmin eder</string>
+    <string name="models_embedding_fundus">Retina fotoğrafında diyabetik retinopati, glokom, AMD ve diğer retina hastalıklarını arar</string>
+    <string name="models_embedding_eye">Göz fotoğrafında anemi, şaşılık, katarakt ve kornea hastalıklarını arar</string>
+    <string name="models_embedding_skin">Fotoğraftan deri lezyonunun kötü huylu olup olmadığını ayırt eder ve türünü belirtir</string>
+    <string name="models_embedding_tongue">Dil fotoğrafında pas, çatlak, kızarıklık ve diş izlerini arar</string>
     <string name="models_embedding_fetched">indirildi %1$s</string>
     <string name="models_embedding_current">Güncel</string>
     <string name="models_update">Güncelle</string>

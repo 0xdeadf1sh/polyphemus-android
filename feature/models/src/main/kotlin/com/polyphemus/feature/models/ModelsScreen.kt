@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
@@ -45,7 +46,10 @@ import androidx.compose.ui.unit.dp
 import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.core.design.ScanKind
+import com.polyphemus.core.design.rememberIconStyle
 import com.polyphemus.core.design.rememberNavGlyph
+import com.polyphemus.core.design.scanIcon
 import com.polyphemus.core.design.fadingEdges
 import com.polyphemus.core.design.hapticClickable
 import com.polyphemus.core.design.rememberPolyphemusHaptics
@@ -170,6 +174,7 @@ private fun EmbeddingModels(
     }
     val listState = rememberLazyListState()
     val haptics = rememberPolyphemusHaptics()
+    val style = rememberIconStyle()
     val locale = LocalConfiguration.current.locales[0]
     val date = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp).fadingEdges(listState), state = listState) {
@@ -198,43 +203,83 @@ private fun EmbeddingModels(
             HorizontalDivider(Modifier.padding(top = 8.dp))
         }
         items(embedders, key = { it.id }) { e ->
-            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            val about = embedderAbout(e.id)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(e.name, style = MaterialTheme.typography.titleMedium)
+                    about?.let {
+                        Text(
+                            stringResource(it.text),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    EmbedderFacts(e, date, Modifier.padding(top = 12.dp))
                     if (e.update) {
                         OutlinedButton(
                             onClick = { haptics.perform(HapticEvent.Tap); onUpdate(e.id) },
                             enabled = !sync.busy,
+                            modifier = Modifier.padding(top = 8.dp),
                         ) { Text(stringResource(R.string.models_update)) }
                     }
                 }
-                val day = Instant.ofEpochMilli(e.fetchedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-                Text(
-                    listOfNotNull(
-                        e.version?.let { stringResource(R.string.models_embedding_version, it) },
-                        stringResource(R.string.models_embedding_fetched, date.format(day)),
-                    ).joinToString(" | "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    listOfNotNull(
-                        fmtBytes(e.bytes),
-                        e.side?.let { "$it px" },
-                        stringResource(R.string.models_embedding_dim, e.dim),
-                    ).joinToString(" | "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "SHA-256 " + e.sha256.take(16),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = LocalPolyphemusFonts.current.mono,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                about?.let {
+                    Icon(
+                        remember(it, style) { scanIcon(it.icon, style) },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
             }
             HorizontalDivider()
         }
+    }
+}
+
+private enum class EmbedderAbout(val icon: ScanKind, @StringRes val text: Int) {
+    FACE(ScanKind.FACE, R.string.models_embedding_face),
+    FUNDUS(ScanKind.FUNDUS, R.string.models_embedding_fundus),
+    EYE(ScanKind.EYE, R.string.models_embedding_eye),
+    SKIN(ScanKind.SKIN, R.string.models_embedding_skin),
+    TONGUE(ScanKind.TONGUE, R.string.models_embedding_tongue),
+}
+
+private fun embedderAbout(id: String): EmbedderAbout? = EmbedderAbout.entries.firstOrNull { it.name.lowercase() == id }
+
+/** Version, date, size and hash: small and dim, apart from the description. */
+@Composable
+private fun EmbedderFacts(e: EmbedderRow, date: DateTimeFormatter, modifier: Modifier) {
+    val day = Instant.ofEpochMilli(e.fetchedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(modifier) {
+        Text(
+            listOfNotNull(
+                e.version?.let { stringResource(R.string.models_embedding_version, it) },
+                stringResource(R.string.models_embedding_fetched, date.format(day)),
+            ).joinToString(" | "),
+            style = MaterialTheme.typography.bodySmall,
+            color = dim,
+        )
+        Text(
+            listOfNotNull(
+                fmtBytes(e.bytes),
+                e.side?.let { "$it px" },
+                stringResource(R.string.models_embedding_dim, e.dim),
+            ).joinToString(" | "),
+            style = MaterialTheme.typography.bodySmall,
+            color = dim,
+        )
+        Text(
+            "SHA-256 " + e.sha256.take(16),
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = LocalPolyphemusFonts.current.mono,
+            color = dim,
+        )
     }
 }
 

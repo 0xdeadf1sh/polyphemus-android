@@ -20,6 +20,11 @@
     <string name="models_embedding_empty">Downloaded during analysis server setup</string>
     <string name="models_embedding_dim">%1$d dims</string>
     <string name="models_embedding_version">Version %1$s</string>
+    <string name="models_embedding_face">Estimates age, sex, BMI, survival and disease groups from a face photo</string>
+    <string name="models_embedding_fundus">Looks for diabetic retinopathy, glaucoma, AMD and other retinal disease in a retina photo</string>
+    <string name="models_embedding_eye">Looks for anemia, strabismus, cataract and corneal disease in an eye photo</string>
+    <string name="models_embedding_skin">Tells malignant from benign and names the type of a skin lesion from a photo</string>
+    <string name="models_embedding_tongue">Looks for coating, cracks, redness and tooth marks in a tongue photo</string>
     <string name="models_embedding_fetched">fetched %1$s</string>
     <string name="models_embedding_current">Up to date</string>
     <string name="models_update">Update</string>
