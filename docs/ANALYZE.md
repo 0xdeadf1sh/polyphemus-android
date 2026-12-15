@@ -10,6 +10,7 @@ homomorphic encryption scheme, through [OpenFHE](https://github.com/openfheorg/o
    under **Analysis server** in Settings, and a six-digit access code, entered under
    **Settings → Polyphemus server settings**.
 2. **Models.** The phone downloads the server's model packs and checks each file's SHA-256 before use.
+   The packs on the phone are listed under **Models → Embedding**.
 3. **Keys.** The phone makes one CKKS key set. The secret key stays on the phone. The evaluation
    keys, which let the server compute but not decrypt, are uploaded once.
 4. **Photo.** A photo is taken or picked under **Twin → Captures**. The phone computes the model's

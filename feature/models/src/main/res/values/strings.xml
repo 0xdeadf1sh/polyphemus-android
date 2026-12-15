@@ -16,6 +16,9 @@
     <string name="models_tab_foundation">Foundation</string>
     <string name="models_tab_forecasting">BG Forecasting</string>
     <string name="models_foundation_empty">None yet</string>
+    <string name="models_tab_embedding">Embedding</string>
+    <string name="models_embedding_empty">Downloaded during analysis server setup</string>
+    <string name="models_embedding_dim">%1$d dims</string>
     <string name="models_forecasting_needs_diabetic">Enable diabetes mode in Settings to use these models</string>
     <string name="models_download">Download</string>
     <string name="models_sync">Sync</string>

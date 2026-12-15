@@ -28,6 +28,7 @@ import com.polyphemus.analyze.specialist.SpecialistMeta
 import com.polyphemus.analyze.specialist.SpecialistModel
 import com.polyphemus.analyze.specialist.SpecialistPrep
 import com.polyphemus.analyze.store.AnalyzeFiles
+import com.polyphemus.analyze.store.InstalledPack
 import com.polyphemus.analyze.store.KeyInfo
 import com.polyphemus.analyze.store.KeyLostException
 import com.polyphemus.analyze.store.KeystoreUnavailableException
@@ -498,6 +499,7 @@ class AnalyzeController(
             meta.groups.filter { it in meta.revealable }
         }.getOrDefault(emptyList())
         val pending = runCatching { files.pendingJobs().size }.getOrDefault(0)
+        val packs = installedPacks()
         val levels = offeredLevels()
         val level = settings.paramSet()?.takeIf { id -> levels.any { it.id == id } } ?: levels.firstOrNull()?.id
         _state.update {
@@ -508,6 +510,7 @@ class AnalyzeController(
                 keys = keys,
                 uploaded = files.uploadedParts(),
                 models = models,
+                packs = packs,
                 revealable = revealable,
                 pending = pending,
                 keysId = files.keysId.takeIf { files.hasKeySet() },
@@ -518,10 +521,12 @@ class AnalyzeController(
         }
     }
 
+    private fun installedPacks(): List<InstalledPack> =
+        PolyphemusApi.MODEL_IDS.mapNotNull { id -> runCatching { InstalledPack.read(files, id) }.getOrNull() }
+
     private fun packProblem(e: ModelEntry): Fail? {
         val names = e.files.map { it.name }.toSet()
-        val need = listOf("heads_packed.json", "heads_packed.hdr") + if (e.id == "face") emptyList() else listOf("proj.bin")
-        if (!names.containsAll(need) || names.none { it.endsWith(".pte") }) return Fail.PACK
+        if (!names.containsAll(AnalyzeFiles.packFiles(e.id)) || names.none { it.endsWith(".pte") }) return Fail.PACK
         return null
     }
 
@@ -579,9 +584,7 @@ class AnalyzeController(
     /** Downloads whichever of [e]'s files are missing or differ from the manifest. */
     private suspend fun ensurePack(e: ModelEntry): File {
         val dir = files.modelDir(e.id)
-        val record = File(dir, "verified")
-        val have = if (record.isFile) record.readLines().mapNotNull { l -> l.split(' ').takeIf { it.size == 2 } }
-            .associate { it[0] to it[1] } else emptyMap()
+        val have = files.verified(e.id)
         val stale = e.files.filter { f -> have[f.name] != f.sha256 || !File(dir, f.name).isFile }
         if (stale.isEmpty()) return dir
         val keep = have.filterKeys { k -> e.files.any { it.name == k && it.sha256 == have[k] } }.toMutableMap()
@@ -593,9 +596,11 @@ class AnalyzeController(
             api.download(e.id, f, File(dir, f.name)) { n, t -> progress(Step.DOWNLOAD, n, t) }
             keep[f.name] = f.sha256
             live()
-            AnalyzeFiles.writeAtomic(record, keep.entries.joinToString("\n") { "${it.key} ${it.value}" }.toByteArray())
+            files.setVerified(e.id, keep)
+            val packs = installedPacks()
+            _state.update { it.copy(packs = packs) }
         }
-        dir.listFiles()?.filter { it.name != "verified" && e.files.none { f -> f.name == it.name } }?.forEach { it.delete() }
+        dir.listFiles()?.filter { it.name != AnalyzeFiles.VERIFIED &&e.files.none { f -> f.name == it.name } }?.forEach { it.delete() }
         return dir
     }
 

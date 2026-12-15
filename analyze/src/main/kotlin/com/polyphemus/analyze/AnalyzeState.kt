@@ -4,6 +4,7 @@ import com.polyphemus.analyze.client.ParamSetInfo
 import com.polyphemus.analyze.face.FaceCovariates
 import com.polyphemus.analyze.face.FaceResult
 import com.polyphemus.analyze.specialist.TaskResult
+import com.polyphemus.analyze.store.InstalledPack
 import com.polyphemus.analyze.store.KeyInfo
 
 enum class Step {
@@ -51,6 +52,8 @@ data class AnalyzeState(
     val keys: Keys = Keys.NONE,
     val uploaded: Set<String> = emptySet(),
     val models: List<ModelState> = emptyList(),
+    /** Read from disk, so known without the server. */
+    val packs: List<InstalledPack> = emptyList(),
     /** The face model's revealable groups, once its metadata is on the phone. */
     val revealable: List<String> = emptyList(),
     /** Charged jobs whose results are not yet collected. */

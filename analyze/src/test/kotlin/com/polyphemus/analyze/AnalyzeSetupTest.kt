@@ -7,6 +7,7 @@ import com.polyphemus.analyze.client.toHex
 import com.polyphemus.analyze.face.FaceCovariates
 import com.polyphemus.analyze.pipeline.NetState
 import com.polyphemus.analyze.store.AnalyzeFiles
+import com.polyphemus.analyze.store.InstalledPack
 import com.polyphemus.analyze.store.KeyLostException
 import com.polyphemus.analyze.store.KeystoreUnavailableException
 import com.polyphemus.analyze.store.PendingJob
@@ -402,6 +403,35 @@ class AnalyzeSetupTest {
 
     /** A job charged earlier whose result is waiting on the server. */
     private fun waiting(at: Long = System.currentTimeMillis()) = faceJob().copy(id = JOB, submittedAt = at)
+
+    @Test
+    fun `a downloaded pack is listed from disk until a wipe`() = runBlocking {
+        val files = AnalyzeFiles(tmp.newFolder())
+        val first = ready(files)
+        val packs = first.state.value.packs
+        val pte = MessageDigest.getInstance("SHA-256").digest(pack.getValue("embedder_qat_int8.pte")).toHex()
+        assertEquals(listOf(InstalledPack("face", pack.values.sumOf { it.size.toLong() }, 224, 256, pte)), packs)
+
+        val offline = controller(files, FakeFhe(), offline = true)
+        until("the packs") { offline.state.value.packs == packs }
+        offline.wipeLocal()
+        assertEquals(emptyList<InstalledPack>(), offline.state.value.packs)
+    }
+
+    @Test
+    fun `a pack with a file missing is not listed`() {
+        val files = AnalyzeFiles(tmp.newFolder())
+        val dir = files.modelDir("eye").apply { mkdirs() }
+        val names = AnalyzeFiles.packFiles("eye") + "embedder.pte"
+        names.forEach { File(dir, it).writeText("x") }
+        File(dir, "heads_packed.json").writeBytes(javaClass.getResource("/specialist/eye/heads_packed.json")!!.readBytes())
+        files.setVerified("eye", (names - "proj.bin").associateWith { "00" })
+        assertNull(InstalledPack.read(files, "eye"))
+        files.setVerified("eye", names.associateWith { "00" })
+        assertEquals(384, InstalledPack.read(files, "eye")?.side)
+        File(dir, "proj.bin").delete()
+        assertNull(InstalledPack.read(files, "eye"))
+    }
 
     @Test
     fun `a refused connection reads as no network only when the phone has none`() = runBlocking {

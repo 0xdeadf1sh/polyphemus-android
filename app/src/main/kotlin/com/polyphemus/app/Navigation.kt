@@ -161,6 +161,7 @@ import com.polyphemus.feature.analyze.CapturesScreen
 import com.polyphemus.feature.analyze.PolyphemusAccount
 import com.polyphemus.analyze.Fail
 import com.polyphemus.feature.analyze.failLabel
+import com.polyphemus.feature.analyze.modelText
 import com.polyphemus.feature.twin.IntroActions
 import com.polyphemus.feature.twin.IntroLink
 import com.polyphemus.feature.twin.IntroState
@@ -217,6 +218,7 @@ import com.polyphemus.feature.models.ModelDetailScreen
 import com.polyphemus.feature.models.LoraPanel
 import com.polyphemus.feature.models.ModelsScreen
 import com.polyphemus.feature.models.Catalog
+import com.polyphemus.feature.models.EmbedderRow
 import com.polyphemus.core.model.CgEga
 import com.polyphemus.core.model.BandCalibration
 import com.polyphemus.core.model.BandCalibrationOutcome
@@ -1919,6 +1921,7 @@ private fun PolyphemusNavHost(
             val comparison by container.comparison.collectAsState()
             val diabetic by container.settingsStore.diabeticMode.collectAsState(null)
             val hf by container.hfCatalog.state.collectAsState()
+            val analyze by container.analyzeController.state.collectAsState()
             val isDiabetic = diabetic ?: return@composable
             // Disk only: Hugging Face is reached on Sync alone.
             LaunchedEffect(Unit) { container.hfCatalog.load() }
@@ -1946,6 +1949,7 @@ private fun PolyphemusNavHost(
                 onOpen = { id -> navController.navigate("models/$id") },
                 onOpenAdapters = { id -> navController.navigate("models/$id/lora") },
                 onDelete = { id -> scope.launch { container.removeModel(id) } },
+                embedders = analyze.packs.map { EmbedderRow(stringResource(modelText(it.id)), it.bytes, it.side, it.dim, it.sha256) },
             )
         }
         composable("models/{modelId}") { entry ->

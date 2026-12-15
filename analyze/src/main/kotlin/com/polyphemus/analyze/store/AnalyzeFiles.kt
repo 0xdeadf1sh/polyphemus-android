@@ -113,6 +113,18 @@ class AnalyzeFiles(val root: File) {
 
     fun modelDir(id: String): File = File(models, id)
 
+    /** File name to SHA-256 of each downloaded file of pack [id] that passed its check. */
+    fun verified(id: String): Map<String, String> {
+        val record = File(modelDir(id), VERIFIED)
+        if (!record.isFile) return emptyMap()
+        return record.readLines().mapNotNull { l -> l.split(' ').takeIf { it.size == 2 } }.associate { it[0] to it[1] }
+    }
+
+    fun setVerified(id: String, shas: Map<String, String>) {
+        val text = shas.entries.joinToString("\n") { "${it.key} ${it.value}" }
+        writeAtomic(File(modelDir(id), VERIFIED), text.toByteArray())
+    }
+
     fun prepareKeyDirs() {
         client.deleteRecursively()
         server.deleteRecursively()
@@ -150,6 +162,12 @@ class AnalyzeFiles(val root: File) {
 
     companion object {
         val PARTS = listOf("cc", "mult", "rot")
+        const val VERIFIED = "verified"
+
+        /** What every pack of [id] holds beside its `.pte`. */
+        fun packFiles(id: String): List<String> =
+            listOf("heads_packed.json", "heads_packed.hdr") + if (id == "face") emptyList() else listOf("proj.bin")
+
         private val PART_FILES = mapOf("cc" to "cc.bin", "mult" to "mult.key", "rot" to "rot.key")
 
         /** Temp file in the same directory, then rename, so a reader never sees a torn file. */

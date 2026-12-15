@@ -17,7 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.annotation.StringRes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -79,11 +79,12 @@ fun ModelsScreen(
     onRemoveRepo: (String) -> Unit = {},
     onSync: () -> Unit = {},
     onSyncFoundation: () -> Unit = {},
+    embedders: List<EmbedderRow> = emptyList(),
 ) {
     val haptics = rememberPolyphemusHaptics()
     var tab by rememberSaveable { mutableStateOf(if (diabetic) ModelsTab.FORECASTING else ModelsTab.FOUNDATION) }
     Column(Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent) {
+        ScrollableTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent, edgePadding = 16.dp) {
             ModelsTab.entries.forEach { t ->
                 Tab(
                     selected = t == tab,
@@ -100,6 +101,7 @@ fun ModelsScreen(
                     actions = listOf(EmptyAction(stringResource(R.string.models_sync), onSyncFoundation)),
                 )
             }
+            tab == ModelsTab.EMBEDDING -> EmbeddingModels(embedders)
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
                 zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
@@ -112,6 +114,49 @@ fun ModelsScreen(
 enum class ModelsTab(@StringRes val label: Int) {
     FOUNDATION(R.string.models_tab_foundation),
     FORECASTING(R.string.models_tab_forecasting),
+    EMBEDDING(R.string.models_tab_embedding),
+}
+
+/** A photo embedder downloaded from the analysis server. */
+data class EmbedderRow(
+    val name: String,
+    val bytes: Long,
+    /** Input side in pixels; null when unknown. */
+    val side: Int?,
+    val dim: Int,
+    val sha256: String,
+)
+
+@Composable
+private fun EmbeddingModels(embedders: List<EmbedderRow>) {
+    if (embedders.isEmpty()) {
+        EmptyState(rememberNavGlyph("models"), stringResource(R.string.models_embedding_empty))
+        return
+    }
+    val listState = rememberLazyListState()
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp).fadingEdges(listState), state = listState) {
+        items(embedders, key = { it.name }) { e ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                Text(e.name, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    listOfNotNull(
+                        fmtBytes(e.bytes),
+                        e.side?.let { "$it px" },
+                        stringResource(R.string.models_embedding_dim, e.dim),
+                    ).joinToString(" | "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "SHA-256 " + e.sha256.take(16),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = LocalPolyphemusFonts.current.mono,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider()
+        }
+    }
 }
 
 /** The Hugging Face collection as the screen shows it. */

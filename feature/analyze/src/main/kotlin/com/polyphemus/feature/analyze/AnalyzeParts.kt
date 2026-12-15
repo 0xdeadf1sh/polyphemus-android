@@ -518,7 +518,7 @@ private fun triText(t: Tri) = when (t) {
 }
 
 @StringRes
-internal fun modelText(id: String) = when (id) {
+fun modelText(id: String) = when (id) {
     "face" -> R.string.analyze_model_face
     "fundus" -> R.string.analyze_model_fundus
     "eye" -> R.string.analyze_model_eye
