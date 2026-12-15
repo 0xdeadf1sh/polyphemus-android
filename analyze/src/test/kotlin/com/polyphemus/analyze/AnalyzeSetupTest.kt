@@ -45,6 +45,7 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -54,7 +55,7 @@ import java.util.concurrent.atomic.AtomicLong
 class AnalyzeSetupTest {
     @get:Rule val tmp = TemporaryFolder()
     private lateinit var server: MockWebServer
-    private val seen: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val seen: MutableList<String> = CopyOnWriteArrayList()
     private val commitIds: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
     /** SPEC §3 Keys: the ready set (part contents, id) and the replacement being uploaded. */
@@ -570,10 +571,9 @@ class AnalyzeSetupTest {
         }
         files.savePending(waiting())
         val c = controller(files, FakeFhe())
-        c.awaitIdle()
-        assertFalse(files.client.exists())
-        assertTrue(files.pendingJobs().isEmpty())
-        assertEquals(Keys.NONE, c.state.value.keys)
+        // awaitIdle does not cover the drop, which the constructor launches.
+        until("key set and jobs dropped") { !files.client.exists() && files.pendingJobs().isEmpty() }
+        until("keys published") { c.state.value.keys == Keys.NONE }
         assertEquals(0, c.state.value.pending)
     }
 
