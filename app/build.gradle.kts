@@ -106,6 +106,7 @@ dependencies {
     implementation(project(":sync"))
     implementation(project(":link"))
     implementation(project(":analyze"))
+    implementation(project(":agent"))
 
     implementation(project(":feature:dashboard"))
     implementation(project(":feature:stats"))

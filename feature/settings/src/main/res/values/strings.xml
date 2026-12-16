@@ -437,6 +437,8 @@
         <item quantity="one">%1$d paired receiver</item>
         <item quantity="other">%1$d paired receivers</item>
     </plurals>
+    <string name="settings_privacy_agent_label">Remote models</string>
+    <string name="settings_privacy_agent_sub">llama.cpp server; it reads everything the model sees</string>
     <string name="settings_privacy_tiles_label">Map tiles</string>
     <string name="settings_privacy_tiles_sub">Exercise map; OpenStreetMap sees which tiles you view</string>
     <string name="settings_privacy_tiles_offline">Off while Offline is on</string>

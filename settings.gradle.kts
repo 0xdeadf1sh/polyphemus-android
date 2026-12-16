@@ -42,7 +42,7 @@ include(
     ":feature:analyze",
 )
 
-include(":cgm", ":sensors", ":inference", ":calc", ":sync", ":link", ":alerts", ":analyze", ":fhe")
+include(":cgm", ":sensors", ":inference", ":calc", ":sync", ":link", ":alerts", ":analyze", ":fhe", ":agent")
 
 include(":data", ":core:design", ":core:native", ":core:model", ":core:common", ":core:ble", ":core:i18n")
 

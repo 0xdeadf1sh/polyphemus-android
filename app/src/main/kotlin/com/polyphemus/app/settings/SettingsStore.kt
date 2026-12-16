@@ -1,6 +1,7 @@
 package com.polyphemus.app.settings
 
 import com.polyphemus.alerts.AlarmConfig
+import com.polyphemus.agent.AgentKeys
 import com.polyphemus.analyze.AnalyzeKeys
 import com.polyphemus.alerts.AlarmSeverity
 import com.polyphemus.alerts.VibrationPreset
@@ -217,6 +218,10 @@ class SettingsStore(
     val analyzeMeteredOk: Flow<Boolean> = boolFlow(AnalyzeKeys.METERED_OK, false)
     val analyzeKeepFaces: Flow<Boolean> = boolFlow(AnalyzeKeys.KEEP_FACES, true)
     val analyzeKeepReports: Flow<Boolean> = boolFlow(AnalyzeKeys.KEEP_REPORTS, true)
+
+    // Not exportable, like Offline. Whoever runs the server reads all the model is given.
+    val agentRemote: Flow<Boolean> = boolFlow(AgentKeys.REMOTE, false)
+    suspend fun setAgentRemote(on: Boolean) = put(AgentKeys.REMOTE, if (on) "1" else "0")
 
     // Not exportable: whether this phone's OS backup may copy the record is this phone's choice.
     val systemBackup: Flow<Boolean> = boolFlow(K_SYSTEM_BACKUP, false)

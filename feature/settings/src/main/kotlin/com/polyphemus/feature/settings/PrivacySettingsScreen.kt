@@ -39,6 +39,8 @@ fun PrivacySettingsScreen(
     onOpenNightscout: () -> Unit,
     onOpenLink: () -> Unit,
     onOpenBackup: () -> Unit,
+    agentRemote: Boolean,
+    onSetAgentRemote: (Boolean) -> Unit,
     mapTiles: Boolean,
     onSetMapTiles: (Boolean) -> Unit,
     systemBackup: Boolean,
@@ -76,6 +78,7 @@ fun PrivacySettingsScreen(
         SettingsSectionHeader(R.string.settings_privacy_dest_sec)
         SettingsAnchor(privacyDestinations) {
             Destinations(destinations, offline, onOpenNightscout, onOpenLink, onOpenBackup, onOpenPolyphemus) {
+                ToggleRow(privacyAgentRemote, agentRemote && !offline, enabled = !offline) { onSetAgentRemote(it) }
                 ToggleRow(privacyMapTiles, mapTiles && !offline, enabled = !offline) { onSetMapTiles(it) }
                 if (offline) SettingsNote(R.string.settings_privacy_tiles_offline)
             }
@@ -219,6 +222,17 @@ private val privacyMapTiles = SettingsKnob(
     ),
 )
 
+private val privacyAgentRemote = SettingsKnob(
+    id = "privacy.agent_remote",
+    screen = SettingsScreenKey.PRIVACY,
+    section = R.string.settings_privacy_dest_sec,
+    label = R.string.settings_privacy_agent_label,
+    subtitle = R.string.settings_privacy_agent_sub,
+    synonyms = listOf(
+        "llm", "ai", "agent", "assistant", "llama.cpp", "remote model", "language model", "medgemma", "qwen", "server",
+    ),
+)
+
 private val privacyDestinations = SettingsKnob(
     id = "privacy.destinations",
     screen = SettingsScreenKey.PRIVACY,
@@ -281,6 +295,6 @@ private val privacyRecordSteps = SettingsKnob(
 
 internal val settingsPrivacyKnobs = listOf(
     privacyOffline, privacyLock, privacyTimeout, privacyScreenshots, privacyRecents, privacyMedNames,
-    privacyRecordSteps, privacyDestinations, privacyMapTiles,
+    privacyRecordSteps, privacyDestinations, privacyAgentRemote, privacyMapTiles,
     privacySystemBackup, privacySystemBackupE2e,
 )

@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import com.polyphemus.core.design.LocalPolyphemusFonts
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.polyphemus.agent.AgentState
 import com.polyphemus.core.design.EmptyAction
 import com.polyphemus.core.design.EmptyState
 import com.polyphemus.core.design.HapticEvent
@@ -88,7 +89,11 @@ fun ModelsScreen(
     onDownload: (String) -> Unit = {},
     onRemoveRepo: (String) -> Unit = {},
     onSync: () -> Unit = {},
-    onSyncFoundation: () -> Unit = {},
+    agent: AgentState = AgentState(),
+    /** The privacy switch: remote servers may be contacted. */
+    remoteModels: Boolean = false,
+    offline: Boolean = false,
+    foundation: FoundationActions = FoundationActions(),
     embedders: List<EmbedderRow> = emptyList(),
     embedderSync: EmbedderSync = EmbedderSync(),
     onSyncEmbedders: () -> Unit = {},
@@ -108,13 +113,7 @@ fun ModelsScreen(
             }
         }
         when {
-            tab == ModelsTab.FOUNDATION -> Column(Modifier.fillMaxSize()) {
-                EmptyState(
-                    rememberNavGlyph("models"),
-                    stringResource(R.string.models_foundation_empty),
-                    actions = listOf(EmptyAction(stringResource(R.string.models_sync), onSyncFoundation)),
-                )
-            }
+            tab == ModelsTab.FOUNDATION -> FoundationModels(agent, remoteModels, offline, foundation)
             tab == ModelsTab.EMBEDDING -> EmbeddingModels(
                 embedders, embedderSync, onSyncEmbedders, onUpdateEmbedder, onCancelEmbedders,
             )
@@ -783,12 +782,14 @@ internal fun metaLine(res: Resources, m: ModelMeta): String {
 }
 
 internal fun fmtParams(n: Long): String = when {
+    n >= 1_000_000_000 -> "%.1fB".format(n / 1_000_000_000.0)
     n >= 1_000_000 -> "%.2fM".format(n / 1_000_000.0)
     n >= 1_000 -> "%.1fk".format(n / 1_000.0)
     else -> n.toString()
 }
 
 internal fun fmtBytes(b: Long): String = when {
+    b >= 1L shl 30 -> "%.1f GB".format(b / (1L shl 30).toDouble())
     b >= 1L shl 20 -> "%.1f MB".format(b / (1L shl 20).toDouble())
     b >= 1L shl 10 -> "%.1f KB".format(b / (1L shl 10).toDouble())
     else -> "$b B"

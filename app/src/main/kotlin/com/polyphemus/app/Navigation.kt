@@ -223,6 +223,7 @@ import com.polyphemus.feature.models.ModelsScreen
 import com.polyphemus.feature.models.Catalog
 import com.polyphemus.feature.models.EmbedderRow
 import com.polyphemus.feature.models.EmbedderSync
+import com.polyphemus.feature.models.FoundationActions
 import com.polyphemus.core.model.CgEga
 import com.polyphemus.core.model.BandCalibration
 import com.polyphemus.core.model.BandCalibrationOutcome
@@ -1933,9 +1934,24 @@ private fun PolyphemusNavHost(
             val isDiabetic = diabetic ?: return@composable
             // Disk only: Hugging Face is reached on Sync alone.
             LaunchedEffect(Unit) { container.hfCatalog.load() }
+            val agent = container.agentController
+            val agentState by agent.state.collectAsState()
+            val agentRemote by container.settingsStore.agentRemote.collectAsState(false)
+            val offline by container.settingsStore.offline.collectAsState(false)
+            LaunchedEffect(Unit) { agent.load() }
             ModelsScreen(
                 state = inference,
                 diabetic = isDiabetic,
+                agent = agentState,
+                remoteModels = agentRemote,
+                offline = offline,
+                foundation = FoundationActions(
+                    setRemote = { on -> container.appScope.launch { container.settingsStore.setAgentRemote(on) } },
+                    save = { agent.save(it) },
+                    remove = { agent.remove(it) },
+                    connect = { agent.check(it) },
+                    pick = { id, model -> agent.pick(id, model) },
+                ),
                 catalog = Catalog(hf.repos, hf.installed, hf.downloading, hf.failed, hf.offline, hf.syncing),
                 onSync = container::syncCatalog,
                 onDownload = container::downloadForecaster,
@@ -2791,6 +2807,7 @@ private fun PolyphemusNavHost(
             val backupFolderUri by ss.backupFolderUri.collectAsState(null)
             val backupFolder by ss.backupFolderLabel.collectAsState(null)
             val backupEncrypted by ss.backupEncrypted.collectAsState(false)
+            val agentRemote by ss.agentRemote.collectAsState(false)
             val mapTiles by ss.mapTiles.collectAsState(true)
             val systemBackup by ss.systemBackup.collectAsState(false)
             val systemBackupE2eOnly by ss.systemBackupE2eOnly.collectAsState(true)
@@ -2841,6 +2858,8 @@ private fun PolyphemusNavHost(
                 onOpenNightscout = { navController.navigate("settings/nightscout") },
                 onOpenLink = { navController.navigate("security") },
                 onOpenBackup = { navController.navigate("backup") { launchSingleTop = true } },
+                agentRemote = agentRemote,
+                onSetAgentRemote = { on -> container.appScope.launch { ss.setAgentRemote(on) } },
                 mapTiles = mapTiles,
                 onSetMapTiles = { on -> scope.launch { ss.setMapTiles(on) } },
                 systemBackup = systemBackup,

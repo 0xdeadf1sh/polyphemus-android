@@ -1595,6 +1595,24 @@ class AppContainer(context: Context) {
 
     val nightscoutEnqueuer: NightscoutEnqueuer by lazy { NightscoutEnqueuer(repository) }
 
+    /** Remote llama.cpp servers; off until the user switches them on. */
+    val agentController: com.polyphemus.agent.AgentController by lazy {
+        val servers = com.polyphemus.agent.AgentServers(repository::getKv, repository::putKv, tokenStore)
+        val client = com.polyphemus.agent.LlamaClient(
+            allowed = servers::remoteAllowed,
+            offline = { settingsStore.currentOffline() },
+            apiKey = servers::apiKey,
+            io = dispatchers.io,
+        )
+        com.polyphemus.agent.AgentController(servers, client, appScope).also { c ->
+            appScope.launch {
+                combine(settingsStore.agentRemote, settingsStore.offline) { on, off -> on && !off }
+                    .distinctUntilChanged()
+                    .collect { live -> if (!live) c.stop() }
+            }
+        }
+    }
+
     // Encrypted analysis (docs/ANALYZE.md): encrypted features out, encrypted results back.
     val analyzeSettings: com.polyphemus.analyze.AnalyzeSettings by lazy {
         com.polyphemus.analyze.AnalyzeSettings(getKv = repository::getKv, putKv = repository::putKv)
