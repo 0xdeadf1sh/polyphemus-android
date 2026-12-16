@@ -14,8 +14,7 @@ class SandboxService : Service() {
     private val binder = object : ISandbox.Stub() {
         override fun load(tables: ParcelFileDescriptor): String? = try {
             val json = ParcelFileDescriptor.AutoCloseInputStream(tables).use { it.readBytes() }
-            val next = SandboxHandle.open(json)
-            loaded.also { loaded = next }?.close()
+            loaded?.update(json) ?: run { loaded = SandboxHandle.open(json) }
             null
         } catch (e: Exception) {
             e.message ?: e.javaClass.simpleName

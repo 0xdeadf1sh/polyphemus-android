@@ -34,13 +34,22 @@ import java.io.IOException
 
 /** One table of the copy the model may read. A cell is null, a number or text. */
 class RecordTable(val name: String, val columns: List<String>, val rows: List<List<Any?>>) {
-    internal fun toJson(): JsonElement = JsonObject(
+    /** Only what follows the first [keep] rows, which the sandbox holds already. */
+    internal fun toJson(keep: Int = 0): JsonElement = JsonObject(
         mapOf(
             "name" to JsonPrimitive(name),
             "columns" to JsonArray(columns.map(::JsonPrimitive)),
-            "rows" to JsonArray(rows.map { r -> JsonArray(r.map(::cell)) }),
+            "keep" to JsonPrimitive(keep),
+            "rows" to JsonArray(rows.drop(keep).map { r -> JsonArray(r.map(::cell)) }),
         ),
     )
+
+    /** How many rows this begins with that [old] began with too. */
+    internal fun shared(old: RecordTable?): Int {
+        if (old == null || old.columns != columns) return 0
+        val most = minOf(rows.size, old.rows.size)
+        return (0 until most).firstOrNull { rows[it] !== old.rows[it] && rows[it] != old.rows[it] } ?: most
+    }
 
     private fun cell(v: Any?): JsonElement = when (v) {
         null -> JsonNull
@@ -78,7 +87,14 @@ class SandboxClient(private val context: Context, io: CoroutineDispatcher = Disp
     override suspend fun load(tables: List<RecordTable>): String? = lock.withLock {
         this.tables = tables
         try {
-            send(connect(), tables)
+            val updating = link?.held != null
+            val why = send(connect(), tables)
+            if (why != null && updating) {
+                drop()
+                send(connect(), tables)
+            } else {
+                why
+            }
         } catch (e: IOException) {
             e.message
         }
@@ -128,19 +144,23 @@ class SandboxClient(private val context: Context, io: CoroutineDispatcher = Disp
         return box ?: run { drop(); throw IOException(NO_START) }
     }
 
+    /** Sends only the rows the process does not hold yet. */
     private suspend fun send(box: ISandbox, tables: List<RecordTable>): String? {
+        val to = link
+        val held = to?.held.orEmpty().associateBy { it.name }
         val (read, write) = ParcelFileDescriptor.createPipe()
         val writing = calls.launch {
             runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(write).bufferedWriter().use { w ->
                     w.write("[")
-                    tables.forEachIndexed { i, t -> if (i > 0) w.write(","); w.write(t.toJson().toString()) }
+                    tables.forEachIndexed { i, t -> if (i > 0) w.write(","); w.write(t.toJson(t.shared(held[t.name])).toString()) }
                     w.write("]")
                 }
             }
         }
         val said = timed { read.use { box.load(it) }.orEmpty() } ?: throw IOException(NO_START)
         writing.join()
+        if (said.isEmpty()) to?.held = tables
         return said.ifEmpty { null }
     }
 
@@ -165,6 +185,9 @@ class SandboxClient(private val context: Context, io: CoroutineDispatcher = Disp
     private class Link : ServiceConnection {
         val box = CompletableDeferred<ISandbox>()
         @Volatile var alive = true
+
+        /** What this process was last given; null until then. */
+        @Volatile var held: List<RecordTable>? = null
 
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             // A second connect is a restarted process with no tables: it must be bound afresh.

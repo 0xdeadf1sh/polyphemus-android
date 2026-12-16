@@ -22,6 +22,8 @@ import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.chat.Msg
 import com.polyphemus.agent.chat.ToolCall
 import com.polyphemus.agent.sandbox.RecordTable
+import com.polyphemus.agent.Prompt
+import com.polyphemus.agent.TableDoc
 import com.polyphemus.agent.sandbox.Sandbox
 import com.polyphemus.agent.sandbox.SandboxReply
 import com.polyphemus.analyze.store.Sealer
@@ -74,7 +76,10 @@ class WorkspaceSessionTest {
     private val servers = AgentServers({ kv[it] }, { k, v, _ -> kv[k] = v }, InMemoryTokenStore())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val sandbox = object : Sandbox {
-        override suspend fun load(tables: List<RecordTable>): String? = null
+        override suspend fun load(tables: List<RecordTable>): String? {
+            held = tables
+            return null
+        }
         override suspend fun query(sql: String, maxRows: Int) = SandboxReply(false, "")
         override suspend fun run(code: String) = SandboxReply(false, "")
         override fun close() = Unit
@@ -98,6 +103,24 @@ class WorkspaceSessionTest {
     @Volatile private var guesses = false
     @Volatile private var diabetic = true
 
+    /** The next reply is a call of the sql tool. */
+    @Volatile private var looksUp = false
+
+    /** What the record holds now, and what the sandbox was last given. */
+    @Volatile private var models = listOf("first")
+    @Volatile private var held = emptyList<RecordTable>()
+    @Volatile private var kept = true
+    private val record = object : RecordSource {
+        override suspend fun build(groups: Set<DataGroup>, nowMs: Long): RecordCopy.Copy {
+            kept = true
+            val t = RecordTable("model", listOf("id"), models.map { listOf(it) })
+            return RecordCopy.Copy(listOf(t), listOf(TableDoc("model", t.columns)))
+        }
+        override fun forget() {
+            kept = false
+        }
+    }
+
     /** How many requests still find the server loading its model. */
     @Volatile private var loading = 0
     private lateinit var store: WorkspaceStore
@@ -113,6 +136,10 @@ class WorkspaceSessionTest {
                     asked += request.body.readUtf8()
                     if (hang || asked.size >= hangFrom) {
                         MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                    } else if (looksUp) {
+                        looksUp = false
+                        val call = """{"index":0,"id":"c1","function":{"name":"sql","arguments":"{\"query\":\"SELECT 1\"}"}}"""
+                        MockResponse().setBody("""data: {"choices":[{"delta":{"tool_calls":[$call]}}]}""" + "\n\ndata: [DONE]\n\n")
                     } else {
                         MockResponse().setBody("""data: {"choices":[{"delta":{"content":"$says"}}]}""" + "\n\ndata: [DONE]\n\n")
                     }
@@ -124,7 +151,7 @@ class WorkspaceSessionTest {
         kv[AgentKeys.REMOTE] = "1"
         val client = LlamaClient({ kv[AgentKeys.REMOTE] == "1" }, { false }, servers::apiKey)
         session = WorkspaceSession(
-            store, servers, client, sandbox, { _, _ -> RecordCopy.Copy(emptyList(), emptyList()) },
+            store, servers, client, sandbox, record,
             { _, _ -> ports }, scope, { diabetic }, { AgentPrefs() }, { low }, { guesses }, { null },
         )
     }
@@ -261,6 +288,45 @@ class WorkspaceSessionTest {
         requests(2)
         until { !it.busy }
         assertFalse("no name yet" in asked.last())
+    }
+
+    @Test fun everyQuestionSeesTheRecordAsItIsThen() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("w").id)
+        rest()
+        looksUp = true
+        session.say("How many models?")
+        requests(2)
+        until { !it.busy }
+        assertEquals(1, held.single().rows.size)
+        assertFalse("nothing was looked up before it", Prompt.REREAD in asked.last())
+
+        models = listOf("first", "second", "third")
+        ask("And now?")
+        assertEquals(3, held.single().rows.size)
+        assertEquals("said with the later question alone", 2, asked.last().split(Prompt.REREAD).size)
+
+        models = listOf("first")
+        assertTrue(session.again())
+        requests(4)
+        until { !it.busy }
+        assertEquals(1, held.single().rows.size)
+        session.close().join()
+        assertFalse("nothing is kept once it is closed", kept)
+    }
+
+    @Test fun aNoteAddedMidwayGoesWithTheNextQuestionOnce() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("w").id)
+        rest()
+        session.userNote("I run on Mondays")
+        ask("One?")
+        session.userNote("I run")
+        ask("Two?")
+        ask("Three?")
+        val last = asked.last()
+        assertEquals(2, last.split("- I run on Mondays").size)
+        assertEquals(2, last.split("- I run\\n").size)
     }
 
     @Test fun openingAsksTheModelNothing() = runBlocking {

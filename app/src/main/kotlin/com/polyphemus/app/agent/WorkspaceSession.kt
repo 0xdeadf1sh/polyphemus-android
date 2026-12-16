@@ -68,8 +68,7 @@ class WorkspaceSession(
     private val servers: AgentServers,
     private val client: LlamaClient,
     private val sandbox: Sandbox,
-    /** [RecordCopy.build]. */
-    private val record: suspend (Set<DataGroup>, Long) -> RecordCopy.Copy,
+    private val record: RecordSource,
     /** Built per workspace, so a photo is stored with the cards that use it. */
     private val ports: (keep: suspend (ByteArray) -> MediaRef, note: suspend (String) -> Unit) -> AgentPorts,
     private val scope: CoroutineScope,
@@ -83,7 +82,7 @@ class WorkspaceSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
-    /** What the prompt, the tools and the record copy were made for. */
+    /** What the prompt and the tools were made for. */
     private data class Basis(val day: LocalDate, val server: AgentServer, val diabetic: Boolean, val toolsOff: Set<String>)
 
     private class Ready(
@@ -91,8 +90,9 @@ class WorkspaceSession(
         val setup: AgentSetup,
         val basis: Basis,
         val audience: Audience,
-        /** When the record was copied; readings keep arriving after it. */
-        val atMs: Long,
+        val model: RemoteModel,
+        /** When the server was asked for [model]. */
+        val modelMs: Long,
     )
 
     private val _state = MutableStateFlow(WorkspaceState())
@@ -137,6 +137,7 @@ class WorkspaceSession(
             withContext(NonCancellable) {
                 was?.join()
                 sandbox.close()
+                record.forget()
                 ready = null
                 saves.withLock {
                     val w = _state.value.workspace ?: return@withLock
@@ -295,26 +296,28 @@ class WorkspaceSession(
         val w = _state.value.workspace ?: return
         val ask = (w.messages.lastOrNull() as? Msg.User)?.takeIf { !it.briefing } ?: return
         val before = w.messages.drop(w.sentFrom).dropLast(1).filterIsInstance<Msg.User>().lastOrNull()
-        val notes = if (before != null) emptyList() else if (w.privateNotes) w.notes else store.notes()
+        val told = w.sent.dropLast(1).filter { !it.off }
+        val notes = if (w.privateNotes) w.notes else store.notes()
         val now = clock()
         val context = Prompt.context(
             now = local(now),
             clock = before == null || now - before.atMs > CLOCK_GAP_MS,
-            notes = notes.filter { r.audience.mayRead(it.by) }.map { it.text }.takeLast(MAX_NOTES),
+            notes = notes.filter { r.audience.mayRead(it.by) }.map { it.text }.takeLast(MAX_NOTES).filterNot { Prompt.knows(told, it) },
             low = if (DataGroup.GLUCOSE in r.audience.groups) lowAlert() else null,
             summary = if (before == null) w.summary else "",
+            reread = told.any { it is Msg.Tool } || (before == null && w.summary.isNotEmpty()),
             unnamed = before == null && !w.named && r.setup.tools.any { it.name == AgentTools.RENAME },
         )
         _state.update { s -> s.copy(workspace = s.workspace?.let { it.copy(messages = it.messages.dropLast(1) + ask.copy(context = context)) }) }
     }
 
-    /** Connects, loads the record and builds the prompt; again when their basis has changed. */
+    /** Copies the record anew for every question; asks for the model again only now and then. */
     private suspend fun current(): Ready? {
         val server = chosen()?.takeIf { it.model != null } ?: run { fail(Trouble.NO_SERVER); return null }
         val basis = Basis(local(clock()).toLocalDate(), server, diabetic(), prefs().toolsOff)
-        ready?.let { if (it.basis == basis && clock() - it.atMs < RECORD_TTL_MS) return it }
+        val known = ready?.takeIf { it.basis == basis && clock() - it.modelMs < MODEL_TTL_MS }
         return try {
-            prepare(basis).also { ready = it }
+            prepare(basis, known).also { ready = it }
         } catch (e: AgentException) {
             fail(trouble(e))
             null
@@ -338,9 +341,11 @@ class WorkspaceSession(
         }
     }
 
-    private suspend fun prepare(basis: Basis): Ready? {
+    private suspend fun prepare(basis: Basis, known: Ready?): Ready? {
         val server = basis.server
-        val model = loaded { client.models(server) }.firstOrNull { it.id == server.model } ?: RemoteModel(server.model.orEmpty())
+        val modelMs = known?.modelMs ?: clock()
+        val model = known?.model
+            ?: loaded { client.models(server) }.firstOrNull { it.id == server.model } ?: RemoteModel(server.model.orEmpty())
         _state.update {
             it.copy(
                 serverName = server.name, modelName = model.label,
@@ -349,8 +354,11 @@ class WorkspaceSession(
             )
         }
         val groups = DataGroup.readable(server.groups, basis.diabetic)
-        val copy = record(groups, clock())
+        val began = System.nanoTime()
+        val copy = record.build(groups, clock())
+        val built = System.nanoTime()
         sandbox.load(copy.tables)?.let { why -> Timber.w("sandbox: %s", why); fail(Trouble.SANDBOX); return null }
+        Timber.i("record copied in %d ms, loaded in %d ms", (built - began) / 1_000_000, (System.nanoTime() - built) / 1_000_000)
         val w = _state.value.workspace ?: return null
         val tools = AgentTools.specs(groups, model.image, basis.diabetic, basis.toolsOff)
         val setup = AgentSetup(
@@ -374,7 +382,7 @@ class WorkspaceSession(
             self = { SelfReport.text(_state.value, model, tools.map { it.name }, basis.diabetic) },
         )
         val loop = AgentLoop(checked(server), toolbox, clock, insulinLog = { copy.insulin }, fresh = { it.fresh(clock(), lastLogMs()) })
-        return Ready(loop, setup, basis, audience, clock())
+        return Ready(loop, setup, basis, audience, model, modelMs)
     }
 
     /** [server] as an engine that asks before every request whether it still is as it was. */
@@ -521,7 +529,7 @@ class WorkspaceSession(
 
     companion object {
         private const val CLOCK_GAP_MS = 10 * 60_000L
-        private const val RECORD_TTL_MS = 5 * 60_000L
+        private const val MODEL_TTL_MS = 5 * 60_000L
         private const val LOAD_POLL_MS = 1_500L
         private const val LOAD_WAIT_MS = 5 * 60_000L
         private const val MAX_NOTES = 12

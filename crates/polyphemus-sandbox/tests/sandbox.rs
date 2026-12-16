@@ -2,7 +2,37 @@ use polyphemus_sandbox::{Cell, Limits, Sandbox, SandboxError, Table};
 use std::time::{Duration, Instant};
 
 fn table(name: &str, columns: &[&str], rows: Vec<Vec<Cell>>) -> Table {
-    Table { name: name.into(), columns: columns.iter().map(|c| c.to_string()).collect(), rows }
+    Table { name: name.into(), columns: columns.iter().map(|c| c.to_string()).collect(), keep: 0, rows }
+}
+
+#[test]
+fn an_update_keeps_appends_replaces_and_drops() {
+    let mut s = sandbox();
+    let late = vec![vec![Cell::Text("2026-12-15 09:00".into()), Cell::Int(500)]];
+    let model = vec![vec![Cell::Text("a".into())], vec![Cell::Text("b".into())]];
+    let bg = Table { keep: 99, ..table("bg", &["ts", "mgdl"], late) };
+    s.update(&[bg.clone(), table("model", &["id"], model.clone())]).unwrap();
+    let one = |s: &Sandbox, q: &str| s.query(q, 1).unwrap().rows[0].clone();
+    assert_eq!(one(&s, "SELECT count(*), max(mgdl) FROM bg"), [Cell::Int(100), Cell::Int(500)]);
+    assert!(refusal(s.query("SELECT * FROM meal", 1)).contains("no such table"));
+    assert!(matches!(s.query("DELETE FROM bg", 1), Err(SandboxError::Refused(_))), "writing is barred again");
+
+    s.update(&[Table { keep: 100, ..table("bg", &["ts", "mgdl"], vec![]) }, table("model", &["id"], model[..1].to_vec())]).unwrap();
+    assert_eq!(one(&s, "SELECT (SELECT count(*) FROM bg), (SELECT count(*) FROM model)"), [Cell::Int(100), Cell::Int(1)]);
+}
+
+#[test]
+fn a_failed_update_changes_nothing() {
+    let mut s = sandbox();
+    let more = Table { keep: 101, ..table("bg", &["ts", "mgdl"], vec![]) };
+    let other = Table { keep: 1, ..table("bg", &["ts", "other"], vec![]) };
+    let unknown = Table { keep: 1, ..table("model", &["id"], vec![]) };
+    for t in [more, other, unknown] {
+        assert!(matches!(s.update(&[t]), Err(SandboxError::Load(_))));
+        assert_eq!(s.query("SELECT count(*) FROM bg", 1).unwrap().rows, [[Cell::Int(100)]]);
+        assert!(s.query("SELECT * FROM meal", 1).is_ok());
+        assert!(s.query("DROP TABLE bg", 1).is_err());
+    }
 }
 
 fn sandbox() -> Sandbox {

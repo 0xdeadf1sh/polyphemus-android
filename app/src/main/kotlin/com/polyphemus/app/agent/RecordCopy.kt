@@ -11,6 +11,7 @@ import com.polyphemus.core.model.Measurement
 import com.polyphemus.core.model.MeasurementType
 import com.polyphemus.core.model.ReadingProvenance
 import com.polyphemus.data.PolyphemusRepository
+import com.polyphemus.data.db.SampleWindowFingerprint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -20,6 +21,14 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
+interface RecordSource {
+    /** The record as it stands at [nowMs]. */
+    suspend fun build(groups: Set<DataGroup>, nowMs: Long): RecordCopy.Copy
+
+    /** Drops whatever is kept between two copies. */
+    fun forget()
+}
+
 /** The part of the record a server may be shown, copied out for the sandbox. Read only. */
 class RecordCopy(
     private val repository: PolyphemusRepository,
@@ -27,23 +36,39 @@ class RecordCopy(
     private val reports: ReportStore,
     private val cpu: CoroutineDispatcher,
     private val panels: PanelCopy,
-) {
+) : RecordSource {
+    /** Glucose and steps before yesterday: too many rows to read for each question. */
+    private class Older(
+        val span: LongRange,
+        val zone: ZoneId,
+        val mark: SampleWindowFingerprint,
+        val bg: List<List<Any?>>?,
+        val steps: List<List<Any?>>?,
+    )
+
+    @Volatile private var older: Older? = null
+
+    override fun forget() {
+        older = null
+    }
+
     /** [insulin]: every logged amount and daily total, the only ones the model may repeat. */
     class Copy(val tables: List<RecordTable>, val docs: List<TableDoc>, val insulin: List<Double> = emptyList())
 
     /** Empty tables are left out, so the prompt never offers one. */
-    suspend fun build(groups: Set<DataGroup>, nowMs: Long): Copy = withContext(cpu) {
-        val from = nowMs - BG_DAYS * DAY_MS
+    override suspend fun build(groups: Set<DataGroup>, nowMs: Long): Copy = withContext(cpu) {
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        fun start(daysAgo: Long) = today.minusDays(daysAgo).atStartOfDay(zone).toInstant().toEpochMilli()
+        val recent = start(1)..nowMs
+        val old = older(start(BG_DAYS) until recent.first, zone, groups)
         val insulin = HashSet<Double>()
         val out = ArrayList<Pair<RecordTable, String>>()
         fun add(name: String, columns: String, about: String, rows: List<List<Any?>>) {
             if (rows.isNotEmpty()) out += RecordTable(name, columns.split(" "), rows) to about
         }
         if (DataGroup.GLUCOSE in groups) {
-            val rows = repository.samplesInRange(from, nowMs)
-                .filter { it.bgMgdl != null && it.bgProvenance == ReadingProvenance.MEASURED }
-                .map { listOf(stamp(it.ts, it.tzOffsetMin), it.bgMgdl) }
-            add("bg", "ts mgdl", "glucose, every 5 minutes", rows)
+            add("bg", "ts mgdl", "glucose, every 5 minutes", old.bg.orEmpty() + bg(recent))
         }
         if (DataGroup.MEALS in groups) {
             val rows = repository.loggedMealsInRange(0L, nowMs).map {
@@ -61,11 +86,7 @@ class RecordCopy(
             val bouts = repository.loggedExerciseInRange(0L, nowMs)
                 .map { listOf(stamp(it.tsMs, it.tzOffsetMin), it.kind.lowercase(), it.durationMin) }
             add("exercise", "ts kind minutes", "", bouts)
-            val zone = ZoneId.systemDefault()
-            val steps = repository.stepSeriesInRange(from, nowMs)
-                .groupBy { Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }
-                .map { (day, b) -> listOf("$day 00:00", b.sumOf { it.steps }) }
-            add("steps", "ts steps", "one row a day", steps)
+            add("steps", "ts steps", "one row a day", old.steps.orEmpty() + steps(recent, zone))
         }
         if (DataGroup.MEASUREMENTS in groups) measurements(::add)
         if (DataGroup.MEDICATION in groups) medication(::add)
@@ -73,6 +94,26 @@ class RecordCopy(
         panels.build(groups, nowMs, ::add)
         Copy(out.map { it.first }, out.map { (t, about) -> TableDoc(t.name, t.columns, about) }, insulin.toList())
     }
+
+    /** Read again only when the stretch has moved on or a sample in it has changed. */
+    private suspend fun older(span: LongRange, zone: ZoneId, groups: Set<DataGroup>): Older {
+        // Taken before the rows: a change in between shows up at the next question.
+        val mark = repository.sampleWindowFingerprint(span.first, span.last)
+        val held = older?.takeIf { it.span == span && it.zone == zone && it.mark == mark }
+        return Older(
+            span, zone, mark,
+            bg = held?.bg ?: if (DataGroup.GLUCOSE in groups) bg(span) else null,
+            steps = held?.steps ?: if (DataGroup.ACTIVITY in groups) steps(span, zone) else null,
+        ).also { older = it }
+    }
+
+    private suspend fun bg(span: LongRange): List<List<Any?>> = repository.samplesInRange(span.first, span.last)
+        .filter { it.bgMgdl != null && it.bgProvenance == ReadingProvenance.MEASURED }
+        .map { listOf(stamp(it.ts, it.tzOffsetMin), it.bgMgdl) }
+
+    private suspend fun steps(span: LongRange, zone: ZoneId): List<List<Any?>> = repository.stepSeriesInRange(span.first, span.last)
+        .groupBy { Instant.ofEpochMilli(it.ts).atZone(zone).toLocalDate() }
+        .map { (day, b) -> listOf("$day 00:00", b.sumOf { it.steps }) }
 
     private suspend fun measurements(add: (String, String, String, List<List<Any?>>) -> Unit) {
         val byType = repository.observeMeasurements(MeasurementType.entries.map { it.key }).first().groupBy { it.kind }
@@ -138,7 +179,6 @@ class RecordCopy(
     }
 
     companion object {
-        private const val DAY_MS = 86_400_000L
         private const val BG_DAYS = 400L
         private val FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 

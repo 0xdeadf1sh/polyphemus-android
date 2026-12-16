@@ -59,6 +59,11 @@ impl Sandbox {
         Ok(Self { db, deadline, limits })
     }
 
+    /// Replaces the copy with `tables`, reusing the rows they keep. An error leaves it unchanged.
+    pub fn update(&mut self, tables: &[Table]) -> Result<(), SandboxError> {
+        sql::update(&mut self.db, tables)
+    }
+
     /// The first `max_rows` rows; [`Rows::more`] says whether others were left out.
     pub fn query(&self, text: &str, max_rows: usize) -> Result<Rows, SandboxError> {
         self.timed(|| sql::query(&self.db, text, max_rows))

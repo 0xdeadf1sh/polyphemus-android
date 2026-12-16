@@ -39,6 +39,8 @@ impl From<ValueRef<'_>> for Cell {
 pub struct Table {
     pub name: String,
     pub columns: Vec<String>,
+    /// How many rows of the table already loaded stay; `rows` follow them.
+    pub keep: usize,
     pub rows: Vec<Vec<Cell>>,
 }
 
@@ -52,26 +54,13 @@ pub struct Rows {
 /// SQLite asks between this many virtual-machine steps whether to stop.
 const STEPS_PER_CHECK: i32 = 5_000;
 
+fn load(e: rusqlite::Error) -> SandboxError {
+    SandboxError::Load(e.to_string())
+}
+
 pub fn open(tables: &[Table], deadline: Deadline) -> Result<Connection, SandboxError> {
-    let load = |e: rusqlite::Error| SandboxError::Load(e.to_string());
     let mut db = Connection::open_in_memory().map_err(load)?;
-    let tx = db.transaction().map_err(load)?;
-    for t in tables {
-        if !plain(&t.name) || t.columns.is_empty() || !t.columns.iter().all(|c| plain(c)) {
-            return Err(SandboxError::Load(format!("bad table {}", t.name)));
-        }
-        tx.execute_batch(&format!("CREATE TABLE {} ({})", t.name, t.columns.join(", "))).map_err(load)?;
-        let marks = vec!["?"; t.columns.len()].join(", ");
-        let mut insert = tx.prepare(&format!("INSERT INTO {} VALUES ({marks})", t.name)).map_err(load)?;
-        for row in &t.rows {
-            insert.execute(params_from_iter(row)).map_err(load)?;
-        }
-        drop(insert);
-        if t.columns.iter().any(|c| c == "ts") {
-            tx.execute_batch(&format!("CREATE INDEX {0}_ts ON {0} (ts)", t.name)).map_err(load)?;
-        }
-    }
-    tx.commit().map_err(load)?;
+    fill(&mut db, tables)?;
     // For the whole process, which holds nothing but this; set before the authorizer bars PRAGMA.
     db.query_row(&format!("PRAGMA hard_heap_limit = {SQL_HEAP}"), [], |_| Ok(())).map_err(load)?;
     // A large sort counts against that limit instead of looking for a disk.
@@ -82,6 +71,61 @@ pub fn open(tables: &[Table], deadline: Deadline) -> Result<Connection, SandboxE
     db.progress_handler(STEPS_PER_CHECK, Some(move || passed(&deadline)));
     db.authorizer(Some(allow));
     Ok(db)
+}
+
+/// Brings the copy to `tables`; on an error it stays as it was. Writing is barred again after.
+pub fn update(db: &mut Connection, tables: &[Table]) -> Result<(), SandboxError> {
+    db.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    let done = fill(db, tables);
+    db.authorizer(Some(allow));
+    done
+}
+
+fn fill(db: &mut Connection, tables: &[Table]) -> Result<(), SandboxError> {
+    let tx = db.transaction().map_err(load)?;
+    let held: Vec<(String, String)> = {
+        let mut found = tx.prepare("SELECT name, sql FROM sqlite_schema WHERE type = 'table'").map_err(load)?;
+        let all = found.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(load)?;
+        all.collect::<Result<_, _>>().map_err(load)?
+    };
+    for t in tables {
+        if !plain(&t.name) || t.columns.is_empty() || !t.columns.iter().all(|c| plain(c)) {
+            return Err(SandboxError::Load(format!("bad table {}", t.name)));
+        }
+    }
+    for (name, _) in &held {
+        if !tables.iter().any(|t| t.name == *name && t.keep > 0) {
+            tx.execute_batch(&format!("DROP TABLE {name}")).map_err(load)?;
+        }
+    }
+    for t in tables {
+        let name = &t.name;
+        let create = format!("CREATE TABLE {name} ({})", t.columns.join(", "));
+        if t.keep == 0 {
+            tx.execute_batch(&create).map_err(load)?;
+        } else {
+            // Rows are only ever appended, so their ids run from 1 without a gap.
+            let left: i64 = if held.iter().any(|(_, sql)| *sql == create) {
+                tx.execute(&format!("DELETE FROM {name} WHERE rowid > {}", t.keep), []).map_err(load)?;
+                tx.query_row(&format!("SELECT count(*) FROM {name}"), [], |r| r.get(0)).map_err(load)?
+            } else {
+                -1
+            };
+            if usize::try_from(left) != Ok(t.keep) {
+                return Err(SandboxError::Load(format!("{name} does not hold the rows to keep")));
+            }
+        }
+        let marks = vec!["?"; t.columns.len()].join(", ");
+        let mut insert = tx.prepare(&format!("INSERT INTO {name} VALUES ({marks})")).map_err(load)?;
+        for row in &t.rows {
+            insert.execute(params_from_iter(row)).map_err(load)?;
+        }
+        drop(insert);
+        if t.keep == 0 && t.columns.iter().any(|c| c == "ts") {
+            tx.execute_batch(&format!("CREATE INDEX {name}_ts ON {name} (ts)")).map_err(load)?;
+        }
+    }
+    tx.commit().map_err(load)
 }
 
 /// Reading the loaded tables and nothing else: no write, ATTACH, PRAGMA or extension.

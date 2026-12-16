@@ -1,6 +1,11 @@
 package com.polyphemus.agent
 
+import com.polyphemus.agent.chat.Msg
 import com.polyphemus.agent.chat.ToolSpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -82,7 +87,22 @@ object Prompt {
         "Summarize it for yourself: what the user asked, what you answered with the numbers and dates, what they told you " +
         "about themselves, and what is still open. Leave out insulin doses. Plain text, at most 200 words, no face."
 
-    private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    const val REREAD = "The tables were just updated; results above may be old. Asked how things are now, or what changed: " +
+        "call the tool again, never answer from above."
+
+    /** Whether [note] is already in what the model is sent: given with a question, or its own. */
+    fun knows(sent: List<Msg>, note: String): Boolean = sent.any { m ->
+        when (m) {
+            is Msg.User -> "\n- $note\n" in "\n${m.context}\n"
+            is Msg.Assistant -> m.calls.any { it.name == AgentTools.NOTE && noted(it.arguments) == note }
+            is Msg.Tool -> false
+        }
+    }
+
+    private fun noted(arguments: String): String? =
+        runCatching { Json.parseToJsonElement(arguments).jsonObject["text"]?.jsonPrimitive?.contentOrNull?.trim() }.getOrNull()
+
+    private val STAMP =DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
     /** Goes with a question, not in the prompt: the server's copy of the prompt stays valid. */
     fun context(
@@ -93,9 +113,12 @@ object Prompt {
         summary: String = "",
         /** The workspace still has the name the app gave it. */
         unnamed: Boolean = false,
+        /** Results of earlier lookups are in the context, and the tables have been copied since. */
+        reread: Boolean = false,
     ): String =
         listOfNotNull(
             "Now: ${now.format(STAMP)}".takeIf { clock || low != null },
+            REREAD.takeIf { reread },
             notes.takeIf { it.isNotEmpty() }?.joinToString("\n", "Your notes:\n") { "- $it" },
             summary.takeIf { it.isNotEmpty() }?.let { "Your summary of the conversation so far:\n$it" },
             low?.let { alert(it, now) },

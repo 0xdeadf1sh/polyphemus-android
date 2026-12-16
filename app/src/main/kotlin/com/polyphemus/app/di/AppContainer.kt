@@ -1672,7 +1672,7 @@ class AppContainer(context: Context) {
                     zoo = { zooController.models.value.map { it.id } },
                     links = { linkDevices.value },
                 ),
-            )::build,
+            ),
             ports = { keep, note -> com.polyphemus.app.agent.ContainerPorts(this, appContext, keep, note) },
             scope = appScope,
             diabetic = { settingsStore.diabeticMode.first() },

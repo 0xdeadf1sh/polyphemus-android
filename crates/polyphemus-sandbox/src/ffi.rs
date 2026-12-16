@@ -21,10 +21,15 @@ impl SandboxHandle {
     /// `[{"name", "columns": [], "rows": [[]]}]`.
     #[uniffi::constructor]
     pub fn open(tables_json: Vec<u8>) -> Result<Arc<Self>, SandboxFault> {
-        let load = |reason: String| SandboxFault::Load { reason };
-        let tables = tables(&tables_json).ok_or_else(|| load("malformed tables".into()))?;
-        let sandbox = Sandbox::new(&tables, Limits::default()).map_err(|e| load(e.to_string()))?;
+        let sandbox = Sandbox::new(&parsed(&tables_json)?, Limits::default()).map_err(|e| fault(e.to_string()))?;
         Ok(Arc::new(Self { inner: Mutex::new(sandbox) }))
+    }
+
+    /// As [`Self::open`], where `"keep": n` leaves a table's first n rows in place.
+    pub fn update(&self, tables_json: Vec<u8>) -> Result<(), SandboxFault> {
+        let tables = parsed(&tables_json)?;
+        let mut inner = self.inner.lock().map_err(|_| fault("the sandbox is broken".into()))?;
+        inner.update(&tables).map_err(|e| fault(e.to_string()))
     }
 
     /// `{"ok", "text", "columns", "rows", "more"}`; a refusal has only `ok: false` and `text`.
@@ -48,6 +53,14 @@ impl SandboxHandle {
     }
 }
 
+fn fault(reason: String) -> SandboxFault {
+    SandboxFault::Load { reason }
+}
+
+fn parsed(bytes: &[u8]) -> Result<Vec<Table>, SandboxFault> {
+    tables(bytes).ok_or_else(|| fault("malformed tables".into()))
+}
+
 fn tables(bytes: &[u8]) -> Option<Vec<Table>> {
     let root: Value = serde_json::from_slice(bytes).ok()?;
     root.as_array()?
@@ -56,7 +69,8 @@ fn tables(bytes: &[u8]) -> Option<Vec<Table>> {
             let columns: Option<Vec<String>> = t["columns"].as_array()?.iter().map(|c| c.as_str().map(str::to_owned)).collect();
             let rows: Option<Vec<Vec<Cell>>> =
                 t["rows"].as_array()?.iter().map(|r| Some(r.as_array()?.iter().map(cell).collect())).collect();
-            Some(Table { name: t["name"].as_str()?.to_owned(), columns: columns?, rows: rows? })
+            let keep = t["keep"].as_u64().unwrap_or(0) as usize;
+            Some(Table { name: t["name"].as_str()?.to_owned(), columns: columns?, keep, rows: rows? })
         })
         .collect()
 }

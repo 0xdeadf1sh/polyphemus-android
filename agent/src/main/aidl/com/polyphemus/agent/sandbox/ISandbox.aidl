@@ -3,7 +3,7 @@ package com.polyphemus.agent.sandbox;
 import android.os.ParcelFileDescriptor;
 
 interface ISandbox {
-    /** Replaces the loaded tables with the JSON read from the pipe; null on success, else why not. */
+    /** Makes the copy what the JSON in the pipe says, reusing kept rows; null, or why it failed. */
     String load(in ParcelFileDescriptor tables);
 
     String query(String sql, int maxRows);
