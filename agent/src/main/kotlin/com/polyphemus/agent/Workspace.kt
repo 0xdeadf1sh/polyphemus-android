@@ -152,7 +152,6 @@ data class WorkspaceState(
     val stats: AgentStats = AgentStats(),
     val serverName: String = "",
     val modelName: String = "",
-    val plainHttp: Boolean = false,
     val images: Boolean = false,
     val audio: Boolean = false,
 )

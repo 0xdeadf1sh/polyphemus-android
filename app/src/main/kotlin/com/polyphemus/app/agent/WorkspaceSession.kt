@@ -248,7 +248,7 @@ class WorkspaceSession(
         val model = client.models(server).firstOrNull { it.id == server.model } ?: RemoteModel(server.model.orEmpty())
         _state.update {
             it.copy(
-                serverName = server.name, modelName = model.label, plainHttp = server.cleartextHost != null,
+                serverName = server.name, modelName = model.label,
                 images = model.image, audio = model.audio, boot = if (it.boot == null || it.boot == Boot.AWAKE) it.boot else Boot.GATHERING,
                 face = if (it.boot == Boot.CONNECTING) Face.WAKING else it.face,
             )

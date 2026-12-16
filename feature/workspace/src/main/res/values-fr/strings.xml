@@ -101,8 +101,6 @@
     <string name="ws_draft_refused">Hors limites</string>
     <string name="ws_unit_carbs">g glucides</string>
 
-    <string name="ws_remote">Sur %1$s</string>
-    <string name="ws_remote_plain">Sur %1$s, non chiffré</string>
     <string name="ws_rate">%1$s tok/s</string>
     <string name="ws_context_full">Contexte rempli à %1$d pour cent</string>
     <string name="ws_context_of">%1$d sur %2$d tokens</string>

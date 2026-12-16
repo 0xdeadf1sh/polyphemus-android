@@ -101,8 +101,6 @@
     <string name="ws_draft_refused">Out of range</string>
     <string name="ws_unit_carbs">g carbs</string>
 
-    <string name="ws_remote">On %1$s</string>
-    <string name="ws_remote_plain">On %1$s, not encrypted</string>
     <string name="ws_rate">%1$s tok/s</string>
     <string name="ws_context_full">Context %1$d percent full</string>
     <string name="ws_context_of">%1$d of %2$d tokens</string>

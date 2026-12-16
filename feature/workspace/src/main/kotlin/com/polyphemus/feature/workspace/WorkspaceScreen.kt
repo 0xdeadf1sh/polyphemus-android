@@ -133,29 +133,16 @@ fun WorkspaceScreen(
 
 @Composable
 private fun Top(state: WorkspaceState, listening: Boolean, eye: Dp, actions: WorkspaceActions, onSaved: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
     val size by animateDpAsState(eye, label = "eye")
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                state.workspace?.name.orEmpty(),
-                style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            Eye(state, listening, Modifier.size(size))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Menu(actions, onSaved) }
-        }
-        val boot = state.boot?.takeIf { it != Boot.AWAKE }
-        if (boot != null) {
-            Text(stringResource(bootLabel(boot)), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        } else if (state.serverName.isNotEmpty()) {
-            // Always on show: what is said here leaves the phone.
-            Text(
-                stringResource(if (state.plainHttp) R.string.ws_remote_plain else R.string.ws_remote, state.serverName),
-                style = MaterialTheme.typography.labelSmall, color = if (state.plainHttp) cs.error else cs.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
+    val boot = state.boot?.takeIf { it != Boot.AWAKE }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            boot?.let { stringResource(bootLabel(it)) }.orEmpty(),
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        Eye(state, listening, Modifier.size(size))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Menu(actions, onSaved) }
     }
 }
 

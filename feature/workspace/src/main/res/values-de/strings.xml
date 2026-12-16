@@ -101,8 +101,6 @@
     <string name="ws_draft_refused">Außerhalb des Bereichs</string>
     <string name="ws_unit_carbs">g KH</string>
 
-    <string name="ws_remote">Auf %1$s</string>
-    <string name="ws_remote_plain">Auf %1$s, unverschlüsselt</string>
     <string name="ws_rate">%1$s Tok/s</string>
     <string name="ws_context_full">Kontext zu %1$d Prozent voll</string>
     <string name="ws_context_of">%1$d von %2$d Token</string>
