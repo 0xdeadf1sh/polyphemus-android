@@ -1,0 +1,17 @@
+[package]
+name = "polyphemus-sandbox"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "What the on-device agent may run: read-only SQL and Starlark over an in-memory copy of the record."
+
+[lib]
+name = "polyphemus_sandbox"
+
+[dependencies]
+thiserror = "2"
+starlark = "0.14.3"
+# Starlark's derive macros name this crate.
+allocative = "0.3.6"
+anyhow = "1"
+rusqlite = { version = "0.37", default-features = false, features = ["bundled", "hooks", "limits"] }
