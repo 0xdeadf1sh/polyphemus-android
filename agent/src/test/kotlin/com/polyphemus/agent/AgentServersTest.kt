@@ -72,6 +72,16 @@ class AgentServersTest {
         assertNull(store.selectedId())
     }
 
+    @Test fun anOlderServerGetsTheNewSwitchesOnAndKeepsItsOwnChoices() = runTest {
+        kv[AgentKeys.SERVERS] = """[{"id":"s0","name":"pc","url":"https://pc:8080","groups":["GLUCOSE","MEALS"]}]"""
+        val was = store.all().single()
+        assertTrue(was.groups.containsAll(setOf(DataGroup.GLUCOSE, DataGroup.ROUTES, DataGroup.SETTINGS)))
+        assertFalse("switched off by hand", DataGroup.INSULIN in was.groups)
+        store.save(ServerDraft("s0", "pc", "https://pc:8080", false, groups = was.groups - DataGroup.ROUTES))
+        store.pick("s0", "m")
+        assertFalse("stays off", DataGroup.ROUTES in store.all().single().groups)
+    }
+
     @Test fun anUnreadableListIsEmpty() = runTest {
         kv[AgentKeys.SERVERS] = "{"
         assertTrue(store.all().isEmpty())

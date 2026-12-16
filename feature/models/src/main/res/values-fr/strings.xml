@@ -41,6 +41,14 @@
     <string name="models_group_medication">Médicaments</string>
     <string name="models_group_photos">Photos</string>
     <string name="models_group_reports">Rapports de photos</string>
+    <string name="models_group_stats">Statistiques</string>
+    <string name="models_group_twin">Scans Twin</string>
+    <string name="models_group_routes">Parcours d’exercice (GPS)</string>
+    <string name="models_group_basal">Schéma basal, insuline et glucides actifs</string>
+    <string name="models_group_models">Modèles et précision</string>
+    <string name="models_group_sensors">Capteurs et signal</string>
+    <string name="models_group_link">Appareils liés</string>
+    <string name="models_group_settings">Réglages de l’application</string>
     <string name="models_server_checking">Connexion</string>
     <string name="models_server_no_models">Aucun modèle de texte</string>
     <string name="models_server_context">Contexte de %1$d tokens</string>

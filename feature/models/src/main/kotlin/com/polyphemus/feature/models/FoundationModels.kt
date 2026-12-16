@@ -323,6 +323,14 @@ private fun groupLabel(g: DataGroup): Int = when (g) {
     DataGroup.MEDICATION -> R.string.models_group_medication
     DataGroup.PHOTOS -> R.string.models_group_photos
     DataGroup.REPORTS -> R.string.models_group_reports
+    DataGroup.STATS -> R.string.models_group_stats
+    DataGroup.TWIN -> R.string.models_group_twin
+    DataGroup.ROUTES -> R.string.models_group_routes
+    DataGroup.BASAL -> R.string.models_group_basal
+    DataGroup.MODELS -> R.string.models_group_models
+    DataGroup.SENSORS -> R.string.models_group_sensors
+    DataGroup.LINK -> R.string.models_group_link
+    DataGroup.SETTINGS -> R.string.models_group_settings
 }
 
 @Composable

@@ -40,6 +40,14 @@
     <string name="models_group_medication">Medication</string>
     <string name="models_group_photos">Photos</string>
     <string name="models_group_reports">Photo reports</string>
+    <string name="models_group_stats">Statistics</string>
+    <string name="models_group_twin">Twin scans</string>
+    <string name="models_group_routes">Exercise routes (GPS)</string>
+    <string name="models_group_basal">Basal schedule, insulin and carbs on board</string>
+    <string name="models_group_models">Models and accuracy</string>
+    <string name="models_group_sensors">Sensors and signal</string>
+    <string name="models_group_link">Linked devices</string>
+    <string name="models_group_settings">App settings</string>
     <string name="models_server_checking">Connecting</string>
     <string name="models_server_no_models">No text models</string>
     <string name="models_server_context">%1$d token context</string>

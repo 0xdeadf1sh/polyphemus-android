@@ -72,7 +72,7 @@ class ToolboxTest {
         val shut = box(DataGroup.entries.toSet() - DataGroup.INSULIN)
         assertFalse(shut.call("dose_calc", args("carbs_g" to 45)).ok)
         assertFalse(box(emptySet()).call("forecast", args()).ok)
-        assertFalse(box(DataGroup.DEFAULT).call("look", args("id" to "eye1")).ok)
+        assertFalse(box(DataGroup.DEFAULT - DataGroup.PHOTOS).call("look", args("id" to "eye1")).ok)
         assertTrue(box().call("look", args("id" to "eye1")).media.isNotEmpty())
     }
 

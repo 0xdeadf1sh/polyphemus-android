@@ -26,6 +26,7 @@ class RecordCopy(
     private val captures: CaptureStore,
     private val reports: ReportStore,
     private val cpu: CoroutineDispatcher,
+    private val panels: PanelCopy,
 ) {
     /** [insulin]: every logged amount and daily total, the only ones the model may repeat. */
     class Copy(val tables: List<RecordTable>, val docs: List<TableDoc>, val insulin: List<Double> = emptyList())
@@ -69,6 +70,7 @@ class RecordCopy(
         if (DataGroup.MEASUREMENTS in groups) measurements(::add)
         if (DataGroup.MEDICATION in groups) medication(::add)
         photos(groups, ::add)
+        panels.build(groups, nowMs, ::add)
         Copy(out.map { it.first }, out.map { (t, about) -> TableDoc(t.name, t.columns, about) }, insulin.toList())
     }
 

@@ -39,6 +39,14 @@
     <string name="models_group_medication">İlaçlar</string>
     <string name="models_group_photos">Fotoğraflar</string>
     <string name="models_group_reports">Fotoğraf raporları</string>
+    <string name="models_group_stats">İstatistikler</string>
+    <string name="models_group_twin">Twin taramaları</string>
+    <string name="models_group_routes">Egzersiz rotaları (GPS)</string>
+    <string name="models_group_basal">Bazal plan, aktif insülin ve karbonhidrat</string>
+    <string name="models_group_models">Modeller ve doğruluk</string>
+    <string name="models_group_sensors">Sensörler ve sinyal</string>
+    <string name="models_group_link">Bağlı cihazlar</string>
+    <string name="models_group_settings">Uygulama ayarları</string>
     <string name="models_server_checking">Bağlanıyor</string>
     <string name="models_server_no_models">Metin modeli yok</string>
     <string name="models_server_context">%1$d token bağlam</string>

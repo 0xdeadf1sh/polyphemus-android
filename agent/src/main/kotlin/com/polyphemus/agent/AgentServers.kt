@@ -36,7 +36,14 @@ data class AgentServer(
     val model: String? = null,
     /** What this server may be shown. */
     val groups: Set<DataGroup> = DataGroup.DEFAULT,
-)
+    /** The switches there were when [groups] was stored; a later one starts on. */
+    val offered: Set<DataGroup> = DataGroup.FIRST,
+) {
+    internal fun caughtUp(): AgentServer {
+        val all = DataGroup.entries.toSet()
+        return if (offered == all) this else copy(groups = groups + (all - offered), offered = all)
+    }
+}
 
 /** What the editor hands over; null [id] adds a server. */
 data class ServerDraft(
@@ -63,7 +70,7 @@ class AgentServers(
 
     suspend fun all(): List<AgentServer> {
         val raw = getKv(AgentKeys.SERVERS)?.takeIf { it.isNotBlank() } ?: return emptyList()
-        return runCatching { json.decodeFromString<List<AgentServer>>(raw) }
+        return runCatching { json.decodeFromString<List<AgentServer>>(raw).map { it.caughtUp() } }
             .onFailure { Timber.tag(TAG).w("server list unreadable: %s", it.javaClass.simpleName) }
             .getOrDefault(emptyList())
     }
@@ -84,6 +91,7 @@ class AgentServers(
             cleartextHost = if (draft.allowCleartext) cleartextHostOf(url) else null,
             model = old?.model.takeIf { !moved },
             groups = draft.groups,
+            offered = DataGroup.entries.toSet(),
         )
         // The old key goes before the new URL lands, so it can never be sent to the new origin.
         if (moved || draft.clearKey) tokens.remove(tokenId(server.id))

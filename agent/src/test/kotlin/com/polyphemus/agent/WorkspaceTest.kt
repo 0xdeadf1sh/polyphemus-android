@@ -17,7 +17,7 @@ class WorkspaceTest {
 
     @Test fun theSameServerKeepsTheConversation() {
         assertEquals(old, sent(with.admit(Audience.of(home))))
-        val less = AgentServer("a", "home", home.url, groups = DataGroup.DEFAULT)
+        val less = AgentServer("a", "home", home.url, groups = all - DataGroup.PHOTOS)
         val narrow = Workspace("w", "W", 0, 0, old).admit(Audience.of(less))
         assertEquals("more rights lose nothing", old, sent(narrow.admit(Audience.of(home))))
     }

@@ -69,7 +69,7 @@ object Drawings {
     private val FENCE = Regex("""^\s*```+\s*([\w-]*).*$""")
     private val NAMED = Regex("""(?:^|[\n;])\s*(\w+)\s*:\s*(?=(?:select|with)\b)""", RegexOption.IGNORE_CASE)
     private val INSULIN_NAME = Regex("""units?\b|dos(?:e|is|age)|insulin|bolus|basal""", RegexOption.IGNORE_CASE)
-    private val INSULIN_TABLE = Regex("""\b(?:from|join)\s+["`\[]?insulin\b""", RegexOption.IGNORE_CASE)
+    private val INSULIN_TABLE = Regex("""\b(?:from|join)\s+["`\[]?(?:insulin|basal_schedule|on_board)\b""", RegexOption.IGNORE_CASE)
     private val LINES = Regex(""""(?:line|area|trail)"""")
     private val COUNTS = Regex(""""(?:count|valid|missing|distinct)"""")
     private const val MAX_STEP_MIN = 30L
