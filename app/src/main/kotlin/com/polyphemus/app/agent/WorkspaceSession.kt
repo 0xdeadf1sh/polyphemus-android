@@ -220,7 +220,9 @@ class WorkspaceSession(
         val reader = Audience.of(r.server)
         val notes = (if (w.privateNotes) w.notes else store.notes()).filter { reader.mayRead(it.by) }.map { it.text }
         val now = local(clock())
-        val text = Prompt.briefing(now, WhatIsNew(sandbox, r.setup.tools.map { it.name }.toSet()).facts(tables()), notes.takeLast(MAX_NOTES), openedFrom)
+        // A page name can give away a group that is switched off.
+        val page = openedFrom?.takeIf { reader.groups.containsAll(DataGroup.DEFAULT) }
+        val text = Prompt.briefing(now, WhatIsNew(sandbox, r.setup.tools.map { it.name }.toSet()).facts(tables()), notes.takeLast(MAX_NOTES), page)
         add(Msg.User(text, atMs = clock(), briefing = true))
         turn(r, question = "")
         return true
