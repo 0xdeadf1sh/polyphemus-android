@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -46,7 +47,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.polyphemus.agent.AgentNote
 import com.polyphemus.agent.Boot
@@ -228,7 +228,7 @@ private fun Loading(boot: Boot) {
     }
 }
 
-/** How full the model's context is, and which model; a tap opens the stats. */
+/** How full the model's context is; a tap opens the stats. */
 @Composable
 private fun Meter(state: WorkspaceState, onOpen: () -> Unit) {
     if (state.modelName.isBlank()) return
@@ -237,10 +237,10 @@ private fun Meter(state: WorkspaceState, onOpen: () -> Unit) {
     val percent = (fill * 100).toInt()
     val says = stringResource(R.string.ws_context_full, percent)
     val color = if (fill >= NEARLY_FULL) cs.error else cs.primary
-    Column(
+    Box(
         Modifier.clip(RoundedCornerShape(12.dp)).hapticClickable(HapticEvent.Tap, onClickLabel = stringResource(R.string.ws_stats), onClick = onOpen)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .heightIn(min = 44.dp).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
             Modifier.clearAndSetSemantics { contentDescription = says },
@@ -255,10 +255,6 @@ private fun Meter(state: WorkspaceState, onOpen: () -> Unit) {
             }
             Text("$percent %", style = MaterialTheme.typography.labelLarge)
         }
-        Text(
-            state.modelName, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
