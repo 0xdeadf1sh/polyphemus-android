@@ -16,6 +16,8 @@ internal object Glyphs {
     val Stop = icon("M6.5,6.5 H17.5 V17.5 H6.5 Z")
     val Expand = icon("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15")
     val Close = icon("M6,6 L18,18 M18,6 L6,18")
+    val Edit = icon("M4.5,19.5 L5.5,15.5 L16,5 L19,8 L8.5,18.5 Z M14,7 L17,10")
+    val Use = icon("M12,19 V6 M6.5,11.5 L12,6 L17.5,11.5")
     val More = icon("M12,5 V5.5 M12,11.75 V12.25 M12,18.5 V19")
     val Save = icon("M7,4 H17 V20 L12,15.5 L7,20 Z")
     val Saved = icon("M7,4 H17 V20 L12,15.5 L7,20 Z M9.5,9 L11.5,11 L15,7.5")

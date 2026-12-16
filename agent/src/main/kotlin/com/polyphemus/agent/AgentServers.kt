@@ -17,6 +17,9 @@ import java.util.UUID
 object AgentKeys {
     /** The privacy switch; off unless "1". */
     const val REMOTE = "privacy.agent_remote"
+
+    /** After a reply, the conversation is sent once more to guess the next question. */
+    const val GUESS = "privacy.agent_guess"
     const val SERVERS = "agent.servers"
     const val SELECTED = "agent.server"
     internal const val TOKEN_PREFIX = "agent."

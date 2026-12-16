@@ -222,6 +222,8 @@ class SettingsStore(
     // Not exportable, like Offline. Whoever runs the server reads all the model is given.
     val agentRemote: Flow<Boolean> = boolFlow(AgentKeys.REMOTE, false)
     suspend fun setAgentRemote(on: Boolean) = put(AgentKeys.REMOTE, if (on) "1" else "0")
+    val agentGuess: Flow<Boolean> = boolFlow(AgentKeys.GUESS, true)
+    suspend fun setAgentGuess(on: Boolean) = put(AgentKeys.GUESS, if (on) "1" else "0")
 
     // Not exportable: whether this phone's OS backup may copy the record is this phone's choice.
     val systemBackup: Flow<Boolean> = boolFlow(K_SYSTEM_BACKUP, false)

@@ -12,6 +12,8 @@ import com.polyphemus.agent.chat.Sampling
 import com.polyphemus.agent.chat.Timings
 import com.polyphemus.agent.chat.ToolCall
 import com.polyphemus.agent.chat.ToolSpec
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -63,7 +65,7 @@ class AgentLoop(
             val text = StringBuilder()
             var thought = 0
             val reply = engine.complete(
-                ChatRequest(setup.system, plan.messages, tools, ContextPlanner.REPLY_TOKENS, setup.sampling, setup.media),
+                ChatRequest(setup.system, plan.messages, tools, ContextPlanner.replyTokens(setup.contextSize), setup.sampling, setup.media),
             ) { d ->
                 when (d) {
                     is Delta.Text -> {
@@ -121,18 +123,38 @@ class AgentLoop(
         }
     }
 
+    /** The user's likely next message. Same prompt and tools, so the server's cache holds. */
+    suspend fun guess(session: List<Msg>, setup: AgentSetup): String? {
+        val plan = ContextPlanner.plan(setup.system, setup.tools, session + Msg.User(Prompt.GUESS), setup.contextSize)
+        val brief = if (setup.sampling.thinkingTokens == 0) 0 else GUESS_THINKING
+        val reply = engine.complete(
+            ChatRequest(setup.system, plan.messages, setup.tools, GUESS_TOKENS, setup.sampling.copy(thinkingTokens = brief), setup.media),
+        ) {}
+        return if (reply.calls.isNotEmpty() || reply.cutOff) null else guessIn(reply.text)
+    }
+
     private suspend fun shown(args: JsonObject?): JsonObject {
         val held = insulinLog()
-        return JsonObject(
-            args.orEmpty().mapValues { (_, v) ->
-                if (v is JsonPrimitive && v.isString) JsonPrimitive(DoseGuard.scrub(v.content, held)) else v
-            },
-        )
+        fun clean(e: JsonElement): JsonElement = when (e) {
+            is JsonObject -> JsonObject(e.mapValues { clean(it.value) })
+            is JsonArray -> JsonArray(e.map(::clean))
+            is JsonPrimitive -> if (e.isString) JsonPrimitive(DoseGuard.scrub(e.content, held)) else e
+        }
+        return clean(args ?: JsonObject(emptyMap())) as JsonObject
     }
 
     companion object {
         const val UNKNOWN = "unknown_tool"
         private const val MAX_STEPS = 8
         private const val MAX_ERRORS = 4
+        private const val GUESS_THINKING = 64
+        private const val GUESS_TOKENS = 160
+        private const val GUESS_CHARS = 120
+
+        /** Null for anything that does not read as one short message, or that names a dose. */
+        fun guessIn(text: String): String? = Face.split(text).second.lines()
+            .map { it.trim().trim('"', '\'', '“', '”', '„', '«', '»', '*', '-', ' ') }
+            .firstOrNull { it.isNotEmpty() }
+            ?.takeIf { it.length <= GUESS_CHARS && !DoseGuard.check(it, emptyList(), false).removed }
     }
 }

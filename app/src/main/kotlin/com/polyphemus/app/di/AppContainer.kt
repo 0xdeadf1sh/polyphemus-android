@@ -1618,6 +1618,8 @@ class AppContainer(context: Context) {
         )
     }
 
+    val drawEngine by lazy { com.polyphemus.feature.workspace.DrawEngine(appContext) }
+
     val workspaceSession: com.polyphemus.app.agent.WorkspaceSession by lazy {
         com.polyphemus.app.agent.WorkspaceSession(
             store = workspaceStore,
@@ -1629,7 +1631,9 @@ class AppContainer(context: Context) {
             scope = appScope,
             calculatorOffered = { settingsStore.diabeticMode.first() == true },
             lowAlert = { lowAlert() },
+            guessAllowed = { settingsStore.agentGuess.first() },
         ).also { s ->
+            appScope.launch { settingsStore.agentGuess.collect { on -> if (!on) s.guessOff() } }
             // A switch, a server or its data groups changed: a reply under way stops at once.
             appScope.launch {
                 combine(settingsStore.agentRemote, settingsStore.offline, agentController.state) { on, off, a ->
@@ -1661,6 +1665,7 @@ class AppContainer(context: Context) {
         workspaceClose = appScope.launch {
             delay(WORKSPACE_GRACE_MS)
             workspaceSession.close()
+            drawEngine.close()
         }
     }
 

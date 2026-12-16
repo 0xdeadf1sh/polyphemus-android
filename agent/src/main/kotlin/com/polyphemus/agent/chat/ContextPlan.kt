@@ -16,6 +16,12 @@ class ContextPlan(val messages: List<Msg>, val blocks: List<Block>, val limit: I
 object ContextPlanner {
     /** Room kept for the reply. */
     const val REPLY_TOKENS = 1_024
+    private const val LONG_REPLY_TOKENS = 4_096
+    private const val ROOMY = 24_576
+
+    /** A report is written in one reply; a small context cannot spare the room for it. */
+    fun replyTokens(contextSize: Int): Int = if (contextSize >= ROOMY) LONG_REPLY_TOKENS else REPLY_TOKENS
+
     private const val IMAGE_TOKENS = 280
     private const val AUDIO_TOKENS = 400
     private const val KEEP_RESULTS = 4
@@ -34,7 +40,7 @@ object ContextPlanner {
             Block(BlockKind.PROMPT, -1, tokens(system), "Prompt", system),
             Block(BlockKind.TOOLS, -1, tokens(toolText) + tools.size * 45, "Tools", toolText),
         )
-        val room = contextSize - REPLY_TOKENS - fixed.sumOf { it.tokens }
+        val room = contextSize - replyTokens(contextSize) - fixed.sumOf { it.tokens }
         // A call stopped before its result is dropped too: the template refuses a lone half.
         val answered = session.filterIsInstance<Msg.Tool>().map { it.callId }.toSet()
         val kept = session.withIndex().filter { (_, m) ->

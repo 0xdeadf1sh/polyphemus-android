@@ -439,6 +439,8 @@
     </plurals>
     <string name="settings_privacy_agent_label">Remote models</string>
     <string name="settings_privacy_agent_sub">llama.cpp server; it reads everything the model sees</string>
+    <string name="settings_privacy_guess_label">Predict my next question</string>
+    <string name="settings_privacy_guess_sub">Sends the conversation once more after each reply</string>
     <string name="settings_privacy_tiles_label">Map tiles</string>
     <string name="settings_privacy_tiles_sub">Exercise map; OpenStreetMap sees which tiles you view</string>
     <string name="settings_privacy_tiles_offline">Off while Offline is on</string>

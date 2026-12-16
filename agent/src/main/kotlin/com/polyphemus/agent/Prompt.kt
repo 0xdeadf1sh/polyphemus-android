@@ -19,7 +19,10 @@ object Prompt {
     private val GUIDE = listOf(
         AgentTools.SQL to "a number or a short list: sql",
         AgentTools.RUN to "comparing, correlating or several steps: run",
-        AgentTools.PLOT to "\"show\", \"plot\", \"over time\": plot. Give it the query; do not call sql first.",
+        AgentTools.PLOT to "\"show\", \"plot\", \"over time\", one value: plot. Give it the query; do not call sql first.",
+        AgentTools.CHART to "any other chart, several values, or one shown against another: chart",
+        AgentTools.DIAGRAM to "steps, causes or a sequence of events: diagram",
+        AgentTools.REPORT to "\"report\", \"summary\", \"analyse\" over days or weeks: report, after looking the numbers up",
         AgentTools.FORECAST to "where glucose is going: forecast",
         AgentTools.DOSE to "how much insulin: dose_calc. The app shows the dose; never write one yourself.",
         AgentTools.DRAFT to "the user tells you a meal or a measurement: draft_entry",
@@ -56,6 +59,9 @@ object Prompt {
                 "Last night: from '$yesterday 22:00' to '$today 07:00'.",
         ).joinToString("\n\n")
     }
+
+    const val GUESS = "(This is the app, not the user.) Write the one message the user is most likely to send you next, " +
+        "in the user's own language and style, at most 10 words. Write only that message: no face, no tool, no explanation."
 
     private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 

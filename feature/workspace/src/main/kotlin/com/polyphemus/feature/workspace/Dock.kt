@@ -44,8 +44,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.polyphemus.agent.WorkspaceState
@@ -60,8 +63,8 @@ private val BUTTON = 52.dp
 @Composable
 internal fun Dock(
     state: WorkspaceState,
-    text: String,
-    onText: (String) -> Unit,
+    text: TextFieldValue,
+    onText: (TextFieldValue) -> Unit,
     subject: Subject?,
     onDropSubject: () -> Unit,
     onSay: (text: String, clip: ByteArray?) -> Unit,
@@ -71,12 +74,17 @@ internal fun Dock(
 ) {
     val focus = LocalFocusManager.current
     val ready = state.ready
-    val something = text.isNotBlank() || subject != null
+    val typed = text.text.isNotBlank()
+    val something = typed || subject != null
+    val guess = state.guess.takeIf { ready && it.isNotEmpty() && !something }
+    fun use(words: String) = onText(TextFieldValue(words, TextRange(words.length)))
     fun send() {
+        if (guess != null) return use(guess)
         if (!ready || !something) return
-        onSay(text.trim(), null)
+        onSay(text.text.trim(), null)
         focus.clearFocus()
     }
+    val mic = state.audio && !typed
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         subject?.let {
             InputChip(selected = true, onClick = onDropSubject, label = { Text(stringResource(R.string.ws_about, it.label)) }, trailingIcon = { Text("✕") })
@@ -86,7 +94,13 @@ internal fun Dock(
             OutlinedTextField(
                 text, onText,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text(stringResource(R.string.ws_ask)) },
+                placeholder = { Text(guess ?: stringResource(R.string.ws_ask), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                // The microphone has the place of Send, so the guess is taken from here.
+                trailingIcon = if (guess != null && mic) {
+                    { GlyphButton(Glyphs.Use, stringResource(R.string.ws_use_guess)) { use(guess) } }
+                } else {
+                    null
+                },
                 maxLines = 4,
                 shape = RoundedCornerShape(26.dp),
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
@@ -94,7 +108,8 @@ internal fun Dock(
             )
             when {
                 state.busy -> Round(Glyphs.Stop, stringResource(R.string.ws_stop), strong = true) { onStop() }
-                state.audio && text.isBlank() -> MicButton(enabled = ready, onListening = onListening) { clip -> onSay("", clip) }
+                mic -> MicButton(enabled = ready, onListening = onListening) { clip -> onSay("", clip) }
+                guess != null -> Round(Glyphs.Use, stringResource(R.string.ws_use_guess)) { use(guess) }
                 else -> Round(Glyphs.Send, stringResource(R.string.ws_send), enabled = ready && something, strong = true) { send() }
             }
         }

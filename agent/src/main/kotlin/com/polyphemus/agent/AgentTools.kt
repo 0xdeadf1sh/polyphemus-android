@@ -42,6 +42,11 @@ sealed interface Card {
     @Serializable
     @SerialName("note")
     data class Note(val text: String) : Card
+
+    /** Kept as what it was made from, so it follows the theme and the width of the page. */
+    @Serializable
+    @SerialName("drawing")
+    data class Drawing(val title: String, val parts: List<DrawPart>) : Card
 }
 
 class ToolResult(val ok: Boolean, val text: String, val media: List<MediaRef> = emptyList(), val card: Card? = null) {
@@ -60,6 +65,9 @@ object AgentTools {
     const val RUN = "run"
     const val LOOK = "look"
     const val PLOT = "plot"
+    const val CHART = "chart"
+    const val DIAGRAM = "diagram"
+    const val REPORT = "report"
     const val FORECAST = "forecast"
     const val DOSE = "dose_calc"
     const val NOTE = "note"
@@ -86,6 +94,40 @@ object AgentTools {
                 PLOT,
                 "Draw a line chart for the user from a query returning ts and one value.",
                 listOf(Param("query", "string"), Param("title", "string")),
+            ),
+        )
+        add(
+            ToolSpec(
+                CHART,
+                "Draw any chart with Vega-Lite: bars, scatter, histogram, heatmap, box plot, bands, layers, panels. " +
+                    "The app runs the query and fills in the data. Fields are the query's columns; ts is temporal. " +
+                    "Example spec: {\"mark\":\"bar\",\"encoding\":{\"x\":{\"field\":\"day\",\"type\":\"ordinal\"}," +
+                    "\"y\":{\"field\":\"mean\",\"type\":\"quantitative\",\"title\":\"mg/dL\"}}}. " +
+                    "A layer may use another query with \"data\":{\"name\":\"meals\"}. Shade a range with a rect layer " +
+                    "and \"y\":{\"datum\":70},\"y2\":{\"datum\":180}. Do not set colors, sizes or fonts.",
+                listOf(
+                    Param("title", "string"),
+                    Param("query", "string", "one SQLite SELECT"),
+                    Param("more", "string", "further queries, one a line, as name: SELECT ...; or empty"),
+                    Param("spec", "object", "Vega-Lite without data"),
+                ),
+            ),
+        )
+        add(
+            ToolSpec(
+                DIAGRAM,
+                "Draw a flowchart, timeline, mind map, sequence or gantt chart in Mermaid.",
+                listOf(Param("title", "string"), Param("code", "string", "Mermaid code, starting with its type")),
+            ),
+        )
+        add(
+            ToolSpec(
+                REPORT,
+                "Write a full page: Markdown headings, text and lists, with charts, tables and diagrams between them. " +
+                    "A chart: ```chart, then {\"query\":\"SELECT ...\",\"more\":\"\",\"spec\":{...}} as in chart, then ```. " +
+                    "A table: ```table, then one SELECT, then ```. A diagram: ```mermaid, then the code, then ```. " +
+                    "Look the numbers up first; insulin amounts only in tables and charts.",
+                listOf(Param("title", "string"), Param("body", "string")),
             ),
         )
         if (DataGroup.GLUCOSE in groups) add(ToolSpec(FORECAST, "Read the current glucose forecast."))

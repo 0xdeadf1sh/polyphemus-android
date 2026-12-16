@@ -63,6 +63,10 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@style/Theme.Polyphemus">
 
+        <!-- The web view draws local pages only, so nothing about it is reported to Google. -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
+
         <!-- Issue 12 — portrait only; landscape is not supported.
              The LAUNCHER entry is on MainActivity itself, never an <activity-alias>: a per-component
              enabled state persists in package-restrictions.xml, outranks android:enabled and survives

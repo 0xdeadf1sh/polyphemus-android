@@ -163,6 +163,24 @@ class AgentLoopTest {
         assertTrue(ContextPlanner.plan("s", emptyList(), listOf(ask), 4096).blocks.any { it.kind == BlockKind.BRIEFING && it.text == context })
     }
 
+    @Test fun aGuessIsOneShortLineWithoutADose() {
+        assertEquals("And last week?", AgentLoop.guessIn("[curious] \"And last week?\"\nBecause you asked."))
+        assertNull(AgentLoop.guessIn("Should I take 5 units?"))
+        assertNull(AgentLoop.guessIn("word ".repeat(40)))
+        assertNull(AgentLoop.guessIn(""))
+    }
+
+    @Test fun aGuessKeepsThePromptAndTools() = runTest {
+        val engine = Scripted(listOf(says("And last week?")))
+        val session = listOf(Msg.User("How was today?"), Msg.Assistant("Calm."))
+        assertEquals("And last week?", AgentLoop(engine, { _, _ -> ToolResult(true, "") }).guess(session, setup()))
+        val sent = engine.asked.single()
+        assertEquals(tools, sent.tools)
+        assertEquals(session, sent.messages.dropLast(1))
+        val tool = Scripted(listOf(calls("sql", """{"query":"SELECT 1"}""")))
+        assertNull(AgentLoop(tool, { _, _ -> error("a guess runs nothing") }).guess(session, setup()))
+    }
+
     @Test fun toolsFollowTheSwitches() {
         val none = AgentTools.specs(emptySet(), images = true).map { it.name }
         assertFalse(AgentTools.DOSE in none || AgentTools.FORECAST in none || AgentTools.LOOK in none)

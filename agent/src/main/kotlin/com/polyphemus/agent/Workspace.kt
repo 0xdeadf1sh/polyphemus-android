@@ -32,7 +32,19 @@ data class Audience(val server: String, val groups: Set<DataGroup>) {
 
 /** A note, and who it was made with. */
 @Serializable
-data class AgentNote(val text: String, val by: Audience)
+data class AgentNote(val text: String, val by: Audience) {
+    companion object {
+        const val MAX_CHARS = 500
+    }
+}
+
+/** [old] reworded, or removed when [text] is null; nothing when it is no longer there. */
+fun List<AgentNote>.changed(old: AgentNote, text: String?): List<AgentNote> {
+    val at = indexOf(old)
+    if (at < 0) return this
+    val words = text?.trim()?.take(AgentNote.MAX_CHARS) ?: return filterIndexed { i, _ -> i != at }
+    return mapIndexed { i, n -> if (i == at) n.copy(text = words) else n }
+}
 
 @Serializable
 data class Workspace(
@@ -147,6 +159,10 @@ data class WorkspaceState(
     val doseRemoved: Boolean = false,
     /** The tool running now. */
     val tool: String? = null,
+    /** What the user may ask next; empty when there is no guess. */
+    val guess: String = "",
+    /** A guess is being asked for; the user may type meanwhile. */
+    val guessing: Boolean = false,
     /** Tables this server may read; what can be suggested depends on them. */
     val tables: List<TableDoc> = emptyList(),
     val stats: AgentStats = AgentStats(),

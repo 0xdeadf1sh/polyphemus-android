@@ -39,6 +39,11 @@ class WorkspaceStore(
     /** Newest first; null until [load]. */
     val items: StateFlow<List<WorkspaceSummary>?> = _items.asStateFlow()
 
+    private val _notes = MutableStateFlow<List<AgentNote>>(emptyList())
+
+    /** The notes every workspace shares, oldest first; empty until [notes] has read them. */
+    val shared: StateFlow<List<AgentNote>> = _notes.asStateFlow()
+
     suspend fun load() = lock.withLock {
         if (_items.value != null) return@withLock
         _items.value = withContext(io) {
@@ -103,13 +108,21 @@ class WorkspaceStore(
     suspend fun notes(): List<AgentNote> = lock.withLock {
         withContext(io) {
             if (!File(dir, NOTES).isFile) return@withContext emptyList()
-            runCatching { json.decodeFromString(NOTE_LIST, String(readBlob(NOTES))) }.getOrDefault(emptyList())
-        }
+            readNotes()
+        }.also { _notes.value = it }
     }
 
-    suspend fun setNotes(all: List<AgentNote>) = lock.withLock {
-        withContext(io) { write(NOTES, json.encodeToString(NOTE_LIST, all).toByteArray()) }
+    /** Reads and writes under one lock, so a note the model adds meanwhile is not lost. */
+    suspend fun changeNotes(change: (List<AgentNote>) -> List<AgentNote>) = lock.withLock {
+        val now = withContext(io) {
+            val old = if (File(dir, NOTES).isFile) readNotes() else emptyList()
+            change(old).also { if (it != old) write(NOTES, json.encodeToString(NOTE_LIST, it).toByteArray()) }
+        }
+        _notes.value = now
     }
+
+    private fun readNotes(): List<AgentNote> =
+        runCatching { json.decodeFromString(NOTE_LIST, String(readBlob(NOTES))) }.getOrDefault(emptyList())
 
     suspend fun wipe() = lock.withLock {
         withContext(io) {
@@ -117,6 +130,7 @@ class WorkspaceStore(
             crypt.destroy()
         }
         _items.value = emptyList()
+        _notes.value = emptyList()
     }
 
     private fun read(id: String): Workspace? = try {

@@ -131,18 +131,4 @@ enum class EyeMood(val pose: EyePose) {
             scan = 0f, scanGlow = 0f, glow = 0.45f,
         ),
     ),
-    ANNOYED(
-        EyePose(
-            upper = 0.28f, lower = 0.55f, brow = -1.4f, iris = 0.8f, slit = 0.5f, wander = 0f,
-            bracketScale = 0.93f, blinkS = 14f, shake = 0.3f, alarm = 0.55f,
-        ),
-    ),
-
-    /** Poked once too often. */
-    SHUT(
-        EyePose(
-            upper = 0.02f, lower = 0.02f, brow = -0.6f, iris = 0.7f, wander = 0f, bracketScale = 0.9f,
-            blinkS = 1_000f, scanGlow = 0f, alarm = 0.3f, glow = 0.7f,
-        ),
-    ),
 }

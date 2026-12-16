@@ -71,6 +71,7 @@ class WorkspaceSession(
     /** Diabetes mode: without it the app has no calculator screen to show. */
     private val calculatorOffered: suspend () -> Boolean,
     private val lowAlert: suspend () -> LowAlert?,
+    private val guessAllowed: suspend () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -145,6 +146,7 @@ class WorkspaceSession(
     /** Nothing may be sent any more: whatever is under way ends now. */
     fun blocked(why: Trouble) {
         val s = _state.value
+        if (s.guessing) job?.cancel()
         if (s.workspace == null || (!s.busy && (s.boot == null || s.boot == Boot.AWAKE))) return
         job?.cancel()
         fail(why)
@@ -153,14 +155,14 @@ class WorkspaceSession(
     /** [now] is the server as it stands; a reply allowed by what it was before ends. */
     fun serverChanged(now: AgentServer?) {
         val r = ready ?: return
-        if (_state.value.busy && r.server != now) stop()
+        if (_state.value.let { it.busy || it.guessing } && r.server != now) stop()
     }
 
     fun say(text: String, attachments: List<Attachment> = emptyList()) {
         if (text.isBlank() && attachments.isEmpty()) return
         replaceJob {
             val w = _state.value.workspace ?: return@replaceJob
-            _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false) }
+            _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false, guess = "") }
             val refs = attachments.map { store.addMedia(w.id, it.kind, it.mime, it.bytes) }
             add(Msg.User(text.trim(), refs, clock()))
             val r = connect() ?: return@replaceJob
@@ -288,18 +290,43 @@ class WorkspaceSession(
     }
 
     private suspend fun turn(r: Ready, question: String) {
-        _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false) }
+        _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false, guess = "") }
         brief(r)
         val w = _state.value.workspace ?: return
-        val setup = AgentSetup(r.setup.system, r.setup.tools, r.setup.contextSize, w.sampling, r.setup.media)
-        try {
-            r.loop.turn(w.sent, setup, on = { heard(it, question) }, live = ::glimpsed)
+        val answered = try {
+            r.loop.turn(w.sent, setup(r, w), on = { heard(it, question) }, live = ::glimpsed)
+            true
         } catch (e: AgentException) {
             fail(trouble(e))
+            false
         } finally {
             _state.update { it.copy(busy = false, tool = null) }
             withContext(NonCancellable) { persist() }
         }
+        if (answered) guess(r)
+    }
+
+    private fun setup(r: Ready, w: Workspace) = AgentSetup(r.setup.system, r.setup.tools, r.setup.contextSize, w.sampling, r.setup.media)
+
+    /** Same server, same conversation. A failure shows nothing: the reply itself arrived. */
+    private suspend fun guess(r: Ready) {
+        if (!guessAllowed()) return
+        val w = _state.value.workspace ?: return
+        _state.update { it.copy(guessing = true) }
+        try {
+            val next = r.loop.guess(w.sent, setup(r, w)).orEmpty()
+            _state.update { it.copy(guess = next) }
+        } catch (e: AgentException) {
+            Timber.w("no guess: %s", e.why)
+        } finally {
+            _state.update { it.copy(guessing = false) }
+        }
+    }
+
+    /** The switch went off: a guess under way ends and the one on show goes. */
+    fun guessOff() {
+        if (_state.value.guessing) job?.cancel()
+        _state.update { it.copy(guess = "") }
     }
 
     private fun glimpsed(e: AgentEvent) = _state.update { s ->
@@ -328,7 +355,7 @@ class WorkspaceSession(
     private suspend fun note(text: String, by: Audience) {
         val w = _state.value.workspace ?: return
         val note = AgentNote(text, by)
-        if (w.privateNotes) edit { it.copy(notes = it.notes + note) } else store.setNotes(store.notes() + note)
+        if (w.privateNotes) edit { it.copy(notes = it.notes + note) } else store.changeNotes { it + note }
     }
 
     private suspend fun add(m: Msg) {
@@ -389,4 +416,3 @@ class WorkspaceSession(
         }
     }
 }
-

@@ -25,6 +25,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,10 +38,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.polyphemus.agent.AgentNote
 import com.polyphemus.agent.Boot
 import com.polyphemus.agent.Face
 import com.polyphemus.agent.LowAlert
@@ -49,7 +52,6 @@ import com.polyphemus.agent.WorkspaceState
 import com.polyphemus.agent.saved
 import com.polyphemus.agent.turns
 import com.polyphemus.core.design.ExpressiveEye
-import com.polyphemus.core.design.EyeMood
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import kotlinx.coroutines.delay
@@ -64,6 +66,8 @@ class WorkspaceActions(
     val discard: (id: String) -> Unit,
     /** Keeps a reply in the Saved list. */
     val save: (text: String, from: String) -> Unit,
+    /** Null text deletes it; [own] is a note of this workspace alone. */
+    val changeNote: (note: AgentNote, own: Boolean, text: String?) -> Unit,
     val openStats: () -> Unit,
     val openServers: () -> Unit,
     val openList: () -> Unit,
@@ -76,22 +80,26 @@ internal val WorkspaceState.ready: Boolean
 
 private val EYE_ALONE = 148.dp
 private val EYE_TALKING = 76.dp
+private const val FACE_SHOWN_MS = 3_000L
 
 /** The eye, then one column of questions and answers, then the box to ask in. */
 @Composable
 fun WorkspaceScreen(
     state: WorkspaceState,
     low: LowAlert?,
+    /** The notes every workspace shares. */
+    notes: List<AgentNote>,
     actions: WorkspaceActions,
     /** The app's own camera, shown full screen; it hands back a JPEG or null. */
     camera: @Composable (onDone: (ByteArray?) -> Unit) -> Unit,
 ) {
     val id = state.workspace?.id
     var subject by remember(id) { mutableStateOf<Subject?>(null) }
-    var draft by rememberSaveable(id) { mutableStateOf("") }
+    var draft by rememberSaveable(id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var shooting by remember { mutableStateOf(false) }
     var listening by remember { mutableStateOf(false) }
     var savedOpen by remember { mutableStateOf(false) }
+    var notesOpen by remember { mutableStateOf(false) }
     if (shooting) {
         val label = stringResource(R.string.ws_new_photo)
         camera { jpeg ->
@@ -102,7 +110,7 @@ fun WorkspaceScreen(
     }
     val turns = remember(state.workspace?.messages, state.workspace?.cards) { state.workspace?.turns().orEmpty() }
     Column(Modifier.fillMaxSize()) {
-        Top(state, listening, if (turns.isEmpty()) EYE_ALONE else EYE_TALKING, actions) { savedOpen = true }
+        Top(state, listening, if (turns.isEmpty()) EYE_ALONE else EYE_TALKING, actions, { savedOpen = true }, { notesOpen = true })
         low?.let { LowBar(it) }
         if (turns.isEmpty()) {
             Starters(state, Modifier.weight(1f).fillMaxWidth()) { actions.say(it, null, null, null) }
@@ -119,7 +127,7 @@ fun WorkspaceScreen(
             onSay = { text, clip ->
                 actions.say(text, subject, clip, null)
                 subject = null
-                draft = ""
+                draft = TextFieldValue()
             },
             onStop = actions.stop,
             onCamera = { shooting = true },
@@ -129,25 +137,46 @@ fun WorkspaceScreen(
     if (savedOpen) {
         SavedDialog(state.workspace?.saved.orEmpty(), actions.discard) { savedOpen = false }
     }
-}
-
-@Composable
-private fun Top(state: WorkspaceState, listening: Boolean, eye: Dp, actions: WorkspaceActions, onSaved: () -> Unit) {
-    val size by animateDpAsState(eye, label = "eye")
-    val boot = state.boot?.takeIf { it != Boot.AWAKE }
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            boot?.let { stringResource(bootLabel(it)) }.orEmpty(),
-            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        Eye(state, listening, Modifier.size(size))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Menu(actions, onSaved) }
+    if (notesOpen) {
+        NotesDialog(state.workspace?.notes.orEmpty(), notes, actions.changeNote) { notesOpen = false }
     }
 }
 
 @Composable
-private fun Menu(actions: WorkspaceActions, onSaved: () -> Unit) {
+private fun Top(
+    state: WorkspaceState,
+    listening: Boolean,
+    eye: Dp,
+    actions: WorkspaceActions,
+    onSaved: () -> Unit,
+    onNotes: () -> Unit,
+) {
+    val size by animateDpAsState(eye, label = "eye")
+    val boot = state.boot?.takeIf { it != Boot.AWAKE }
+    val face = if (listening) Face.LISTENING else state.face
+    var taps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(taps) {
+        if (taps == 0) return@LaunchedEffect
+        delay(FACE_SHOWN_MS)
+        taps = 0
+    }
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            when {
+                taps > 0 -> faceLabel(face)
+                boot != null -> stringResource(bootLabel(boot))
+                else -> ""
+            },
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        )
+        Eye(state, face, Modifier.size(size)) { taps++ }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Menu(actions, onSaved, onNotes) }
+    }
+}
+
+@Composable
+private fun Menu(actions: WorkspaceActions, onSaved: () -> Unit, onNotes: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         GlyphButton(Glyphs.More, stringResource(R.string.ws_menu)) { open = true }
@@ -155,6 +184,7 @@ private fun Menu(actions: WorkspaceActions, onSaved: () -> Unit) {
             listOf(
                 R.string.ws_all to actions.openList,
                 R.string.ws_saved to onSaved,
+                R.string.ws_notes to onNotes,
                 R.string.ws_stats to actions.openStats,
                 R.string.ws_servers to actions.openServers,
             ).forEach { (label, go) -> DropdownMenuItem({ Text(stringResource(label)) }, { open = false; go() }) }
@@ -181,37 +211,21 @@ private fun Starters(state: WorkspaceState, modifier: Modifier, onAsk: (String) 
     }
 }
 
-/** Poking it is answered here, without the model: a glare, a twitch, then it shuts. */
 @Composable
-private fun Eye(state: WorkspaceState, listening: Boolean, modifier: Modifier) {
+private fun Eye(state: WorkspaceState, face: Face, modifier: Modifier, onTap: () -> Unit) {
     val haptics = rememberPolyphemusHaptics()
-    var pokes by remember { mutableIntStateOf(0) }
-    LaunchedEffect(pokes) {
-        if (pokes == 0) return@LaunchedEffect
-        delay(if (pokes >= 4) 4_500L else 1_700L)
-        pokes = 0
-    }
-    val face = if (listening) Face.LISTENING else state.face
-    val awake = state.boot == null || state.boot == Boot.AWAKE
-    val mood = when {
-        pokes >= 4 -> EyeMood.SHUT
-        pokes > 0 -> EyeMood.ANNOYED
-        else -> moodOf(face)
-    }
-    val name = faceLabel(if (pokes > 0) Face.ANNOYED else face)
+    val tapped by rememberUpdatedState(onTap)
     ExpressiveEye(
-        mood = mood,
-        description = stringResource(R.string.ws_eye, name),
-        modifier = modifier.pointerInput(awake) {
+        mood = moodOf(face),
+        description = stringResource(R.string.ws_eye, faceLabel(face)),
+        modifier = modifier.pointerInput(Unit) {
             detectTapGestures {
-                if (!awake) return@detectTapGestures
-                haptics.perform(if (pokes >= 2) HapticEvent.Reject else HapticEvent.Warn)
-                pokes = (pokes + 1).coerceAtMost(4)
+                haptics.perform(HapticEvent.Tap)
+                tapped()
             }
         },
-        strength = if (mood == EyeMood.ANNOYED) 0.45f + 0.28f * pokes else 1f,
         // Down at what it is working on.
-        look = Offset(0f, 0.8f).takeIf { state.tool != null && pokes == 0 },
+        look = Offset(0f, 0.8f).takeIf { state.tool != null },
         built = builtAt(state.boot),
     )
 }

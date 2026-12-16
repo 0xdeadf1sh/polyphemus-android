@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.LowAlert
 import com.polyphemus.agent.Workspace
+import com.polyphemus.agent.changed
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.analyze.store.CaptureStore
 import com.polyphemus.app.di.AppContainer
@@ -77,12 +78,20 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             retry = session::retry,
             discard = session::discard,
             save = { text, from -> session.place(Card.Finding(text), from) },
+            changeNote = { note, own, text ->
+                if (own) {
+                    session.edit { it.copy(notes = it.notes.changed(note, text)) }
+                } else {
+                    container.appScope.launch { attempt("note") { container.workspaceStore.changeNotes { it.changed(note, text) } } }
+                }
+            },
             openStats = { go(WORKSPACE_STATS_ROUTE) },
             openServers = { container.modelsOnServers = true; go("models") },
             openList = { go(WORKSPACE_LIST_ROUTE) },
             openPrivacy = { go("settings/privacy") },
             card = CardActions(
                 media = session::media,
+                render = container.drawEngine::render,
                 openCalculator = { go("insulin/bolusCalc") },
                 saveDraft = { d ->
                     // Outlives the screen, so an entry is never saved with its form left open.
@@ -102,7 +111,9 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             delay(LOW_TICK_MS)
         }
     }
-    WorkspaceScreen(state, low, actions) { onDone ->
+    val notes by container.workspaceStore.shared.collectAsState()
+    LaunchedEffect(Unit) { attempt("notes") { container.workspaceStore.notes() } }
+    WorkspaceScreen(state, low, notes, actions) { onDone ->
         val scope = rememberCoroutineScope()
         AnalyzeCamera(
             front = false, square = false,

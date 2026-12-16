@@ -20,6 +20,11 @@
     <string name="ws_saved">Saved</string>
     <string name="ws_save_reply">Save reply</string>
     <string name="ws_unsave">Remove from saved</string>
+    <string name="ws_notes">Notes</string>
+    <string name="ws_note_edit">Edit</string>
+    <string name="ws_note_delete_title">Delete note?</string>
+    <string name="ws_note_here">This workspace only</string>
+    <string name="ws_use_guess">Use this question</string>
     <string name="ws_setup_title">Set up a server</string>
     <string name="ws_setup_body">Polyphemus needs a llama.cpp server and a model.</string>
 
@@ -49,7 +54,6 @@
     <string name="ws_face_thinking">thinking</string>
     <string name="ws_face_speaking">speaking</string>
     <string name="ws_face_sleeping">asleep</string>
-    <string name="ws_face_annoyed">annoyed</string>
 
     <string name="ws_boot_connecting">Connecting</string>
     <string name="ws_boot_gathering">Gathering your data</string>
@@ -69,6 +73,12 @@
     <string name="ws_tool_sql">Looking it up</string>
     <string name="ws_tool_run">Working it out</string>
     <string name="ws_tool_plot">Drawing</string>
+    <string name="ws_tool_report">Writing a report</string>
+    <string name="ws_drawing_open">Open %1$s</string>
+    <string name="ws_drawing_failed">Could not be drawn</string>
+    <string name="ws_drawing_ask">Ask about this</string>
+    <string name="ws_drawing_pdf">Print or PDF</string>
+    <string name="ws_drawing_footer">Written by an AI model. Not medical advice.</string>
     <string name="ws_tool_forecast">Reading the forecast</string>
     <string name="ws_tool_dose">Running the calculator</string>
     <string name="ws_tool_look">Looking at a photo</string>

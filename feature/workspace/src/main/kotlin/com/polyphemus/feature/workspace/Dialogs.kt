@@ -21,6 +21,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.polyphemus.agent.AgentNote
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.Placed
 import com.polyphemus.agent.Trouble
@@ -61,6 +63,7 @@ import java.time.format.DateTimeFormatter
 /** A card at full width. Part of a chart or a photo can be marked and asked about. */
 @Composable
 internal fun CardDialog(c: Placed, actions: CardActions, onDismiss: () -> Unit, onAsk: (Subject) -> Unit) {
+    (c.card as? Card.Drawing)?.let { return DrawingDialog(it, actions.render, onDismiss, onAsk) }
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,6 +187,66 @@ internal fun SavedDialog(saved: List<Placed>, onRemove: (String) -> Unit, onDism
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.ws_close)) }
             }
         }
+    }
+}
+
+private class NoteRow(val note: AgentNote, val own: Boolean)
+
+/** Everything the model has noted about the user, newest first; each can be reworded or deleted. */
+@Composable
+internal fun NotesDialog(
+    own: List<AgentNote>,
+    shared: List<AgentNote>,
+    onChange: (note: AgentNote, own: Boolean, text: String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val rows = own.asReversed().map { NoteRow(it, true) } + shared.asReversed().map { NoteRow(it, false) }
+    var editing by remember { mutableStateOf<NoteRow?>(null) }
+    var removing by remember { mutableStateOf<NoteRow?>(null) }
+    Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text(stringResource(R.string.ws_notes), style = MaterialTheme.typography.titleMedium)
+                if (rows.isEmpty()) Text(stringResource(R.string.ws_list_empty), color = cs.onSurfaceVariant)
+                LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                    itemsIndexed(rows) { i, r ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(r.note.text, style = MaterialTheme.typography.bodyMedium)
+                                if (r.own) Text(stringResource(R.string.ws_note_here), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+                            }
+                            GlyphButton(Glyphs.Edit, stringResource(R.string.ws_note_edit)) { editing = r }
+                            GlyphButton(Glyphs.Close, stringResource(R.string.ws_delete)) { removing = r }
+                        }
+                        if (i < rows.lastIndex) HorizontalDivider()
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.ws_close)) }
+            }
+        }
+    }
+    editing?.let { r ->
+        var text by remember(r) { mutableStateOf(r.note.text) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            text = { OutlinedTextField(text, { text = it.take(AgentNote.MAX_CHARS) }, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = {
+                Button(onClick = { editing = null; onChange(r.note, r.own, text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.ws_save)) }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.ws_cancel)) } },
+        )
+    }
+    removing?.let { r ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.ws_note_delete_title)) },
+            text = { Text(r.note.text) },
+            confirmButton = {
+                TextButton(onClick = { removing = null; onChange(r.note, r.own, null) }) { Text(stringResource(R.string.ws_delete), color = cs.error) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.ws_cancel)) } },
+        )
     }
 }
 

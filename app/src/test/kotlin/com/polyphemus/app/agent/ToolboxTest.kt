@@ -2,6 +2,8 @@ package com.polyphemus.app.agent
 
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.DataGroup
+import com.polyphemus.agent.Drawn
+import com.polyphemus.agent.PartKind
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.sandbox.RecordTable
@@ -39,8 +41,10 @@ class ToolboxTest {
             if (id == "eye1" && DataGroup.PHOTOS in groups) byteArrayOf(1) else null
         override suspend fun keepPicture(jpeg: ByteArray) = MediaRef("m", MediaKind.IMAGE, "image/jpeg")
         override suspend fun addNote(text: String) { notes += text }
+        override suspend fun draw(d: Card.Drawing) = Drawn("<p></p>", "", 10, emptyList(), drawError)
         override fun nowMs() = NOW
     }
+    private var drawError: String? = null
 
     private fun box(groups: Set<DataGroup> = DataGroup.entries.toSet()) = Toolbox(sandbox, ports, groups)
     private fun args(vararg a: Pair<String, Any>) =
@@ -142,6 +146,45 @@ class ToolboxTest {
             rows = listOf(listOf("2026-12-15 08:05", "140"), listOf("2026-12-15 08:00", "90")),
         )
         assertEquals("", (box().call("plot", args("query" to "q", "title" to "Bolus 9")).card as Card.Chart).title)
+    }
+
+    private val bars = """{"mark":"bar","encoding":{"x":{"field":"day"}}}"""
+
+    @Test fun aChartIsDrawnFromItsQuery() = runTest {
+        reply = SandboxReply(true, "", columns = listOf("day", "mean"), rows = listOf(listOf("2026-12-15", "131")))
+        val r = box().call("chart", args("title" to "Means", "query" to "q", "more" to "b: SELECT 1", "spec" to bars))
+        assertTrue(r.ok)
+        assertTrue("main: 1 rows, first day 2026-12-15, mean 131" in r.text)
+        val part = (r.card as Card.Drawing).parts.single()
+        assertEquals(setOf("main", "b"), part.data.keys)
+        drawError = "no column x"
+        val bad = box().call("chart", args("title" to "Means", "query" to "q", "spec" to bars))
+        assertEquals("error: no column x", bad.text)
+        assertNull("a failed drawing is not shown", bad.card)
+        reply = reply.copy(more = true)
+        assertTrue("aggregate" in box().call("chart", args("title" to "", "query" to "q", "spec" to bars)).text)
+    }
+
+    @Test fun aReportHoldsTextTablesAndCharts() = runTest {
+        reply = SandboxReply(true, "", columns = listOf("day", "mean"), rows = listOf(listOf("2026-12-15", "131")))
+        val body = "# Week\n```chart\n{\"query\":\"q\",\"spec\":$bars}\n```\n```table\nSELECT day\n```\n```mermaid\nflowchart TD\n```"
+        val card = box().call("report", args("title" to "Week", "body" to body)).card as Card.Drawing
+        assertEquals(listOf(PartKind.TEXT, PartKind.CHART, PartKind.TABLE, PartKind.DIAGRAM), card.parts.map { it.kind })
+        assertTrue("chart 1" in box().call("report", args("title" to "", "body" to "```chart\n{oops\n```")).text)
+    }
+
+    @Test fun noDrawingNamesADoseOfTheModels() = runTest {
+        reply = SandboxReply(true, "", columns = listOf("day", "label"), rows = listOf(listOf("2026-12-15", "take 5 units")))
+        assertFalse(box().call("report", args("title" to "", "body" to "Take 6 units with dinner.")).ok)
+        assertFalse(box().call("diagram", args("title" to "", "code" to "flowchart TD\n A[Inject 4 units]")).ok)
+        val titled = """{"mark":"bar","title":"Bolus 7 units"}"""
+        assertFalse(box().call("chart", args("title" to "", "query" to "q", "spec" to titled)).ok)
+        val card = box().call("chart", args("title" to "Take 5 units", "query" to "q", "spec" to bars)).card as Card.Drawing
+        assertEquals("", card.title)
+        assertEquals(listOf("2026-12-15", "(removed)"), card.parts.single().data.getValue("main").rows.single())
+        reply = SandboxReply(true, "", columns = listOf("units"), rows = listOf(listOf("5")))
+        assertFalse(box().call("report", args("title" to "", "body" to "```table\nSELECT 5 AS units\n```")).ok)
+        assertTrue(box().call("report", args("title" to "", "body" to "```table\nSELECT units FROM insulin\n```")).ok)
     }
 
     private companion object {

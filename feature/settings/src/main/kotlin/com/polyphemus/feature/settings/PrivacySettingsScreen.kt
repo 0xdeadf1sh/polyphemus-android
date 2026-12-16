@@ -41,6 +41,8 @@ fun PrivacySettingsScreen(
     onOpenBackup: () -> Unit,
     agentRemote: Boolean,
     onSetAgentRemote: (Boolean) -> Unit,
+    agentGuess: Boolean,
+    onSetAgentGuess: (Boolean) -> Unit,
     mapTiles: Boolean,
     onSetMapTiles: (Boolean) -> Unit,
     systemBackup: Boolean,
@@ -79,6 +81,8 @@ fun PrivacySettingsScreen(
         SettingsAnchor(privacyDestinations) {
             Destinations(destinations, offline, onOpenNightscout, onOpenLink, onOpenBackup, onOpenPolyphemus) {
                 ToggleRow(privacyAgentRemote, agentRemote && !offline, enabled = !offline) { onSetAgentRemote(it) }
+                val remote = agentRemote && !offline
+                ToggleRow(privacyAgentGuess, agentGuess && remote, enabled = remote) { onSetAgentGuess(it) }
                 ToggleRow(privacyMapTiles, mapTiles && !offline, enabled = !offline) { onSetMapTiles(it) }
                 if (offline) SettingsNote(R.string.settings_privacy_tiles_offline)
             }
@@ -233,6 +237,15 @@ private val privacyAgentRemote = SettingsKnob(
     ),
 )
 
+private val privacyAgentGuess = SettingsKnob(
+    id = "privacy.agent_guess",
+    screen = SettingsScreenKey.PRIVACY,
+    section = R.string.settings_privacy_dest_sec,
+    label = R.string.settings_privacy_guess_label,
+    subtitle = R.string.settings_privacy_guess_sub,
+    synonyms = listOf("predict", "prediction", "guess", "suggestion", "next question", "placeholder", "ai", "agent", "autocomplete"),
+)
+
 private val privacyDestinations = SettingsKnob(
     id = "privacy.destinations",
     screen = SettingsScreenKey.PRIVACY,
@@ -295,6 +308,6 @@ private val privacyRecordSteps = SettingsKnob(
 
 internal val settingsPrivacyKnobs = listOf(
     privacyOffline, privacyLock, privacyTimeout, privacyScreenshots, privacyRecents, privacyMedNames,
-    privacyRecordSteps, privacyDestinations, privacyAgentRemote, privacyMapTiles,
+    privacyRecordSteps, privacyDestinations, privacyAgentRemote, privacyAgentGuess, privacyMapTiles,
     privacySystemBackup, privacySystemBackupE2e,
 )

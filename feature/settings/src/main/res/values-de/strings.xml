@@ -421,6 +421,8 @@
     </plurals>
     <string name="settings_privacy_agent_label">Entfernte Modelle</string>
     <string name="settings_privacy_agent_sub">llama.cpp-Server; er liest alles, was das Modell sieht</string>
+    <string name="settings_privacy_guess_label">Meine nächste Frage vorhersagen</string>
+    <string name="settings_privacy_guess_sub">Sendet das Gespräch nach jeder Antwort noch einmal</string>
     <string name="settings_privacy_tiles_label">Kartenkacheln</string>
     <string name="settings_privacy_tiles_sub">Trainingskarte; OpenStreetMap sieht, welche Kacheln Sie ansehen</string>
     <string name="settings_privacy_tiles_offline">Aus, solange Offline an ist</string>

@@ -2866,6 +2866,7 @@ private fun PolyphemusNavHost(
             val backupFolder by ss.backupFolderLabel.collectAsState(null)
             val backupEncrypted by ss.backupEncrypted.collectAsState(false)
             val agentRemote by ss.agentRemote.collectAsState(false)
+            val agentGuess by ss.agentGuess.collectAsState(true)
             val mapTiles by ss.mapTiles.collectAsState(true)
             val systemBackup by ss.systemBackup.collectAsState(false)
             val systemBackupE2eOnly by ss.systemBackupE2eOnly.collectAsState(true)
@@ -2918,6 +2919,8 @@ private fun PolyphemusNavHost(
                 onOpenBackup = { navController.navigate("backup") { launchSingleTop = true } },
                 agentRemote = agentRemote,
                 onSetAgentRemote = { on -> container.appScope.launch { ss.setAgentRemote(on) } },
+                agentGuess = agentGuess,
+                onSetAgentGuess = { on -> container.appScope.launch { ss.setAgentGuess(on) } },
                 mapTiles = mapTiles,
                 onSetMapTiles = { on -> scope.launch { ss.setMapTiles(on) } },
                 systemBackup = systemBackup,

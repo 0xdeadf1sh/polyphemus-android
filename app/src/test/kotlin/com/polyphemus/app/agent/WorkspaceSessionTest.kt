@@ -1,16 +1,20 @@
 package com.polyphemus.app.agent
 
 import com.polyphemus.agent.AgentKeys
+import com.polyphemus.agent.AgentNote
 import com.polyphemus.agent.AgentServer
 import com.polyphemus.agent.AgentServers
+import com.polyphemus.agent.Audience
 import com.polyphemus.agent.Boot
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.DataGroup
+import com.polyphemus.agent.Drawn
 import com.polyphemus.agent.LlamaClient
 import com.polyphemus.agent.LowAlert
 import com.polyphemus.agent.ServerDraft
 import com.polyphemus.agent.Trouble
 import com.polyphemus.agent.WorkspaceState
+import com.polyphemus.agent.changed
 import com.polyphemus.agent.turns
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.agent.chat.MediaRef
@@ -60,6 +64,7 @@ class WorkspaceSessionTest {
     private val asked = CopyOnWriteArrayList<String>()
     @Volatile private var says = "Hello."
     @Volatile private var hang = false
+    @Volatile private var hangFrom = Int.MAX_VALUE
 
     private val kv = ConcurrentHashMap<String, String>()
     private val servers = AgentServers({ kv[it] }, { k, v, _ -> kv[k] = v }, InMemoryTokenStore())
@@ -76,9 +81,11 @@ class WorkspaceSessionTest {
         override suspend fun picture(id: String, groups: Set<DataGroup>): ByteArray? = null
         override suspend fun keepPicture(jpeg: ByteArray) = MediaRef("m", MediaKind.IMAGE, "image/jpeg")
         override suspend fun addNote(text: String) = Unit
+        override suspend fun draw(d: Card.Drawing) = Drawn.failed("")
         override fun nowMs() = 0L
     }
     @Volatile private var low: LowAlert? = null
+    @Volatile private var guesses = false
     private lateinit var store: WorkspaceStore
     private lateinit var session: WorkspaceSession
 
@@ -89,7 +96,7 @@ class WorkspaceSessionTest {
                 request.path.orEmpty().startsWith("/props") -> MockResponse().setBody("""{"default_generation_settings":{"n_ctx":8192}}""")
                 else -> {
                     asked += request.body.readUtf8()
-                    if (hang) {
+                    if (hang || asked.size >= hangFrom) {
                         MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
                     } else {
                         MockResponse().setBody("""data: {"choices":[{"delta":{"content":"$says"}}]}""" + "\n\ndata: [DONE]\n\n")
@@ -103,7 +110,7 @@ class WorkspaceSessionTest {
         val client = LlamaClient({ kv[AgentKeys.REMOTE] == "1" }, { false }, servers::apiKey)
         session = WorkspaceSession(
             store, servers, client, sandbox, { _, _ -> RecordCopy.Copy(emptyList(), emptyList()) },
-            { _, _ -> ports }, scope, { true }, { low },
+            { _, _ -> ports }, scope, { true }, { low }, { guesses },
         )
     }
 
@@ -154,6 +161,58 @@ class WorkspaceSessionTest {
         delay(200)
         assertTrue(asked.isEmpty())
         assertTrue(session.state.value.workspace!!.messages.isEmpty())
+    }
+
+    @Test fun aGuessFollowsAReplyAndLeavesNoTrace() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        guesses = true
+        says = "And last week?"
+        session.open(store.create("w").id)
+        rest()
+        session.say("How was today?")
+        until { it.guess == "And last week?" && !it.guessing }
+        assertEquals(2, asked.size)
+        assertEquals("not kept in the conversation", 2, session.state.value.workspace!!.messages.size)
+        session.guessOff()
+        assertEquals("", session.state.value.guess)
+    }
+
+    @Test fun withoutTheSwitchNothingIsSentAfterTheReply() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("w").id)
+        rest()
+        ask("How was today?")
+        delay(200)
+        assertEquals(1, asked.size)
+        assertEquals("", session.state.value.guess)
+    }
+
+    @Test fun switchingGuessesOffEndsTheOneUnderWay() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        guesses = true
+        session.open(store.create("w").id)
+        rest()
+        hangFrom = 2
+        session.say("How was today?")
+        requests(2)
+        until { it.guessing }
+        session.guessOff()
+        until { !it.guessing }
+        assertEquals("", session.state.value.guess)
+        assertNull("the reply itself stands", session.state.value.trouble)
+    }
+
+    @Test fun sharedNotesAreRewordedAndDeleted() = runBlocking {
+        val by = Audience("s http://s", DataGroup.DEFAULT)
+        val (a, b) = listOf("a", "b").map { AgentNote(it, by) }
+        store.changeNotes { it + a + b }
+        store.changeNotes { it.changed(a, " c ") }
+        assertEquals(listOf("c", "b"), store.notes().map { it.text })
+        assertEquals("its readers stay the same", by, store.notes().first().by)
+        store.changeNotes { it.changed(b, null) }
+        assertEquals(listOf("c"), store.shared.value.map { it.text })
+        store.changeNotes { it.changed(b, "gone already") }
+        assertEquals(1, store.notes().size)
     }
 
     @Test fun aPredictedLowIsToldOnlyWithGlucoseAllowed() = runBlocking {

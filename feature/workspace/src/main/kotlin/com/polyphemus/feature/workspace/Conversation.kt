@@ -86,9 +86,9 @@ private fun TurnView(
             key(c.id) {
                 CardFrame(
                     title = cardTitle(c.card),
-                    onOpen = if (c.card is Card.Chart || c.card is Card.Image) ({ onOpen(c) }) else null,
+                    onOpen = if (c.card is Card.Chart || c.card is Card.Image || c.card is Card.Drawing) ({ onOpen(c) }) else null,
                     onClose = { actions.discard(c.id) },
-                ) { CardBody(c.card, actions.card, onSaved = { actions.discard(c.id) }) }
+                ) { CardBody(c.card, actions.card, onOpen = { onOpen(c) }, onSaved = { actions.discard(c.id) }) }
             }
         }
         if (t.answer.isNotBlank()) {

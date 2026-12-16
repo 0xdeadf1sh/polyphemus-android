@@ -20,6 +20,11 @@
     <string name="ws_saved">Kaydedilenler</string>
     <string name="ws_save_reply">Yanıtı kaydet</string>
     <string name="ws_unsave">Kaydedilenlerden çıkar</string>
+    <string name="ws_notes">Notlar</string>
+    <string name="ws_note_edit">Düzenle</string>
+    <string name="ws_note_delete_title">Not silinsin mi?</string>
+    <string name="ws_note_here">Yalnızca bu çalışma alanı</string>
+    <string name="ws_use_guess">Bu soruyu kullan</string>
     <string name="ws_setup_title">Sunucu kurun</string>
     <string name="ws_setup_body">Polyphemus için bir llama.cpp sunucusu ve bir model gerekir.</string>
 
@@ -49,7 +54,6 @@
     <string name="ws_face_thinking">düşünüyor</string>
     <string name="ws_face_speaking">konuşuyor</string>
     <string name="ws_face_sleeping">uyuyor</string>
-    <string name="ws_face_annoyed">sinirli</string>
 
     <string name="ws_boot_connecting">Bağlanıyor</string>
     <string name="ws_boot_gathering">Verileriniz toplanıyor</string>
@@ -69,6 +73,12 @@
     <string name="ws_tool_sql">Bakıyor</string>
     <string name="ws_tool_run">Hesaplıyor</string>
     <string name="ws_tool_plot">Çiziyor</string>
+    <string name="ws_tool_report">Rapor yazıyor</string>
+    <string name="ws_drawing_open">Aç: %1$s</string>
+    <string name="ws_drawing_failed">Çizilemedi</string>
+    <string name="ws_drawing_ask">Bunu sor</string>
+    <string name="ws_drawing_pdf">Yazdır veya PDF</string>
+    <string name="ws_drawing_footer">Bir yapay zekâ modeli yazdı. Tıbbi tavsiye değildir.</string>
     <string name="ws_tool_forecast">Tahmini okuyor</string>
     <string name="ws_tool_dose">Hesaplayıcıyı çalıştırıyor</string>
     <string name="ws_tool_look">Bir fotoğrafa bakıyor</string>

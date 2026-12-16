@@ -4,6 +4,11 @@ import com.polyphemus.agent.AgentTools
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.DataGroup
 import com.polyphemus.agent.DoseGuard
+import com.polyphemus.agent.DrawPart
+import com.polyphemus.agent.Drawings
+import com.polyphemus.agent.Drawn
+import com.polyphemus.agent.PartKind
+import com.polyphemus.agent.Rows
 import com.polyphemus.agent.ToolHost
 import com.polyphemus.agent.ToolResult
 import com.polyphemus.agent.chat.MediaRef
@@ -28,6 +33,9 @@ interface AgentPorts {
     suspend fun picture(id: String, groups: Set<DataGroup>): ByteArray?
     suspend fun keepPicture(jpeg: ByteArray): MediaRef
     suspend fun addNote(text: String)
+
+    /** Tries the drawing out, so a mistake goes back to the model instead of to the user. */
+    suspend fun draw(d: Card.Drawing): Drawn
     fun nowMs(): Long
 }
 
@@ -48,6 +56,9 @@ class Toolbox(
             if (code == null) missing("code") else plain(sandbox.run(code), "output cut; print less")
         }
         AgentTools.PLOT -> plot(args)
+        AgentTools.CHART -> chart(args)
+        AgentTools.DIAGRAM -> diagram(args)
+        AgentTools.REPORT -> report(args)
         AgentTools.FORECAST -> if (DataGroup.GLUCOSE in groups) forecast() else unknown(name)
         AgentTools.DOSE ->
             if (calculator && DataGroup.INSULIN in groups && DataGroup.GLUCOSE in groups) dose(args) else unknown(name)
@@ -83,6 +94,81 @@ class Toolbox(
         val about = "shown to the user: ${values.size} points, first ${num(values.first())}, " +
             "last ${num(values.last())}, lowest ${num(values.min())}, highest ${num(values.max())}"
         return ToolResult(true, about + if (r.more) " (only the first $PLOT_ROWS rows)" else "", card = card)
+    }
+
+    private suspend fun chart(args: JsonObject): ToolResult = drawing(args) { listOf(chartPart(args)) }
+
+    private suspend fun diagram(args: JsonObject): ToolResult = drawing(args) {
+        listOf(diagramPart(args.text("code") ?: throw Unfit("code is missing")))
+    }
+
+    private suspend fun report(args: JsonObject): ToolResult = drawing(args) {
+        val blocks = Drawings.blocks(args.text("body") ?: throw Unfit("body is missing"))
+        if (blocks.size > MAX_PARTS) throw Unfit("at most $MAX_PARTS parts; leave some out")
+        blocks.mapIndexed { i, b ->
+            try {
+                when (b.kind) {
+                    PartKind.TEXT -> DrawPart(PartKind.TEXT, b.text.also(::noDose))
+                    PartKind.DIAGRAM -> diagramPart(b.text)
+                    PartKind.TABLE -> DrawPart(PartKind.TABLE, data = mapOf(Drawings.MAIN to rows(b.text, TABLE_ROWS)))
+                    PartKind.CHART -> chartPart(Drawings.json(JsonPrimitive(b.text)) ?: throw Unfit("that is not valid JSON"))
+                }
+            } catch (e: Unfit) {
+                throw Unfit("${b.kind.name.lowercase()} ${i + 1}: ${e.message}")
+            }
+        }
+    }
+
+    /** What the model got wrong, in words it can act on. */
+    private class Unfit(why: String) : Exception(why)
+
+    private suspend fun drawing(args: JsonObject, parts: suspend () -> List<DrawPart>): ToolResult {
+        val card = try {
+            Card.Drawing(harmless(args.text("title"))?.take(MAX_LABEL).orEmpty(), parts())
+        } catch (e: Unfit) {
+            return ToolResult.error(e.message.orEmpty())
+        }
+        if (card.parts.isEmpty()) return ToolResult.error("there is nothing to draw")
+        val drawn = ports.draw(card)
+        drawn.error?.let { return ToolResult.error(it.take(MAX_CHARS)) }
+        val about = card.parts.flatMap { it.data.entries }.joinToString("") { (name, t) ->
+            "\n$name: ${t.rows.size} rows" + t.rows.firstOrNull()?.let { r -> ", first ${t.columns.zip(r).joinToString { (c, v) -> "$c $v" }}" }.orEmpty()
+        }
+        val notes = drawn.notes.joinToString("") { "\nwarning: $it" }
+        return ToolResult(true, ("shown to the user$about$notes").take(MAX_CHARS), card = card)
+    }
+
+    private suspend fun chartPart(args: JsonObject): DrawPart {
+        val spec = Drawings.json(args["spec"]) ?: throw Unfit("spec must be a Vega-Lite object")
+        Drawings.strings(spec).forEach(::noDose)
+        val words = spec.toString()
+        val more = when (val m = args["more"]) {
+            is JsonObject -> m.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }.toMap()
+            else -> Drawings.named(args.text("more").orEmpty())
+        }
+        if (more.size > MAX_QUERIES) throw Unfit("at most $MAX_QUERIES further queries")
+        val queries = mapOf(Drawings.MAIN to (args.text("query") ?: throw Unfit("query is missing"))) + (more - Drawings.MAIN)
+        return DrawPart(PartKind.CHART, words, queries.mapValues { (_, q) -> Drawings.gapped(rows(q, PLOT_ROWS), words) })
+    }
+
+    private fun diagramPart(code: String): DrawPart = DrawPart(PartKind.DIAGRAM, code.also(::noDose))
+
+    private suspend fun rows(query: String, most: Int): Rows {
+        val r = sandbox.query(query, most)
+        if (!r.ok) throw Unfit(r.text)
+        if (r.rows.isEmpty()) throw Unfit("the query returned no rows: ${query.take(MAX_LABEL)}")
+        // Cut short it would look complete.
+        if (r.more) throw Unfit("more than $most rows; aggregate in SQL")
+        if (Drawings.inventsInsulin(query, r.columns)) throw Unfit("insulin amounts have to come from the insulin table")
+        r.columns.forEach(::noDose)
+        val words = r.rows.asSequence().flatten().filterNotNull().filter { it.toDoubleOrNull() == null }.toSet()
+        val cut = words.filterTo(HashSet()) { harmless(it) == null }
+        return Rows(r.columns, if (cut.isEmpty()) r.rows else r.rows.map { row -> row.map { if (it in cut) REMOVED else it } })
+    }
+
+    private fun noDose(text: String) {
+        val bad = text.split('\n').firstOrNull { REMOVED in it || harmless(it) == null } ?: return
+        throw Unfit("an insulin amount does not belong in the text; use a table of the insulin table instead: ${bad.take(MAX_LABEL)}")
     }
 
     private fun unit(column: String): String = when (column) {
@@ -162,6 +248,10 @@ class Toolbox(
     companion object {
         private const val SQL_ROWS = 40
         private const val PLOT_ROWS = 4_000
+        private const val TABLE_ROWS = 60
+        private const val MAX_PARTS = 24
+        private const val MAX_QUERIES = 4
+        private const val REMOVED = "(removed)"
         private const val MAX_CHARS = 1_800
         private const val MAX_NOTE = 200
         private const val MAX_LABEL = 80

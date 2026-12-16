@@ -20,6 +20,11 @@
     <string name="ws_saved">Enregistrés</string>
     <string name="ws_save_reply">Enregistrer la réponse</string>
     <string name="ws_unsave">Retirer des enregistrés</string>
+    <string name="ws_notes">Notes</string>
+    <string name="ws_note_edit">Modifier</string>
+    <string name="ws_note_delete_title">Supprimer la note ?</string>
+    <string name="ws_note_here">Cet espace seulement</string>
+    <string name="ws_use_guess">Reprendre cette question</string>
     <string name="ws_setup_title">Configurer un serveur</string>
     <string name="ws_setup_body">Polyphemus a besoin d\'un serveur llama.cpp et d\'un modèle.</string>
 
@@ -49,7 +54,6 @@
     <string name="ws_face_thinking">réfléchit</string>
     <string name="ws_face_speaking">parle</string>
     <string name="ws_face_sleeping">dort</string>
-    <string name="ws_face_annoyed">agacé</string>
 
     <string name="ws_boot_connecting">Connexion</string>
     <string name="ws_boot_gathering">Collecte de vos données</string>
@@ -69,6 +73,12 @@
     <string name="ws_tool_sql">Consulte</string>
     <string name="ws_tool_run">Calcule</string>
     <string name="ws_tool_plot">Dessine</string>
+    <string name="ws_tool_report">Rédige un rapport</string>
+    <string name="ws_drawing_open">Ouvrir %1$s</string>
+    <string name="ws_drawing_failed">Dessin impossible</string>
+    <string name="ws_drawing_ask">Interroger ce dessin</string>
+    <string name="ws_drawing_pdf">Imprimer ou PDF</string>
+    <string name="ws_drawing_footer">Rédigé par un modèle d\'IA. Pas un avis médical.</string>
     <string name="ws_tool_forecast">Lit la prévision</string>
     <string name="ws_tool_dose">Lance le calculateur</string>
     <string name="ws_tool_look">Regarde une photo</string>

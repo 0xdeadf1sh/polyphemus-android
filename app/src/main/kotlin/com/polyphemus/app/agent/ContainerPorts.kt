@@ -3,6 +3,8 @@ package com.polyphemus.app.agent
 import android.content.Context
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.DataGroup
+import com.polyphemus.agent.DrawLook
+import com.polyphemus.agent.Drawn
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.analyze.store.CaptureStore
 import com.polyphemus.app.di.AppContainer
@@ -56,12 +58,17 @@ class ContainerPorts(
 
     override suspend fun addNote(text: String) = note(text)
 
+    override suspend fun draw(d: Card.Drawing): Drawn = container.drawEngine.render(d, DrawLook.paper(h24 = true), TRIAL_WIDTH)
+
     override fun nowMs(): Long = System.currentTimeMillis()
 
     companion object {
         /** What Gemma's vision encoder can use; more only costs upload time. */
         const val MAX_SIDE = 1_024
         const val QUALITY = 88
+
+        /** About what a card has on a phone, in dp. */
+        private const val TRIAL_WIDTH = 340
 
         /** Saves a draft the user has checked; false when a value is out of range. */
         suspend fun saveDraft(container: AppContainer, d: Card.Draft): Boolean {

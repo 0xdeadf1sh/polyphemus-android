@@ -18,7 +18,8 @@ internal fun moodOf(f: Face): EyeMood = EyeMood.valueOf(f.name)
 internal fun toolLabel(tool: String): String = when (tool) {
     AgentTools.SQL -> stringResource(R.string.ws_tool_sql)
     AgentTools.RUN -> stringResource(R.string.ws_tool_run)
-    AgentTools.PLOT -> stringResource(R.string.ws_tool_plot)
+    AgentTools.PLOT, AgentTools.CHART, AgentTools.DIAGRAM -> stringResource(R.string.ws_tool_plot)
+    AgentTools.REPORT -> stringResource(R.string.ws_tool_report)
     AgentTools.FORECAST -> stringResource(R.string.ws_tool_forecast)
     AgentTools.DOSE -> stringResource(R.string.ws_tool_dose)
     AgentTools.LOOK -> stringResource(R.string.ws_tool_look)
@@ -95,6 +96,5 @@ internal fun faceLabel(f: Face): String = stringResource(
         Face.THINKING -> R.string.ws_face_thinking
         Face.SPEAKING -> R.string.ws_face_speaking
         Face.SLEEPING -> R.string.ws_face_sleeping
-        Face.ANNOYED -> R.string.ws_face_annoyed
     },
 )

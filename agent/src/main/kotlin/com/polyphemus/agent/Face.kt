@@ -3,7 +3,7 @@ package com.polyphemus.agent
 /** What the eye can show. The model picks from [CHOSEN]; the app sets the rest. */
 enum class Face {
     NEUTRAL, CURIOUS, CONFUSED, SKEPTICAL, SURPRISED, WORRIED, PLEASED, EXCITED, AMUSED, APOLOGETIC, DETERMINED,
-    WAKING, LISTENING, THINKING, SPEAKING, SLEEPING, ANNOYED;
+    WAKING, LISTENING, THINKING, SPEAKING, SLEEPING;
 
     val tag: String get() = name.lowercase()
 

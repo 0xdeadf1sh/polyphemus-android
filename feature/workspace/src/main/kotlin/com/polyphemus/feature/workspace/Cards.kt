@@ -61,6 +61,7 @@ internal const val DOSE_TTL_MS = 5 * 60_000L
 /** What a card can do beyond being looked at. */
 class CardActions(
     val media: suspend (MediaRef) -> ByteArray?,
+    val render: Render,
     val openCalculator: () -> Unit,
     /** True once saved; otherwise the draft stays open with the refusal shown. */
     val saveDraft: suspend (Card.Draft) -> Boolean,
@@ -100,6 +101,7 @@ internal fun CardFrame(
 @Composable
 internal fun cardTitle(c: Card): String = when (c) {
     is Card.Chart -> c.title
+    is Card.Drawing -> c.title
     is Card.Image -> stringResource(R.string.ws_card_photo)
     is Card.Finding -> stringResource(R.string.ws_saved)
     is Card.Dose -> stringResource(R.string.ws_card_dose)
@@ -108,8 +110,9 @@ internal fun cardTitle(c: Card): String = when (c) {
 }
 
 @Composable
-internal fun CardBody(c: Card, actions: CardActions, onSaved: () -> Unit) {
+internal fun CardBody(c: Card, actions: CardActions, onOpen: () -> Unit, onSaved: () -> Unit) {
     when (c) {
+        is Card.Drawing -> DrawingBody(c, actions.render, onOpen)
         is Card.Chart -> ChartBody(c, Modifier.fillMaxWidth().height(190.dp))
         is Card.Image -> {
             val picture by rememberPicture(c.media, actions.media)
