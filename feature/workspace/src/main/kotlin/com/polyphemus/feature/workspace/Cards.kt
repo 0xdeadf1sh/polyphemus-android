@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.polyphemus.agent.AgentTools
 import com.polyphemus.agent.Card
+import com.polyphemus.agent.Quote
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.words
 import com.polyphemus.core.design.TrendChart
@@ -54,9 +55,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
-
-/** The calculator's result is void after one grid step, as on its own screen. */
-internal const val DOSE_TTL_MS = 5 * 60_000L
 
 /** What a card can do beyond being looked at. */
 class CardActions(
@@ -145,21 +143,27 @@ internal fun rememberPicture(ref: MediaRef, load: suspend (MediaRef) -> ByteArra
     }
 }
 
-/** Never offers to log the dose: that is done on the calculator's screen, behind its gate. */
+/** Turns true by itself while [q] is on show. */
 @Composable
-private fun DoseBody(c: Card.Dose, lastLogMs: StateFlow<Long?>, openCalculator: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
+internal fun expired(q: Quote, lastLogMs: StateFlow<Long?>): Boolean {
     val logged by lastLogMs.collectAsState()
-    fun aged() = System.currentTimeMillis() - c.atMs !in 0 until DOSE_TTL_MS
-    var old by remember(c.atMs) { mutableStateOf(aged()) }
-    LaunchedEffect(c.atMs) {
+    fun aged() = !q.fresh(System.currentTimeMillis(), null)
+    var old by remember(q) { mutableStateOf(aged()) }
+    LaunchedEffect(q) {
         // A short tick: one long delay would stand still while the phone sleeps.
         while (!old) {
             delay(1_000)
             old = aged()
         }
     }
-    val stale = old || logged?.let { it >= c.atMs } == true
+    return old || logged?.let { it >= q.atMs } == true
+}
+
+/** Never offers to log the dose: that is done on the calculator's screen, behind its gate. */
+@Composable
+private fun DoseBody(c: Card.Dose, lastLogMs: StateFlow<Long?>, openCalculator: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val stale = expired(c.quote, lastLogMs)
     val rescue = c.rescueCarbsG
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(

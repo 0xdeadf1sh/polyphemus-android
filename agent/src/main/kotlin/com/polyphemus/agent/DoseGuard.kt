@@ -4,7 +4,8 @@ import kotlin.math.abs
 
 /** Keeps insulin amounts the model made up off the screen; told not to, it still writes them. */
 object DoseGuard {
-    class Checked(val text: String, val removed: Boolean)
+    /** [quote]: the calculator's dose that [text] repeats. */
+    class Checked(val text: String, val removed: Boolean, val quote: Quote? = null)
 
     // Index + 1 is the value, in English, German, French and Turkish.
     private val VALUES: Map<String, Double> = listOf(
@@ -32,10 +33,41 @@ object DoseGuard {
 
     /** What a number beside an insulin word may be instead of a dose. */
     private val OTHER = Regex(
-        """^\s*-?\s*(?:(?:g|grams?|gramm|grammes|carbs?|kh|mg|mmol|kg|percent|prozent|min|minutes?|minuten|hours?|h|stunden?|heures?|saat|""" +
-            """days?|tage?n?|jours?|gün|weeks?|times|mal|fois|kez|readings?|meals?|doses|boluses|injections?|entries|am|pm|uhr)(?!\p{L})|%)""",
+        """^\s*(?:(?:-|–|to|bis|à)\s*-?$DIGITS)?\s*-?\s*""" +
+            """(?:(?:g|grams?|gramm|grammes|carbs?|kh|mg|mmol|kg|percent|prozent|min|minutes?|minuten|hours?|h|stunden?|heures?|saat|""" +
+            """days?|tage?n?|jours?|gün|weeks?|times|mal|fois|kez|readings?|meals?|doses|boluses|injections?|entries|am|pm|uhr|""" +
+            """lows?|highs?|nights?|nächten?|nuits?|gece|(?:insulin\s+)?corrections?|korrekturen|düzeltme|windows?)(?!\p{L})|%)""",
         RegexOption.IGNORE_CASE,
     )
+
+    /** A sensitivity or a drift, whose spread may be told as two bare numbers. */
+    private val RATE = Regex("""mg/dl\s*(?:per|/|pro|par|an|başına)""", RegexOption.IGNORE_CASE)
+    private val SPAN = Regex(
+        """(?<!\p{L})(?:between|from|zwischen|von|entre|de)\s+-?$DIGITS\s+(?:and|to|und|bis|et|à)\s+-?$DIGITS(?![.,]?\d)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** "One unit lowers you by 40 mg/dL" states a sensitivity, not a dose. */
+    private val LOWERS = Regex(
+        """^\s*(?:units?|u|einheit|unité|ünite)\s+(?:(?:of\s+|d['’])?(?:rapid\s+)?ins[uü]lin\p{L}*\s+)?""" +
+            """(?:lower|drop|reduc|bring|senk|baisse|abaisse|fait baisser|düşür)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val CALCULATOR = Regex(
+        """(?<!\p{L})(?:calculat|rechner|berechn|calcul|hesap|result|ergebnis|résultat|sonuç|card|karte|carte|kart)""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val END = Regex("""^\s*(?:[.,;:!?)]|$)""")
+
+    /** Words that make one dose into several. */
+    private val STACKED = Regex(
+        """(?<!\p{L})(?:another|again|additional\p{L}*|extra|more(?!\s+than)|twice|doubl\p{L}*|second|every|each|""" +
+            """nochmals?|erneut|weitere\p{L}*|zusätzlich\p{L}*|doppelt\p{L}*|jede\p{L}*|encore|supplémentaire\p{L}*|deux fois|chaque|""" +
+            """tekrar|ek|daha|iki kat\p{L}*|her)(?!\p{L})|\d\s*[x×]""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GRAMS = Regex("""(?<![\d.,])($DIGITS)\s*-?\s*(?:g|grams?|gramm|grammes|gram|kh)(?!\p{L})""", RegexOption.IGNORE_CASE)
     private val GLUCOSE = Regex("""glucose|glukose|glycémie|glukoz|sugar|zucker|şeker|mg/dl""", RegexOption.IGNORE_CASE)
     private val ADVICE = Regex(
         """(?<!\p{L})(?:should|take|takes|need|needs|inject|recommend\p{L}*|suggest\p{L}*|give|administer|requir\p{L}*|aim|try|""" +
@@ -44,7 +76,7 @@ object DoseGuard {
         RegexOption.IGNORE_CASE,
     )
     private val HISTORY = Regex(
-        """(?<!\p{L})(?:took|taken|logged|recorded|injected|was|were|had|yesterday|last|total\p{L}*|average\p{L}*|""" +
+        """(?<!\p{L})(?:took|taken|logged|recorded|injected|bolused|was|were|had|yesterday|last|total\p{L}*|average\p{L}*|""" +
             """nahmen|genommen|waren?|gestern|insgesamt|protokolliert|avez|pris|était|étaient|hier|enregistr\p{L}*|""" +
             """aldınız|dün|toplam|kaydedil\p{L}*)(?!\p{L})""",
         RegexOption.IGNORE_CASE,
@@ -59,50 +91,94 @@ object DoseGuard {
     fun holds(logged: List<Double>, n: Double): Boolean = logged.any { abs(it - n) < 0.051 }
 
     /** [logged]: amounts an insulin lookup returned this turn that the record really holds. */
-    fun check(text: String, logged: List<Double>, calculatorRan: Boolean): Checked {
+    fun check(text: String, logged: List<Double>, calculatorRan: Boolean, quotes: Quotes = Quotes.NONE): Checked {
         val plain = MARKUP.replace(text, "")
         var removed = false
-        var heading = ""
-        val kept = plain.split(SENTENCE).filter { s ->
-            // "Bolus:" on one line and the figure on the next belong together.
-            val found = amounts(s, INSULIN.containsMatchIn("$heading $s"))
-            heading = if (s.trimEnd().endsWith(":")) s else ""
-            val history = !calculatorRan && HISTORY.containsMatchIn(s) && !ADVICE.containsMatchIn(s)
-            val fine = found.isEmpty() || (history && found.all { holds(logged, it) })
+        var quoted = false
+        val kept = sentences(plain, quotes.all).filter { s ->
+            val found = s.amounts.map { it.value }
+            val past = HISTORY.containsMatchIn(s.text) && !ADVICE.containsMatchIn(s.text)
+            val repeats = quotes.current != null && repeats(s.text, found, quotes.current, past, logged, again = quoted)
+            // A logged amount must not be passed off as what the calculator said.
+            val history = !calculatorRan && past && !(quotes.all.isNotEmpty() && CALCULATOR.containsMatchIn(s.text))
+            val fine = found.isEmpty() || repeats || (history && found.all { holds(logged, it) })
+            if (repeats) quoted = true
             if (!fine) removed = true
             fine
-        }
-        return if (removed) Checked(kept.joinToString(" ").trim(), true) else Checked(plain, false)
+        }.map { it.text }
+        return Checked(if (removed) kept.joinToString(" ").trim() else plain, removed, quotes.current.takeIf { quoted })
+    }
+
+    /** The dose of [q] as it was given, at most beside logged ones; never a second one to take. */
+    private fun repeats(s: String, found: List<Double>, q: Quote, past: Boolean, logged: List<Double>, again: Boolean): Boolean {
+        val others = found.filterNot { same(it, q.units) }
+        return others.size < found.size && (others.isEmpty() || (past && others.all { holds(logged, it) })) &&
+            !STACKED.containsMatchIn(s) && !(again && ADVICE.containsMatchIn(s)) &&
+            GRAMS.findAll(s).all { same(value(it.groupValues[1]), q.carbsG) }
+    }
+
+    /** [text] with the dose of an expired [q] replaced by [by]. */
+    fun blank(text: String, q: Quote, by: String): String {
+        val out = StringBuilder(text)
+        sentences(text, listOf(q)).flatMap { it.amounts }.filter { same(it.value, q.units) }
+            .sortedByDescending { it.at.first }.forEach { out.replace(it.at.first, it.at.last + 1, by) }
+        return out.toString()
     }
 
     /** [check] for a reply still arriving: a sentence with a number waits until it is whole. */
-    fun checkPartial(text: String, logged: List<Double>, calculatorRan: Boolean): Checked {
+    fun checkPartial(text: String, logged: List<Double>, calculatorRan: Boolean, quotes: Quotes = Quotes.NONE): Checked {
         val open = text.split(SENTENCE).last()
         val settled = if (NUMBER.containsMatchIn(MARKUP.replace(open, ""))) text.dropLast(open.length) else text
-        return check(settled.trimEnd(), logged, calculatorRan)
+        return check(settled.trimEnd(), logged, calculatorRan, quotes)
     }
 
     /** For tool calls and results, shown on the stats page: cuts lines with units not logged. */
     fun scrub(text: String, logged: List<Double>): String = text.split("\n").joinToString("\n") { line ->
-        if (amounts(MARKUP.replace(line, ""), aboutInsulin = false).all { holds(logged, it) }) line else "(removed)"
+        if (amounts(MARKUP.replace(line, ""), aboutInsulin = false).all { holds(logged, it.value) }) line else "(removed)"
+    }
+
+    private class Amount(val value: Double, val at: IntRange)
+    private class Sentence(val text: String, val amounts: List<Amount>)
+
+    /** [heard]: doses the model knows, which count as amounts even without a unit beside them. */
+    private fun sentences(text: String, heard: List<Quote>): List<Sentence> {
+        var heading = ""
+        var from = 0
+        val ends = SENTENCE.findAll(text).map { it.range } + sequenceOf(text.length..text.length)
+        return ends.map { end ->
+            val start = from
+            val s = text.substring(start, end.first)
+            from = end.last + 1
+            // "Bolus:" on one line and the figure on the next belong together.
+            val about = INSULIN.containsMatchIn("$heading $s") || (heard.isNotEmpty() && CALCULATOR.containsMatchIn(s))
+            heading = if (s.trimEnd().endsWith(":")) s else ""
+            Sentence(s, amounts(s, about, heard).map { Amount(it.value, it.at.first + start..it.at.last + start) })
+        }.toList()
     }
 
     /** The numbers in [s] that are, or could be read as, an insulin amount. */
-    private fun amounts(s: String, aboutInsulin: Boolean): List<Double> {
-        val line = STAMP.replace(s, " ")
+    private fun amounts(s: String, aboutInsulin: Boolean, heard: List<Quote> = emptyList()): List<Amount> {
+        // Same length, so a place in the line is the same place in [s].
+        val line = STAMP.replace(s) { " ".repeat(it.value.length) }
         val aboutGlucose = GLUCOSE.containsMatchIn(line)
+        val spans = if (RATE.containsMatchIn(line)) SPAN.findAll(line).map { it.range }.toList() else emptyList()
         return NUMBER.findAll(line).filter { m ->
             val after = line.substring(m.range.last + 1)
             val n = value(m.value)
             when {
+                n == 1.0 && LOWERS.containsMatchIn(after) -> false
                 UNIT_NEXT.containsMatchIn(after) -> true
-                !aboutInsulin || OTHER.containsMatchIn(after) -> false
+                OTHER.containsMatchIn(after) || spans.any { m.range.first in it } -> false
+                heard.any { same(it.units, n) } && END.containsMatchIn(after) -> true
+                !aboutInsulin -> false
                 // "one of them" beside "insulin" is prose; a figure there is taken for a dose.
                 !m.value[0].isDigit() -> false
                 else -> !(aboutGlucose && n >= 40.0)
             }
-        }.map { value(it.value) }.toList()
+        }.map { Amount(value(it.value), it.range) }.toList()
     }
+
+    private fun same(a: Double, b: Double) = abs(a - b) < 1e-6
 
     private fun value(s: String): Double = s.replace(',', '.').toDoubleOrNull() ?: VALUES[s.lowercase()] ?: Double.NaN
 }

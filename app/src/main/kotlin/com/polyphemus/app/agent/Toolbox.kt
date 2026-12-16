@@ -8,6 +8,7 @@ import com.polyphemus.agent.DrawPart
 import com.polyphemus.agent.Drawings
 import com.polyphemus.agent.Drawn
 import com.polyphemus.agent.PartKind
+import com.polyphemus.agent.Quotes
 import com.polyphemus.agent.Rows
 import com.polyphemus.agent.ToolHost
 import com.polyphemus.agent.ToolResult
@@ -21,11 +22,12 @@ import com.polyphemus.core.model.displayed
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import timber.log.Timber
 import java.util.Locale
 import kotlin.math.roundToInt
 
 /** What the tools need from the app; the toolbox itself holds no reference to it. */
-interface AgentPorts {
+interface AgentPorts : ReviewPorts {
     fun forecast(): ModelPrediction?
     suspend fun doseAdvice(carbsG: Double): Card.Dose
 
@@ -36,7 +38,6 @@ interface AgentPorts {
 
     /** Tries the drawing out, so a mistake goes back to the model instead of to the user. */
     suspend fun draw(d: Card.Drawing): Drawn
-    fun nowMs(): Long
 }
 
 /** The model's tools. None writes to the record: a draft is a form the user saves. */
@@ -45,7 +46,11 @@ class Toolbox(
     private val ports: AgentPorts,
     private val groups: Set<DataGroup>,
     private val calculator: Boolean = true,
+    /** Doses the conversation has heard; the model's own text on a card may not name one. */
+    private val heard: () -> Quotes = { Quotes.NONE },
 ) : ToolHost {
+    private val reviews = ReviewTools(ports, groups)
+
     override suspend fun call(name: String, args: JsonObject): ToolResult = when (name) {
         AgentTools.SQL -> {
             val q = args.text("query")
@@ -62,10 +67,25 @@ class Toolbox(
         AgentTools.FORECAST -> if (DataGroup.GLUCOSE in groups) forecast() else unknown(name)
         AgentTools.DOSE ->
             if (calculator && DataGroup.INSULIN in groups && DataGroup.GLUCOSE in groups) dose(args) else unknown(name)
+        AgentTools.REPLAY ->
+            if (DataGroup.GLUCOSE in groups) reviews.replay(args.text("date") ?: "", args.text("at") ?: "").tried() else unknown(name)
+        AgentTools.ESTIMATE ->
+            if (mayReview()) reviews.estimate(args.text("kind") ?: "", args.number("days")?.toInt() ?: 0).tried() else unknown(name)
+        AgentTools.COMPARE ->
+            if (mayReview()) reviews.compare(args.text("name") ?: "", args.number("carbs_g") ?: 0.0).tried() else unknown(name)
         AgentTools.LOOK -> look(args)
         AgentTools.NOTE -> note(args)
         AgentTools.DRAFT -> draft(args)
         else -> unknown(name)
+    }
+
+    private fun mayReview() = calculator && groups.containsAll(AgentTools.DOSE_GROUPS)
+
+    /** The figures stand without the picture, so a drawing that fails only leaves the card out. */
+    private suspend fun ToolResult.tried(): ToolResult {
+        val failed = (card as? Card.Drawing)?.let { ports.draw(it).error } ?: return this
+        Timber.w("review not drawn: %s", failed)
+        return ToolResult(ok, "$text\n(No card could be drawn; tell the user the figures.)", amounts = amounts)
     }
 
     private fun plain(r: SandboxReply, cut: String): ToolResult = when {
@@ -193,7 +213,7 @@ class Toolbox(
         return ToolResult(true, "$age min ago ${p.lastBg.roundToInt()}; ${steps.joinToString("; ")} mg/dL")
     }
 
-    /** The number stays on the card: the model hears that there is one, never what it is. */
+    /** [DoseGuard] lets the model repeat this one amount, and only while the card holds it. */
     private suspend fun dose(args: JsonObject): ToolResult {
         val carbs = args.number("carbs_g") ?: return missing("carbs_g")
         if (carbs !in 0.0..MAX_CARBS) return ToolResult.error("carbs_g must be 0 to ${MAX_CARBS.toInt()}")
@@ -202,7 +222,14 @@ class Toolbox(
             card.units == null -> "the calculator refused. The card shows why."
             card.rescueCarbsG != null -> "the calculator advises fast carbs now, not insulin. The card shows how much."
             card.units == 0.0 -> "the calculator advises no insulin. The card shows why."
-            else -> "the card shows the dose and its warnings. Tell the user to read it there."
+            else -> {
+                val dose = card.quote
+                // A warning that names another amount stays on the card.
+                val warnings = card.lines.filter { !DoseGuard.check(it, emptyList(), false).removed }
+                "the calculator gives ${num(dose.units)} units for ${num(carbs)} g of carbs, good for 5 minutes. " +
+                    "Say that exact amount and point to the card. It comes from the forecast model and not from a carb ratio." +
+                    warnings.joinToString("") { "\nwarning: $it" }
+            }
         }
         return ToolResult(true, said, card = card)
     }
@@ -240,7 +267,7 @@ class Toolbox(
     }
 
     /** Text of the model's that lands on a card; null when it names an insulin amount. */
-    private fun harmless(text: String?): String? = text?.takeIf { !DoseGuard.check(it, emptyList(), false).removed }
+    private fun harmless(text: String?): String? = text?.takeIf { !DoseGuard.check(it, emptyList(), false, heard()).removed }
 
     private fun missing(arg: String) = ToolResult.error("$arg is missing")
     private fun unknown(name: String) = ToolResult.error("there is no tool called $name")

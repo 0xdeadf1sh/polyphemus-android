@@ -4,7 +4,17 @@ import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.chat.Msg
 
 /** One question and everything it led to. [answer] is empty until the reply is complete. */
-data class Turn(val question: String, val media: List<MediaRef>, val answer: String, val cards: List<Placed>)
+data class Turn(
+    val question: String,
+    val media: List<MediaRef>,
+    val answer: String,
+    val cards: List<Placed>,
+    /** The calculator's dose [answer] repeats. */
+    val quote: Quote? = null,
+) {
+    /** [answer] as it may still be read once its dose has expired. */
+    fun expired(by: String): String = quote?.let { DoseGuard.blank(answer, it, by) } ?: answer
+}
 
 /** The clock older versions wrote in front of a question. */
 private val CLOCK = Regex("""^\(It is [0-9: -]+\.\) """)
@@ -24,6 +34,7 @@ fun Workspace.turns(): List<Turn> {
             media = ask.media,
             answer = last?.let { Face.split(it.text).second }.orEmpty(),
             cards = home[n].orEmpty(),
+            quote = last?.quote,
         )
     }.filter { it.question.isNotBlank() || it.media.isNotEmpty() || it.answer.isNotBlank() || it.cards.isNotEmpty() }
 }

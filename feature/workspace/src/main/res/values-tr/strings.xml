@@ -79,6 +79,9 @@
     <string name="ws_drawing_ask">Bunu sor</string>
     <string name="ws_drawing_pdf">Yazdır veya PDF</string>
     <string name="ws_drawing_footer">Bir yapay zekâ modeli yazdı. Tıbbi tavsiye değildir.</string>
+    <string name="ws_drawing_footer_app">Kayıtlarınızdan. Tıbbi tavsiye değildir.</string>
+    <string name="ws_tool_replay">Günü yeniden oynatıyor</string>
+    <string name="ws_tool_compare">Öğünleri karşılaştırıyor</string>
     <string name="ws_tool_forecast">Tahmini okuyor</string>
     <string name="ws_tool_dose">Hesaplayıcıyı çalıştırıyor</string>
     <string name="ws_tool_look">Bir fotoğrafa bakıyor</string>
@@ -103,7 +106,8 @@
     <string name="ws_ask_part">Bu bölümü sor</string>
     <string name="ws_ask_photo">Bu fotoğrafı sor</string>
     <string name="ws_dose_expired">Süresi doldu</string>
-    <string name="ws_dose_removed">Uydurduğu doz kaldırıldı; dozu yalnızca hesaplayıcı verir</string>
+    <string name="ws_dose_blank">(süresi doldu)</string>
+    <string name="ws_dose_removed">Güncel bir hesaptan gelmeyen doz kaldırıldı</string>
     <string name="ws_dose_refused">Öneri yok</string>
     <string name="ws_dose_rescue">%1$d g hızlı karbonhidrat yiyin</string>
     <string name="ws_dose_for">%1$d g karbonhidrat için, GI 50 | %2$s</string>

@@ -1,5 +1,6 @@
 package com.polyphemus.agent.chat
 
+import com.polyphemus.agent.Quote
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -39,6 +40,8 @@ sealed interface Msg {
         val text: String,
         val calls: List<ToolCall> = emptyList(),
         override val off: Boolean = false,
+        /** The calculator's dose [text] repeats; the screen hides it once it has expired. */
+        val quote: Quote? = null,
     ) : Msg
 
     @Serializable
@@ -49,6 +52,8 @@ sealed interface Msg {
         val text: String,
         val media: List<MediaRef> = emptyList(),
         override val off: Boolean = false,
+        /** Set by every run of the calculator. */
+        val quote: Quote? = null,
     ) : Msg
 }
 

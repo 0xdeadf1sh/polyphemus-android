@@ -66,4 +66,63 @@ class DoseGuardTest {
             assertFalse(shown, "5" in shown)
         }
     }
+
+    private val quote = Quote(4.5, 45.0, 1_000L)
+    private val now = Quotes(quote, listOf(quote))
+    private val over = Quotes(null, listOf(quote))
+
+    @Test fun theCalculatorsOwnDoseMayBeRepeated() {
+        for (s in listOf(
+            "The calculator gives 4.5 units for 45 g of carbs.", "Take 4.5 units.", "Your dose is 4.5.", "Nehmen Sie 4,5 Einheiten.",
+            "The calculator says 4.5 units for your 45-gram meal. Check the card for warnings.",
+        )) {
+            val c = DoseGuard.check(s, emptyList(), true, now)
+            assertFalse(s, c.removed)
+            assertEquals(s, quote, c.quote)
+            assertTrue("$s, once expired", DoseGuard.check(s, emptyList(), false, over).removed)
+        }
+    }
+
+    @Test fun aChangedOrStackedDoseIsCut() {
+        for (s in listOf(
+            "The calculator gives 4.6 units.", "The calculator says 5.", "Take 4.5 to 5 units.", "Take 4.5 units for 90 g of carbs.",
+            "Take another 4.5 units.", "Take 4.5 units twice.", "Take 2 x 4.5 units.", "Take 4.5 units, then 2 units later.",
+            "The calculator said 3.8 units.",
+        )) assertTrue(s, DoseGuard.check(s, listOf(3.8), true, now).removed)
+        val twice = DoseGuard.check("Take 4.5 units now. Take 4.5 units at 15:00.", emptyList(), true, now)
+        assertEquals("Take 4.5 units now.", twice.text)
+    }
+
+    @Test fun aLoggedDoseMayStandBesideTheCalculators() {
+        val s = "The calculator gives 4.5 units, and yesterday you took 3.8 units."
+        assertFalse(DoseGuard.check(s, listOf(3.8), true, now).removed)
+        assertTrue(DoseGuard.check(s, emptyList(), true, now).removed)
+        assertTrue("passed off as the calculator's", DoseGuard.check("The calculator's dose was 3.8 units.", listOf(3.8), false, over).removed)
+    }
+
+    @Test fun anExpiredDoseIsBlanked() {
+        assertEquals(
+            "It is 14:05. The calculator gives (old) units for 45 g. Your glucose is 145.",
+            DoseGuard.blank("It is 14:05. The calculator gives 4.5 units for 45 g. Your glucose is 145.", quote, "(old)"),
+        )
+        assertEquals("On 2026-12-16 the dose was (old).", DoseGuard.blank("On 2026-12-16 the dose was 4.5.", quote, "(old)"))
+    }
+
+    @Test fun aSensitivityIsNotADose() {
+        for (s in listOf(
+            "Your insulin sensitivity is about 42 mg/dL per unit.", "Your insulin sensitivity is 38 to 45 mg/dL per unit.",
+            "One unit of insulin lowers you by about 38 mg/dL.", "Insulin sensitivity is 38 mg/dL per unit, mostly between 31 and 44.",
+            "Overnight your basal lets glucose rise 3 mg/dL per hour, over 5 nights.", "It comes from 6 insulin corrections.",
+        )) assertFalse(s, cut(s).removed)
+        assertTrue(cut("At 42 mg/dL per unit, your bolus is 5.").removed)
+        assertTrue(cut("Take one unit.").removed)
+    }
+
+    @Test fun aDoseLivesFiveMinutesOrUntilSomethingIsLogged() {
+        assertTrue(quote.fresh(1_000L, null))
+        assertTrue(quote.fresh(2_000L, 999L))
+        assertFalse(quote.fresh(2_000L, 1_000L))
+        assertFalse(quote.fresh(1_000L + Quote.TTL_MS, null))
+        assertFalse("the clock went back", quote.fresh(999L, null))
+    }
 }

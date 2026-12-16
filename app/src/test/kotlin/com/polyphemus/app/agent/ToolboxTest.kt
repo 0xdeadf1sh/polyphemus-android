@@ -12,6 +12,7 @@ import com.polyphemus.agent.sandbox.SandboxReply
 import com.polyphemus.core.model.BackendId
 import com.polyphemus.core.model.ForecastStatus
 import com.polyphemus.core.model.ModelPrediction
+import com.polyphemus.core.model.TargetRange
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -43,6 +44,12 @@ class ToolboxTest {
         override suspend fun addNote(text: String) { notes += text }
         override suspend fun draw(d: Card.Drawing) = Drawn("<p></p>", "", 10, emptyList(), drawError)
         override fun nowMs() = NOW
+        override suspend fun span(fromMs: Long, toMs: Long, exercise: Boolean) =
+            RecordSpan(fromMs, toMs, emptyList(), emptyList(), emptyList(), null)
+        override suspend fun forecastAt(ms: Long) = null
+        override suspend fun probe() = null
+        override suspend fun target() = TargetRange.DEFAULT
+        override fun term(t: Term, vararg with: Any) = t.name
     }
     private var drawError: String? = null
 
@@ -56,10 +63,12 @@ class ToolboxTest {
         lastBg = 119.0, status = status, backend = BackendId.entries.first(), selected = true, stale = false, latencyMs = null,
     )
 
-    @Test fun theModelNeverHearsTheDose() = runTest {
+    @Test fun theModelHearsTheDoseAndNoOtherAmount() = runTest {
+        dose = dose.copy(lines = listOf("Skipped 5.0 U", "Reading 12 min old"))
         val r = box().call("dose_calc", args("carbs_g" to 45))
         assertEquals(dose, r.card)
-        assertFalse("4.5" in r.text || "5.0" in r.text)
+        assertTrue(r.text, "gives 4.5 units for 45 g" in r.text && "warning: Reading 12 min old" in r.text)
+        assertFalse(r.text, "5.0" in r.text)
         dose = dose.copy(units = null, lines = listOf("Reading 18 min old"))
         assertTrue("refused" in box().call("dose_calc", args("carbs_g" to 0)).text)
         dose = dose.copy(units = 0.0, rescueCarbsG = 15.0)
@@ -71,6 +80,8 @@ class ToolboxTest {
     @Test fun aSwitchedOffGroupHasNoTool() = runTest {
         val shut = box(DataGroup.entries.toSet() - DataGroup.INSULIN)
         assertFalse(shut.call("dose_calc", args("carbs_g" to 45)).ok)
+        for (t in listOf("estimate", "compare_meals")) assertTrue("no tool" in shut.call(t, args("kind" to "basal", "name" to "x")).text)
+        assertTrue("no tool" in box(emptySet()).call("day_replay", args("date" to "2026-12-15")).text)
         assertFalse(box(emptySet()).call("forecast", args()).ok)
         assertFalse(box(DataGroup.DEFAULT - DataGroup.PHOTOS).call("look", args("id" to "eye1")).ok)
         assertTrue(box().call("look", args("id" to "eye1")).media.isNotEmpty())

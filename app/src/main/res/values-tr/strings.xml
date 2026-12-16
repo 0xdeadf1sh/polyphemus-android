@@ -2,6 +2,36 @@
 <resources>
     <string name="app_name">Polyphemus</string>
 
+    <string name="app_review_replay">%1$s tekrarı</string>
+    <string name="app_review_meal">Öğün</string>
+    <string name="app_review_bolus">Bolus</string>
+    <string name="app_review_basal">Bazal</string>
+    <string name="app_review_exercise">Egzersiz</string>
+    <string name="app_review_forecast">Kesikli: bugünkü model, %1$s itibarıyla tahmin</string>
+    <string name="app_review_drift">Yalnız bazal ile değişim</string>
+    <string name="app_review_sensitivity">İnsülin duyarlılığı</string>
+    <string name="app_review_hours">Saatler</string>
+    <string name="app_review_per_hour">mg/dL / sa</string>
+    <string name="app_review_per_unit">mg/dL / Ü</string>
+    <string name="app_review_middle">Orta yarı</string>
+    <string name="app_review_days">Gün</string>
+    <string name="app_review_count">Düzeltme</string>
+    <string name="app_review_source">Kaynak</string>
+    <string name="app_review_record">Kayıtlarınız</string>
+    <string name="app_review_model">Tahmin modeli</string>
+    <string name="app_review_compared">Öğün karşılaştırması</string>
+    <string name="app_review_since_meal">Öğünden sonraki saat</string>
+    <string name="app_review_when">Öğün</string>
+    <string name="app_review_carbs">Karb., g</string>
+    <string name="app_review_units">Bolus, Ü</string>
+    <string name="app_review_lead">Öğünden önce, dk</string>
+    <string name="app_review_start">Başlangıç</string>
+    <string name="app_review_peak">Tepe</string>
+    <string name="app_review_end">4. saatte</string>
+    <string name="app_review_lowest">En düşük</string>
+    <string name="app_review_mixed">Yakında başka kayıt</string>
+    <string name="app_review_yes">Evet</string>
+
     <string name="app_nav_twin">İkiz</string>
     <string name="app_nav_bg">BG</string>
     <string name="app_nav_clock">Saat</string>

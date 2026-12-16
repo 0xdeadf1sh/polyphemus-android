@@ -17,7 +17,9 @@ internal fun moodOf(f: Face): EyeMood = EyeMood.valueOf(f.name)
 @Composable
 internal fun toolLabel(tool: String): String = when (tool) {
     AgentTools.SQL -> stringResource(R.string.ws_tool_sql)
-    AgentTools.RUN -> stringResource(R.string.ws_tool_run)
+    AgentTools.RUN, AgentTools.ESTIMATE -> stringResource(R.string.ws_tool_run)
+    AgentTools.REPLAY -> stringResource(R.string.ws_tool_replay)
+    AgentTools.COMPARE -> stringResource(R.string.ws_tool_compare)
     AgentTools.PLOT, AgentTools.CHART, AgentTools.DIAGRAM -> stringResource(R.string.ws_tool_plot)
     AgentTools.REPORT -> stringResource(R.string.ws_tool_report)
     AgentTools.FORECAST -> stringResource(R.string.ws_tool_forecast)

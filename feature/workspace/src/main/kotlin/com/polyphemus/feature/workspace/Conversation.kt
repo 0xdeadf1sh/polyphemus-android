@@ -59,20 +59,23 @@ internal fun Conversation(
         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.Top),
     ) {
         itemsIndexed(turns.asReversed(), key = { i, _ -> turns.size - i }) { i, t ->
-            val kept = saved.firstOrNull { (it.card as Card.Finding).words == t.answer }
+            // A saved reply outlives any dose in it, so it is saved without.
+            val lasting = t.expired(stringResource(R.string.ws_dose_blank))
+            val kept = saved.firstOrNull { (it.card as Card.Finding).words == lasting }
             TurnView(
-                t, state.takeIf { i == 0 }, actions, kept != null, onOpen = { open = it },
-                onSave = { if (kept == null) actions.save(t.answer, t.question) else actions.discard(kept.id) },
+                t, lasting, state.takeIf { i == 0 }, actions, kept != null, onOpen = { open = it },
+                onSave = { if (kept == null) actions.save(lasting, t.question) else actions.discard(kept.id) },
             )
         }
     }
     open?.let { c -> CardDialog(c, actions.card, onDismiss = { open = null }) { open = null; onAbout(it) } }
 }
 
-/** [live] is the session, for the newest turn alone. */
+/** [live] is the session, for the newest turn alone; [lasting] the answer without its dose. */
 @Composable
 private fun TurnView(
     t: Turn,
+    lasting: String,
     live: WorkspaceState?,
     actions: WorkspaceActions,
     saved: Boolean,
@@ -92,8 +95,9 @@ private fun TurnView(
             }
         }
         if (t.answer.isNotBlank()) {
+            val old = t.quote?.let { expired(it, actions.card.lastLogMs) } == true
             Column(Modifier.fillMaxWidth()) {
-                SelectionContainer { Text(t.answer, style = MaterialTheme.typography.bodyLarge) }
+                SelectionContainer { Text(if (old) lasting else t.answer,style = MaterialTheme.typography.bodyLarge) }
                 GlyphButton(
                     if (saved) Glyphs.Saved else Glyphs.Save,
                     stringResource(if (saved) R.string.ws_unsave else R.string.ws_save_reply),

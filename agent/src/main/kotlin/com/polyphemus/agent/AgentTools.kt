@@ -6,6 +6,7 @@ import com.polyphemus.agent.chat.ToolSpec.Param
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import java.util.Locale
 
 /** Something a tool put on the workspace; the model is told it is there, not what it looks like. */
 @Serializable
@@ -32,7 +33,11 @@ sealed interface Card {
         val carbsG: Double,
         val lines: List<String>,
         val atMs: Long,
-    ) : Card
+    ) : Card {
+        /** As shown; a rescue advises carbs, so it gives no dose. */
+        val quote: Quote
+            get() = Quote(units?.takeIf { rescueCarbsG == null }?.let { "%.1f".format(Locale.ROOT, it).toDouble() } ?: 0.0, carbsG, atMs)
+    }
 
     /** An entry form the user has yet to check and save. */
     @Serializable
@@ -46,10 +51,22 @@ sealed interface Card {
     /** Kept as what it was made from, so it follows the theme and the width of the page. */
     @Serializable
     @SerialName("drawing")
-    data class Drawing(val title: String, val parts: List<DrawPart>) : Card
+    data class Drawing(
+        val title: String,
+        val parts: List<DrawPart>,
+        /** Made by the app from the record; the model wrote none of it. */
+        val byApp: Boolean = false,
+    ) : Card
 }
 
-class ToolResult(val ok: Boolean, val text: String, val media: List<MediaRef> = emptyList(), val card: Card? = null) {
+class ToolResult(
+    val ok: Boolean,
+    val text: String,
+    val media: List<MediaRef> = emptyList(),
+    val card: Card? = null,
+    /** Insulin the app itself read from the record for this result; may be told as history. */
+    val amounts: List<Double> = emptyList(),
+) {
     companion object {
         fun error(text: String) = ToolResult(false, "error: $text")
     }
@@ -72,6 +89,15 @@ object AgentTools {
     const val DOSE = "dose_calc"
     const val NOTE = "note"
     const val DRAFT = "draft_entry"
+    const val REPLAY = "day_replay"
+    const val ESTIMATE = "estimate"
+    const val COMPARE = "compare_meals"
+
+    const val BASAL = "basal"
+    const val SENSITIVITY = "sensitivity"
+
+    /** What [ESTIMATE] and [COMPARE] read. */
+    val DOSE_GROUPS = setOf(DataGroup.GLUCOSE, DataGroup.MEALS, DataGroup.INSULIN)
 
     const val MEAL = "meal"
     val DRAFT_KINDS = listOf(MEAL,"blood_pressure", "weight", "sleep", "temperature", "pulse", "ketone", "spo2")
@@ -130,12 +156,41 @@ object AgentTools {
                 listOf(Param("title", "string"), Param("body", "string")),
             ),
         )
-        if (DataGroup.GLUCOSE in groups) add(ToolSpec(FORECAST, "Read the current glucose forecast."))
+        if (DataGroup.GLUCOSE in groups) {
+            add(ToolSpec(FORECAST, "Read the current glucose forecast."))
+            add(
+                ToolSpec(
+                    REPLAY,
+                    "Show one day again: glucose with its meals, doses and exercise on one chart. " +
+                        "With a time, also what the forecast would have been then.",
+                    listOf(Param("date", "string", "YYYY-MM-DD"), Param("at", "string", "HH:MM for a forecast, or empty")),
+                ),
+            )
+        }
+        if (calculator && groups.containsAll(DOSE_GROUPS)) {
+            add(
+                ToolSpec(
+                    ESTIMATE,
+                    "Work out from the record how glucose drifts on basal insulin alone, or how far one unit lowers it.",
+                    listOf(
+                        Param("kind", "string", choices = listOf(BASAL, SENSITIVITY)),
+                        Param("days", "number", "how far back; 0 for the usual"),
+                    ),
+                ),
+            )
+            add(
+                ToolSpec(
+                    COMPARE,
+                    "Set similar past meals side by side: carbs, dose, timing and the glucose that followed.",
+                    listOf(Param("name", "string", "part of the meal's name, or empty"), Param("carbs_g", "number", "0 when a name is given")),
+                ),
+            )
+        }
         if (calculator && DataGroup.INSULIN in groups && DataGroup.GLUCOSE in groups) {
             add(
                 ToolSpec(
                     DOSE,
-                    "Run the app's bolus calculator. The app shows the result to the user.",
+                    "Run the app's bolus calculator. The app shows the result, and you may repeat its exact amount.",
                     listOf(Param("carbs_g", "number", "0 for a correction alone")),
                 ),
             )

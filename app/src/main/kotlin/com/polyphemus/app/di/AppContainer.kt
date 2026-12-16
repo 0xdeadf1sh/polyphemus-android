@@ -225,6 +225,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import java.io.File
 import java.io.OutputStream
@@ -1262,6 +1263,40 @@ class AppContainer(context: Context) {
         return transformerBacktestRaw(modelId, d, plan, onProgress)
     }
 
+    /** The selected model at one past instant, fed what the phone held then; null when busy. */
+    suspend fun forecastAt(atMs: Long): ModelPrediction? {
+        val modelId = inferenceController.state.value.selectedModelId ?: return null
+        if (!backtestRunning.compareAndSet(false, true)) return null
+        try {
+            val plan = momentPlan(modelId, atMs) ?: return null
+            return rawFor(modelId, plan) { _, _ -> }.first?.forecasts?.singleOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w(e, "past forecast of %s failed", modelId)
+            return null
+        } finally {
+            backtestRunning.set(false)
+        }
+    }
+
+    /** One origin: the last reading before [atMs], of the sensor the record shows there. */
+    private suspend fun momentPlan(modelId: String, atMs: Long): BacktestPlan? {
+        val zoo = zooController.descriptorOf(modelId)
+        val d = inferenceController.descriptorOf(modelId)
+        val steps = zoo?.let { it.ctxSteps + it.interpMaxSteps } ?: d?.let { it.maxContextPatches * it.patchSize } ?: return null
+        val horizonMs = zoo?.let { it.zoneSteps * CurveEngine.STEP_MS } ?: (d!!.predictionHorizonHours * 3_600_000L)
+        val shown = repository.samplesInRange(atMs - InferenceControllerDefaults.FRESHNESS_MS, atMs)
+            .lastOrNull { it.bgMgdl != null && it.bgProvenance == ReadingProvenance.MEASURED } ?: return null
+        val source = repository.allSourceIds().firstOrNull { it.opaque == shown.bgSource } ?: return null
+        // Rows are taken by count, so gaps reach further back than the context is long.
+        val contextFrom = shown.ts - 2L * (steps + BG_SERIES_ROW_MARGIN) * CurveEngine.STEP_MS
+        val stream = BacktestStream(source, repository.readingsInRange(source, contextFrom, shown.ts).asReversed())
+        val origin = stream.newestFirst.firstOrNull { it.tsMs == shown.ts && it.bgMgdl != null && isRealMeasurement(it.provenance, it.flag) } ?: return null
+        val doses = doseStore.snapshot(contextFrom - ChannelBuilder.PAD_MS, shown.ts + horizonMs + CurveEngine.STEP_MS)
+        return BacktestPlan(listOf(stream), listOf(BacktestOrigin(stream, origin.tsMs)), doses, contextFrom, System.currentTimeMillis())
+    }
+
     private suspend fun runBacktest(
         modelId: String,
         days: Int?,
@@ -1643,6 +1678,7 @@ class AppContainer(context: Context) {
             calculatorOffered = { settingsStore.diabeticMode.first() == true },
             lowAlert = { lowAlert() },
             guessAllowed = { settingsStore.agentGuess.first() },
+            lastLogMs = { lastCurveWriteMs.value },
         ).also { s ->
             appScope.launch { settingsStore.agentGuess.collect { on -> if (!on) s.guessOff() } }
             // A switch, a server or its data groups changed: a reply under way stops at once.
@@ -2826,6 +2862,13 @@ class AppContainer(context: Context) {
         }
     }
 
+    /** The figure the panels show, after waiting for a probe that is due. */
+    suspend fun sensitivityNow(): SensitivityEstimate? {
+        withContext(dispatchers.main) { refreshSensitivityIfStale() }
+        withTimeoutOrNull(SENSITIVITY_WAIT_MS) { sensitivityJob?.join() }
+        return sensitivity.value
+    }
+
     /** Never actuates. A 0 U acceptance logs nothing, no handle (Undo on rowid 0 is unsafe). */
     suspend fun acceptAdvisedBolus(units: Double): LogHandle? =
         if (units.isFinite() && units > 0.0) logBolus(units) else null
@@ -3914,6 +3957,8 @@ class AppContainer(context: Context) {
 
         /** A probe that withheld a figure waits this long — one inference cycle. */
         const val SENSITIVITY_RETRY_MS = 5 * 60_000L
+
+        const val SENSITIVITY_WAIT_MS = 20_000L
 
         /** Past this the figures describe a context that is no longer the patient's. */
         const val SENSITIVITY_LAPSE_MS = 2 * 60 * 60_000L

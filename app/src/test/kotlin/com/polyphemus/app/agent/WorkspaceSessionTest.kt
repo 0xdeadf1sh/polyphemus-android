@@ -22,6 +22,7 @@ import com.polyphemus.agent.sandbox.RecordTable
 import com.polyphemus.agent.sandbox.Sandbox
 import com.polyphemus.agent.sandbox.SandboxReply
 import com.polyphemus.analyze.store.Sealer
+import com.polyphemus.core.model.TargetRange
 import com.polyphemus.sync.InMemoryTokenStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,6 +84,12 @@ class WorkspaceSessionTest {
         override suspend fun addNote(text: String) = Unit
         override suspend fun draw(d: Card.Drawing) = Drawn.failed("")
         override fun nowMs() = 0L
+        override suspend fun span(fromMs: Long, toMs: Long, exercise: Boolean) =
+            RecordSpan(fromMs, toMs, emptyList(), emptyList(), emptyList(), null)
+        override suspend fun forecastAt(ms: Long) = null
+        override suspend fun probe() = null
+        override suspend fun target() = TargetRange.DEFAULT
+        override fun term(t: Term, vararg with: Any) = t.name
     }
     @Volatile private var low: LowAlert? = null
     @Volatile private var guesses = false
@@ -110,7 +117,7 @@ class WorkspaceSessionTest {
         val client = LlamaClient({ kv[AgentKeys.REMOTE] == "1" }, { false }, servers::apiKey)
         session = WorkspaceSession(
             store, servers, client, sandbox, { _, _ -> RecordCopy.Copy(emptyList(), emptyList()) },
-            { _, _ -> ports }, scope, { true }, { low }, { guesses },
+            { _, _ -> ports }, scope, { true }, { low }, { guesses }, { null },
         )
     }
 

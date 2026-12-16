@@ -79,6 +79,9 @@
     <string name="ws_drawing_ask">Interroger ce dessin</string>
     <string name="ws_drawing_pdf">Imprimer ou PDF</string>
     <string name="ws_drawing_footer">Rédigé par un modèle d\'IA. Pas un avis médical.</string>
+    <string name="ws_drawing_footer_app">D\'après vos données. Pas un avis médical.</string>
+    <string name="ws_tool_replay">Rejoue la journée</string>
+    <string name="ws_tool_compare">Compare les repas</string>
     <string name="ws_tool_forecast">Lit la prévision</string>
     <string name="ws_tool_dose">Lance le calculateur</string>
     <string name="ws_tool_look">Regarde une photo</string>
@@ -103,7 +106,8 @@
     <string name="ws_ask_part">Interroger cette partie</string>
     <string name="ws_ask_photo">Interroger cette photo</string>
     <string name="ws_dose_expired">Expiré</string>
-    <string name="ws_dose_removed">Dose inventée retirée ; seul le calculateur en donne une</string>
+    <string name="ws_dose_blank">(expiré)</string>
+    <string name="ws_dose_removed">Dose retirée : elle ne vient pas d\'un calcul en cours</string>
     <string name="ws_dose_refused">Pas de conseil</string>
     <string name="ws_dose_rescue">Mangez %1$d g de glucides rapides</string>
     <string name="ws_dose_for">Pour %1$d g de glucides, IG 50 | %2$s</string>

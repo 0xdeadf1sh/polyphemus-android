@@ -2,6 +2,36 @@
 <resources>
     <string name="app_name">Polyphemus</string>
 
+    <string name="app_review_replay">Journée du %1$s</string>
+    <string name="app_review_meal">Repas</string>
+    <string name="app_review_bolus">Bolus</string>
+    <string name="app_review_basal">Basale</string>
+    <string name="app_review_exercise">Exercice</string>
+    <string name="app_review_forecast">Tirets : modèle actuel, prévision dès %1$s</string>
+    <string name="app_review_drift">Dérive sous basale seule</string>
+    <string name="app_review_sensitivity">Sensibilité à l\'insuline</string>
+    <string name="app_review_hours">Heures</string>
+    <string name="app_review_per_hour">mg/dL par h</string>
+    <string name="app_review_per_unit">mg/dL par U</string>
+    <string name="app_review_middle">Moitié centrale</string>
+    <string name="app_review_days">Jours</string>
+    <string name="app_review_count">Corrections</string>
+    <string name="app_review_source">Source</string>
+    <string name="app_review_record">Vos données</string>
+    <string name="app_review_model">Modèle de prévision</string>
+    <string name="app_review_compared">Repas comparés</string>
+    <string name="app_review_since_meal">Heures après le repas</string>
+    <string name="app_review_when">Repas</string>
+    <string name="app_review_carbs">Glucides, g</string>
+    <string name="app_review_units">Bolus, U</string>
+    <string name="app_review_lead">Min avant repas</string>
+    <string name="app_review_start">Départ</string>
+    <string name="app_review_peak">Pic</string>
+    <string name="app_review_end">À 4 h</string>
+    <string name="app_review_lowest">Minimum</string>
+    <string name="app_review_mixed">Autres à proximité</string>
+    <string name="app_review_yes">Oui</string>
+
     <!-- Navigation wheel and breadcrumb -->
     <string name="app_nav_twin">Jumeau</string>
     <string name="app_nav_bg">BG</string>

@@ -79,6 +79,9 @@
     <string name="ws_drawing_ask">Ask about this</string>
     <string name="ws_drawing_pdf">Print or PDF</string>
     <string name="ws_drawing_footer">Written by an AI model. Not medical advice.</string>
+    <string name="ws_drawing_footer_app">From your record. Not medical advice.</string>
+    <string name="ws_tool_replay">Replaying the day</string>
+    <string name="ws_tool_compare">Comparing meals</string>
     <string name="ws_tool_forecast">Reading the forecast</string>
     <string name="ws_tool_dose">Running the calculator</string>
     <string name="ws_tool_look">Looking at a photo</string>
@@ -103,7 +106,8 @@
     <string name="ws_ask_part">Ask about this part</string>
     <string name="ws_ask_photo">Ask about this photo</string>
     <string name="ws_dose_expired">Expired</string>
-    <string name="ws_dose_removed">Removed a dose it made up; only the calculator gives one</string>
+    <string name="ws_dose_blank">(expired)</string>
+    <string name="ws_dose_removed">Removed a dose that is not from a current calculation</string>
     <string name="ws_dose_refused">No advice</string>
     <string name="ws_dose_rescue">Eat %1$d g fast carbs</string>
     <string name="ws_dose_for">For %1$d g carbs, GI 50 | %2$s</string>

@@ -79,6 +79,9 @@
     <string name="ws_drawing_ask">Danach fragen</string>
     <string name="ws_drawing_pdf">Drucken oder PDF</string>
     <string name="ws_drawing_footer">Von einem KI-Modell verfasst. Kein medizinischer Rat.</string>
+    <string name="ws_drawing_footer_app">Aus Ihren Daten. Kein medizinischer Rat.</string>
+    <string name="ws_tool_replay">Spielt den Tag nach</string>
+    <string name="ws_tool_compare">Vergleicht Mahlzeiten</string>
     <string name="ws_tool_forecast">Liest die Prognose</string>
     <string name="ws_tool_dose">Startet den Rechner</string>
     <string name="ws_tool_look">Sieht sich ein Foto an</string>
@@ -103,7 +106,8 @@
     <string name="ws_ask_part">Nach diesem Teil fragen</string>
     <string name="ws_ask_photo">Nach diesem Foto fragen</string>
     <string name="ws_dose_expired">Abgelaufen</string>
-    <string name="ws_dose_removed">Erfundene Dosis entfernt; nur der Rechner gibt eine</string>
+    <string name="ws_dose_blank">(abgelaufen)</string>
+    <string name="ws_dose_removed">Dosis entfernt, die aus keiner aktuellen Berechnung stammt</string>
     <string name="ws_dose_refused">Keine Empfehlung</string>
     <string name="ws_dose_rescue">%1$d g schnelle KH essen</string>
     <string name="ws_dose_for">Für %1$d g KH, GI 50 | %2$s</string>

@@ -146,7 +146,7 @@ class WorkspaceStore(
 
     private fun summary(w: Workspace): WorkspaceSummary {
         val last = w.turns().lastOrNull()
-        return WorkspaceSummary(w.id, w.name, w.updatedMs, last?.let { it.question.ifBlank { it.answer } }.orEmpty().take(PREVIEW))
+        return WorkspaceSummary(w.id, w.name, w.updatedMs, last?.let { it.question.ifBlank { it.expired("…") } }.orEmpty().take(PREVIEW))
     }
 
     private fun media(id: String, ref: String) = "$id.$ref$MEDIA"

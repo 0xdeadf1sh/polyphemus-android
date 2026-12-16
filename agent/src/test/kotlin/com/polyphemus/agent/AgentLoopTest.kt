@@ -121,6 +121,35 @@ class AgentLoopTest {
         assertEquals("", (invented.last() as Msg.Assistant).text)
     }
 
+    @Test fun theDoseIsRepeatedWhileItIsFresh() = runTest {
+        var fresh = true
+        val card = Card.Dose(4.52, null, 45.0, emptyList(), 7L)
+        val calc = calls("dose_calc", """{"carbs_g":45}""")
+        suspend fun ask(host: Card.Dose, session: List<Msg>, vararg replies: Reply): List<Msg> {
+            val added = mutableListOf<Msg>()
+            AgentLoop(Scripted(replies.toList()), { _, _ -> ToolResult(true, "the calculator gives 4.5 units", card = host) }, fresh = { fresh })
+                .turn(session, setup(), { if (it is AgentEvent.Added) added += it.message }, {})
+            return added
+        }
+        val first = ask(card, listOf(Msg.User("45 g?")), calc, says("The calculator gives 4.5 units."))
+        assertEquals("the calculator gives 4.5 units", (first[1] as Msg.Tool).text)
+        assertEquals(Msg.Assistant("The calculator gives 4.5 units.", quote = Quote(4.5, 45.0, 7L)), first.last())
+        val again = listOf(Msg.User("45 g?")) + first + Msg.User("How much?")
+        assertEquals(Quote(4.5, 45.0, 7L), (ask(card, again, says("It is 4.5 units.")).single() as Msg.Assistant).quote)
+        fresh = false
+        assertEquals("", (ask(card, again, says("It is 4.5.")).single() as Msg.Assistant).text)
+        fresh = true
+        val refused = ask(card.copy(units = null), again, calc, says("It is 4.5 units."))
+        assertEquals("a refusal voids the dose before it", "", (refused.last() as Msg.Assistant).text)
+    }
+
+    @Test fun amountsTheAppReadMayBeToldAsHistory() = runTest {
+        val replies = listOf(calls("compare_meals", """{"name":"pasta","carbs_g":0}"""), says("You took 6.5 units last time."))
+        val added = run(Scripted(replies), { _, _ -> ToolResult(true, "took 6.5 units", amounts = listOf(6.5)) })
+        assertEquals("took 6.5 units", (added[1] as Msg.Tool).text)
+        assertEquals("You took 6.5 units last time.", (added.last() as Msg.Assistant).text)
+    }
+
     @Test fun aToolNameOrArgumentCarriesNoDose() = runTest {
         val added = run(
             Scripted(listOf(calls("take 12 units", "{}"), calls("run", """{"code":"print('take 12 units')"}"""), says("Done."))),

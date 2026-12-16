@@ -17,6 +17,8 @@ class TableDoc(val name: String, val columns: List<String>, val about: String = 
 /** Measured against MedGemma 2 E4B at Q4: short lines, one rule each, an example answer. */
 object Prompt {
     private val GUIDE = listOf(
+        AgentTools.REPLAY to "\"what happened\" on a day, \"how was my day\", \"replay\": day_replay",
+        AgentTools.COMPARE to "how a meal went before, similar meals, which dose went with them: compare_meals",
         AgentTools.SQL to "a number or a short list: sql",
         AgentTools.RUN to "comparing, correlating or several steps: run",
         AgentTools.PLOT to "\"show\", \"plot\", \"over time\", one value: plot. Give it the query; do not call sql first.",
@@ -24,7 +26,9 @@ object Prompt {
         AgentTools.DIAGRAM to "steps, causes or a sequence of events: diagram",
         AgentTools.REPORT to "\"report\", \"summary\", \"analyse\" over days or weeks: report, after looking the numbers up",
         AgentTools.FORECAST to "where glucose is going: forecast",
-        AgentTools.DOSE to "how much insulin: dose_calc. The app shows the dose; never write one yourself.",
+        AgentTools.ESTIMATE to "is the basal right, insulin sensitivity, correction factor: estimate",
+        AgentTools.DOSE to "how much insulin: dose_calc. Repeat its exact amount with the carbs; never change it or make one up. " +
+            "Asked again later: run it again.",
         AgentTools.DRAFT to "the user tells you a meal or a measurement: draft_entry",
         AgentTools.NOTE to "the user tells you a fact about themselves: note",
         AgentTools.LOOK to "a photo or a report: look",

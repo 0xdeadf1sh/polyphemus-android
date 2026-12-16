@@ -2,6 +2,36 @@
 <resources>
     <string name="app_name">Polyphemus</string>
 
+    <string name="app_review_replay">Rückblick auf %1$s</string>
+    <string name="app_review_meal">Mahlzeit</string>
+    <string name="app_review_bolus">Bolus</string>
+    <string name="app_review_basal">Basal</string>
+    <string name="app_review_exercise">Sport</string>
+    <string name="app_review_forecast">Gestrichelt: heutiges Modell, Prognose ab %1$s</string>
+    <string name="app_review_drift">Verlauf nur mit Basal</string>
+    <string name="app_review_sensitivity">Insulinempfindlichkeit</string>
+    <string name="app_review_hours">Uhrzeit</string>
+    <string name="app_review_per_hour">mg/dL pro h</string>
+    <string name="app_review_per_unit">mg/dL pro E</string>
+    <string name="app_review_middle">Mittlere Hälfte</string>
+    <string name="app_review_days">Tage</string>
+    <string name="app_review_count">Korrekturen</string>
+    <string name="app_review_source">Aus</string>
+    <string name="app_review_record">Ihre Daten</string>
+    <string name="app_review_model">Prognosemodell</string>
+    <string name="app_review_compared">Mahlzeiten im Vergleich</string>
+    <string name="app_review_since_meal">Stunden nach der Mahlzeit</string>
+    <string name="app_review_when">Mahlzeit</string>
+    <string name="app_review_carbs">KH, g</string>
+    <string name="app_review_units">Bolus, E</string>
+    <string name="app_review_lead">Min vor Mahlzeit</string>
+    <string name="app_review_start">Start</string>
+    <string name="app_review_peak">Spitze</string>
+    <string name="app_review_end">Nach 4 h</string>
+    <string name="app_review_lowest">Tiefstwert</string>
+    <string name="app_review_mixed">Anderes in der Nähe</string>
+    <string name="app_review_yes">Ja</string>
+
     <string name="app_nav_twin">Twin</string>
     <string name="app_nav_bg">BG</string>
     <string name="app_nav_clock">Uhr</string>

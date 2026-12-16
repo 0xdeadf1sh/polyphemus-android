@@ -94,7 +94,7 @@ internal fun DrawingBody(d: Card.Drawing, render: Render, onOpen: () -> Unit) {
 internal fun DrawingDialog(d: Card.Drawing, render: Render, onDismiss: () -> Unit, onAsk: (Subject) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val footer = stringResource(R.string.ws_drawing_footer)
+    val footer = stringResource(if (d.byApp) R.string.ws_drawing_footer_app else R.string.ws_drawing_footer)
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {

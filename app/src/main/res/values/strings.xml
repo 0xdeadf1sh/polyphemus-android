@@ -1,6 +1,37 @@
 <resources>
     <string name="app_name">Polyphemus</string>
 
+    <!-- Cards the agent's reviews draw -->
+    <string name="app_review_replay">Replay of %1$s</string>
+    <string name="app_review_meal">Meal</string>
+    <string name="app_review_bolus">Bolus</string>
+    <string name="app_review_basal">Basal</string>
+    <string name="app_review_exercise">Exercise</string>
+    <string name="app_review_forecast">Dashed: today\'s model, forecasting from %1$s</string>
+    <string name="app_review_drift">Drift on basal alone</string>
+    <string name="app_review_sensitivity">Insulin sensitivity</string>
+    <string name="app_review_hours">Hours</string>
+    <string name="app_review_per_hour">mg/dL per h</string>
+    <string name="app_review_per_unit">mg/dL per U</string>
+    <string name="app_review_middle">Middle half</string>
+    <string name="app_review_days">Days</string>
+    <string name="app_review_count">Corrections</string>
+    <string name="app_review_source">From</string>
+    <string name="app_review_record">Your record</string>
+    <string name="app_review_model">Forecast model</string>
+    <string name="app_review_compared">Meals compared</string>
+    <string name="app_review_since_meal">Hours after the meal</string>
+    <string name="app_review_when">Meal</string>
+    <string name="app_review_carbs">Carbs, g</string>
+    <string name="app_review_units">Bolus, U</string>
+    <string name="app_review_lead">Min before meal</string>
+    <string name="app_review_start">Start</string>
+    <string name="app_review_peak">Peak</string>
+    <string name="app_review_end">At 4 h</string>
+    <string name="app_review_lowest">Lowest</string>
+    <string name="app_review_mixed">Others close by</string>
+    <string name="app_review_yes">Yes</string>
+
     <!-- Navigation wheel and breadcrumb -->
     <string name="app_nav_twin">Twin</string>
     <string name="app_nav_bg">BG</string>

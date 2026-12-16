@@ -47,6 +47,8 @@ class AgentLoop(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Every insulin amount and daily total in the record, read by the app itself. */
     private val insulinLog: suspend () -> List<Double> = { emptyList() },
+    /** Whether a dose of the calculator may still be repeated. */
+    private val fresh: (Quote) -> Boolean = { false },
 ) {
     suspend fun turn(session: List<Msg>, setup: AgentSetup, on: suspend (AgentEvent) -> Unit, live: (AgentEvent) -> Unit) {
         val log = session.toMutableList()
@@ -71,7 +73,7 @@ class AgentLoop(
                     is Delta.Text -> {
                         text.append(d.text)
                         val (face, words) = Face.splitPartial(text.toString())
-                        val safe = DoseGuard.checkPartial(words, logged, calculatorRan)
+                        val safe = DoseGuard.checkPartial(words, logged, calculatorRan, Quotes.of(log, fresh))
                         live(AgentEvent.Saying(face, safe.text, safe.removed))
                     }
                     is Delta.Thought -> { thought += d.text.length; live(AgentEvent.Thinking(thought)) }
@@ -81,11 +83,11 @@ class AgentLoop(
             on(AgentEvent.Measured(reply.timings))
             // What is stored is what was shown, so an invented dose is not read back to it either.
             val (face, words) = Face.split(reply.text)
-            val safe = DoseGuard.check(words, logged, calculatorRan)
+            val safe = DoseGuard.check(words, logged, calculatorRan, Quotes.of(log, fresh))
             val stored = listOfNotNull(face?.let { "[${it.tag}]" }, safe.text.ifEmpty { null }).joinToString(" ")
             val call = reply.calls.firstOrNull()
             if (call == null || last) {
-                on(AgentEvent.Added(Msg.Assistant(stored)))
+                on(AgentEvent.Added(Msg.Assistant(stored, quote = safe.quote)))
                 on(AgentEvent.Saying(face, safe.text, safe.removed))
                 return
             }
@@ -94,7 +96,7 @@ class AgentLoop(
             // The name and the arguments are shown on screen, so neither may carry a dose.
             val clean = ToolCall(call.id, if (call.name in names) call.name else UNKNOWN, shown(args).toString())
             if (clean.name == AgentTools.DOSE) calculatorRan = true
-            val said = Msg.Assistant(stored, listOf(clean))
+            val said = Msg.Assistant(stored, listOf(clean), quote = safe.quote)
             log += said
             on(AgentEvent.Added(said))
             on(AgentEvent.ToolStarted(clean))
@@ -111,13 +113,16 @@ class AgentLoop(
             }
             ran[key] = clean.id
             val held = insulinLog()
-            val result = ToolResult(raw.ok, DoseGuard.scrub(raw.text, held), raw.media, raw.card)
+            val quote = (raw.card as? Card.Dose)?.quote
+            val known = held + raw.amounts + listOfNotNull(quote?.units)
+            val result = ToolResult(raw.ok, DoseGuard.scrub(raw.text, known), raw.media, raw.card)
+            logged += raw.amounts
             if (result.ok && "insulin" in clean.arguments.lowercase()) {
                 logged += DoseGuard.numbersIn(result.text).filter { DoseGuard.holds(held, it) }
             }
             errors = if (result.ok) 0 else errors + 1
             on(AgentEvent.ToolEnded(clean, result, clock() - began))
-            val heard = Msg.Tool(clean.id, clean.name, result.text, result.media)
+            val heard = Msg.Tool(clean.id, clean.name, result.text, result.media, quote = quote)
             log += heard
             on(AgentEvent.Added(heard))
         }
@@ -130,7 +135,7 @@ class AgentLoop(
         val reply = engine.complete(
             ChatRequest(setup.system, plan.messages, setup.tools, GUESS_TOKENS, setup.sampling.copy(thinkingTokens = brief), setup.media),
         ) {}
-        return if (reply.calls.isNotEmpty() || reply.cutOff) null else guessIn(reply.text)
+        return if (reply.calls.isNotEmpty() || reply.cutOff) null else guessIn(reply.text, Quotes.of(session) { false })
     }
 
     private suspend fun shown(args: JsonObject?): JsonObject {
@@ -152,9 +157,9 @@ class AgentLoop(
         private const val GUESS_CHARS = 120
 
         /** Null for anything that does not read as one short message, or that names a dose. */
-        fun guessIn(text: String): String? = Face.split(text).second.lines()
+        fun guessIn(text: String, quotes: Quotes = Quotes.NONE): String? = Face.split(text).second.lines()
             .map { it.trim().trim('"', '\'', '“', '”', '„', '«', '»', '*', '-', ' ') }
             .firstOrNull { it.isNotEmpty() }
-            ?.takeIf { it.length <= GUESS_CHARS && !DoseGuard.check(it, emptyList(), false).removed }
+            ?.takeIf { it.length <= GUESS_CHARS && !DoseGuard.check(it, emptyList(), false, quotes).removed }
     }
 }

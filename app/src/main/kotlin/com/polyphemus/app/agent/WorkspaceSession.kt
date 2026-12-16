@@ -18,6 +18,7 @@ import com.polyphemus.agent.LlamaClient
 import com.polyphemus.agent.LowAlert
 import com.polyphemus.agent.Placed
 import com.polyphemus.agent.Prompt
+import com.polyphemus.agent.Quotes
 import com.polyphemus.agent.RemoteModel
 import com.polyphemus.agent.Trouble
 import com.polyphemus.agent.Workspace
@@ -72,6 +73,8 @@ class WorkspaceSession(
     private val calculatorOffered: suspend () -> Boolean,
     private val lowAlert: suspend () -> LowAlert?,
     private val guessAllowed: suspend () -> Boolean,
+    /** When insulin, a meal or exercise was last logged; voids a dose worked out before it. */
+    private val lastLogMs: () -> Long?,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -271,8 +274,10 @@ class WorkspaceSession(
         _state.update { it.copy(tables = copy.docs, trouble = null, workspace = it.workspace?.admit(audience)) }
         val toolbox = Toolbox(
             sandbox, ports({ store.addMedia(w.id, MediaKind.IMAGE, "image/jpeg", it) }, { note(it, audience) }), server.groups, calculator,
+            heard = { Quotes.of(_state.value.workspace?.messages.orEmpty()) { false } },
         )
-        return Ready(AgentLoop(checked(server), toolbox, clock) { copy.insulin }, setup, today, server, clock())
+        val loop = AgentLoop(checked(server), toolbox, clock, insulinLog = { copy.insulin }, fresh = { it.fresh(clock(), lastLogMs()) })
+        return Ready(loop, setup, today, server, clock())
     }
 
     /** [server] as an engine that asks before every request whether it still is as it was. */

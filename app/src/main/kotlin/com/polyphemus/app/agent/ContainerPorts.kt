@@ -9,10 +9,15 @@ import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.analyze.store.CaptureStore
 import com.polyphemus.app.di.AppContainer
 import com.polyphemus.calc.AdviceResult
+import com.polyphemus.core.i18n.localized
 import com.polyphemus.core.i18n.resolve
 import com.polyphemus.core.model.GiChip
 import com.polyphemus.core.model.MeasurementType
 import com.polyphemus.core.model.ModelPrediction
+import com.polyphemus.core.model.ReadingFlag
+import com.polyphemus.core.model.ReadingProvenance
+import com.polyphemus.core.model.SensitivityEstimate
+import com.polyphemus.core.model.TargetRange
 
 /** The toolbox's view of the running app. */
 class ContainerPorts(
@@ -61,6 +66,33 @@ class ContainerPorts(
     override suspend fun draw(d: Card.Drawing): Drawn = container.drawEngine.render(d, DrawLook.paper(h24 = true), TRIAL_WIDTH)
 
     override fun nowMs(): Long = System.currentTimeMillis()
+
+    override suspend fun span(fromMs: Long, toMs: Long, exercise: Boolean): RecordSpan {
+        val repository = container.repository
+        // What was logged shortly before still acts inside the span.
+        val early = fromMs - Reviews.ACTS_MS
+        return RecordSpan(
+            fromMs = fromMs,
+            toMs = toMs,
+            glucose = repository.samplesInRange(fromMs, toMs).mapNotNull { s ->
+                val mgdl = s.bgMgdl?.takeIf { s.bgProvenance == ReadingProvenance.MEASURED && s.bgFlag != ReadingFlag.WARMUP } ?: return@mapNotNull null
+                RecordSpan.Reading(s.ts, mgdl.toDouble(), s.bgSource, s.tzOffsetMin)
+            },
+            meals = repository.loggedMealsInRange(early, toMs).map { RecordSpan.Meal(it.tsMs, it.grams, it.note.orEmpty(), it.tzOffsetMin) },
+            shots = repository.loggedDosesInRange(early, toMs).map { RecordSpan.Shot(it.tsMs, it.units, it.kind, it.tzOffsetMin) },
+            bouts = if (!exercise) null else repository.loggedExerciseInRange(early, toMs).map {
+                RecordSpan.Bout(it.tsMs, it.tsMs + (it.durationMin * Reviews.MIN_MS).toLong(), it.kind.lowercase(), it.tzOffsetMin)
+            },
+        )
+    }
+
+    override suspend fun forecastAt(ms: Long): ModelPrediction? = container.forecastAt(ms)
+
+    override suspend fun probe(): SensitivityEstimate? = container.sensitivityNow()
+
+    override suspend fun target(): TargetRange = container.statsRepository.currentTargetRange()
+
+    override fun term(t: Term, vararg with: Any): String = context.localized().getString(t.id, *with)
 
     companion object {
         /** What Gemma's vision encoder can use; more only costs upload time. */
