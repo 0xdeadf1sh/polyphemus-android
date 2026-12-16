@@ -17,6 +17,8 @@ data class Placed(
     val atMs: Long,
     /** The question that led to it. */
     val from: String = "",
+    /** The tool call that made it; empty in workspaces from before 0.99.163. */
+    val call: String = "",
 )
 
 /** A server and the data it may read. What one was told is never sent to another. */
@@ -153,11 +155,14 @@ data class WorkspaceState(
     val trouble: Trouble? = null,
     val busy: Boolean = false,
     val face: Face = Face.SLEEPING,
-    /** The reply under way, growing as it arrives. */
+    /** The message under way, growing as it arrives; empty once it is in [workspace]. */
     val saying: String = "",
-    /** It named an insulin amount of its own; that sentence was cut from [saying]. */
+    val thinking: Boolean = false,
+    /** How long it thought before the message under way; 0 if it has not. */
+    val thoughtMs: Long = 0L,
+    /** It named an insulin amount of its own this turn; that sentence was cut. */
     val doseRemoved: Boolean = false,
-    /** The tool running now. */
+    /** The tool being called or run now. */
     val tool: String? = null,
     /** What the user may ask next; empty when there is no guess. */
     val guess: String = "",

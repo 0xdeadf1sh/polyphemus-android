@@ -42,6 +42,11 @@ sealed interface Msg {
         override val off: Boolean = false,
         /** The calculator's dose [text] repeats; the screen hides it once it has expired. */
         val quote: Quote? = null,
+        /** For the screen alone: what it thought before [text], and for how long. Never sent. */
+        val thought: String = "",
+        val thoughtMs: Long = 0L,
+        /** A sentence of [thought] named a dose and was cut. */
+        val thoughtCut: Boolean = false,
     ) : Msg
 
     @Serializable
@@ -54,6 +59,8 @@ sealed interface Msg {
         override val off: Boolean = false,
         /** Set by every run of the calculator. */
         val quote: Quote? = null,
+        /** Writing the call and running it; null in workspaces from before 0.99.163. */
+        val ms: Long? = null,
     ) : Msg
 }
 

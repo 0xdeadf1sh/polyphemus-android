@@ -105,9 +105,17 @@ object DoseGuard {
             if (repeats) quoted = true
             if (!fine) removed = true
             fine
-        }.map { it.text }
-        return Checked(if (removed) kept.joinToString(" ").trim() else plain, removed, quotes.current.takeIf { quoted })
+        }
+        return Checked(if (removed) joined(kept) else plain, removed, quotes.current.takeIf { quoted })
     }
+
+    /** Paragraphs stay apart, also where the sentence between them was cut. */
+    private fun joined(kept: List<Sentence>): String = buildString {
+        kept.forEachIndexed { i, s ->
+            if (i > 0) append(if (s.paragraph != kept[i - 1].paragraph) "\n\n" else if (s.line != kept[i - 1].line) "\n" else " ")
+            append(s.text)
+        }
+    }.trim()
 
     /** The dose of [q] as it was given, at most beside logged ones; never a second one to take. */
     private fun repeats(s: String, found: List<Double>, q: Quote, past: Boolean, logged: List<Double>, again: Boolean): Boolean {
@@ -138,21 +146,27 @@ object DoseGuard {
     }
 
     private class Amount(val value: Double, val at: IntRange)
-    private class Sentence(val text: String, val amounts: List<Amount>)
+    private class Sentence(val text: String, val amounts: List<Amount>, val line: Int, val paragraph: Int)
 
     /** [heard]: doses the model knows, which count as amounts even without a unit beside them. */
     private fun sentences(text: String, heard: List<Quote>): List<Sentence> {
         var heading = ""
         var from = 0
+        var line = 0
+        var paragraph = 0
         val ends = SENTENCE.findAll(text).map { it.range } + sequenceOf(text.length..text.length)
         return ends.map { end ->
+            val (l, p) = line to paragraph
+            val breaks = text.substring(end.first, minOf(end.last + 1, text.length)).count { it == '\n' }
+            if (breaks > 0) line++
+            if (breaks > 1) paragraph++
             val start = from
             val s = text.substring(start, end.first)
             from = end.last + 1
             // "Bolus:" on one line and the figure on the next belong together.
             val about = INSULIN.containsMatchIn("$heading $s") || (heard.isNotEmpty() && CALCULATOR.containsMatchIn(s))
             heading = if (s.trimEnd().endsWith(":")) s else ""
-            Sentence(s, amounts(s, about, heard).map { Amount(it.value, it.at.first + start..it.at.last + start) })
+            Sentence(s, amounts(s, about, heard).map { Amount(it.value, it.at.first + start..it.at.last + start) }, l, p)
         }.toList()
     }
 

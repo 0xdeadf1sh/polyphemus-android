@@ -89,6 +89,27 @@
     <string name="ws_tool_draft">Filling in a form</string>
     <string name="ws_tool_unknown">Unknown tool</string>
 
+    <string name="ws_reading">Reading</string>
+    <string name="ws_thought_for">Thought for %1$s</string>
+    <string name="ws_thought_cut">Removed a dose</string>
+    <string name="ws_details">Details</string>
+    <string name="ws_did_sql">Looked it up</string>
+    <string name="ws_did_run">Worked it out</string>
+    <string name="ws_did_plot">Drew it</string>
+    <string name="ws_did_report">Wrote a report</string>
+    <string name="ws_did_replay">Replayed the day</string>
+    <string name="ws_did_compare">Compared meals</string>
+    <string name="ws_did_forecast">Read the forecast</string>
+    <string name="ws_did_dose">Ran the calculator</string>
+    <string name="ws_did_look">Looked at a photo</string>
+    <string name="ws_did_note">Took a note</string>
+    <string name="ws_did_draft">Filled in a form</string>
+    <string name="ws_used_failed">%1$s: failed</string>
+    <string name="ws_used_stopped">%1$s: stopped</string>
+    <string name="ws_used_time">%1$s, %2$s</string>
+    <string name="ws_seconds">%1$s s</string>
+    <string name="ws_minutes">%1$d min %2$d s</string>
+
     <string name="ws_hold_to_talk">Hold to talk</string>
     <string name="ws_camera">Show it something</string>
     <string name="ws_send">Send</string>

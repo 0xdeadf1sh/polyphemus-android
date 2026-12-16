@@ -18,6 +18,8 @@ import com.polyphemus.agent.changed
 import com.polyphemus.agent.turns
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.agent.chat.MediaRef
+import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.chat.ToolCall
 import com.polyphemus.agent.sandbox.RecordTable
 import com.polyphemus.agent.sandbox.Sandbox
 import com.polyphemus.agent.sandbox.SandboxReply
@@ -159,6 +161,23 @@ class WorkspaceSessionTest {
         assertFalse("SECRET" in asked.last())
         assertTrue("And now?" in asked.last())
         assertTrue("still in the history", session.state.value.workspace.toString().contains("SECRET question"))
+    }
+
+    @Test fun aReplyIsOnShowOnceAndItsStepsAreStored() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        val id = store.create("w").id
+        session.open(id)
+        rest()
+        ask("Well?")
+        val s = session.state.value
+        assertEquals("", s.saying)
+        assertEquals("Hello.", s.workspace!!.turns().single().answer)
+        val steps = listOf(
+            Msg.Assistant("", listOf(ToolCall("c", "sql", "{}")), thought = "Hm.", thoughtMs = 900L, thoughtCut = true),
+            Msg.Tool("c", "sql", "1", ms = 40L),
+        )
+        store.save(s.workspace!!.copy(messages = s.workspace!!.messages + steps))
+        assertEquals(steps, store.open(id)!!.messages.takeLast(2))
     }
 
     @Test fun openingAsksTheModelNothing() = runBlocking {

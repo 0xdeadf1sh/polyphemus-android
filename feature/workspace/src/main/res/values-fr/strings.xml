@@ -89,6 +89,27 @@
     <string name="ws_tool_draft">Remplit un formulaire</string>
     <string name="ws_tool_unknown">Outil inconnu</string>
 
+    <string name="ws_reading">Lit</string>
+    <string name="ws_thought_for">A réfléchi %1$s</string>
+    <string name="ws_thought_cut">Une dose a été retirée</string>
+    <string name="ws_details">Détails</string>
+    <string name="ws_did_sql">A consulté</string>
+    <string name="ws_did_run">A calculé</string>
+    <string name="ws_did_plot">A dessiné</string>
+    <string name="ws_did_report">A rédigé un rapport</string>
+    <string name="ws_did_replay">A rejoué la journée</string>
+    <string name="ws_did_compare">A comparé les repas</string>
+    <string name="ws_did_forecast">A lu la prévision</string>
+    <string name="ws_did_dose">A lancé le calculateur</string>
+    <string name="ws_did_look">A regardé une photo</string>
+    <string name="ws_did_note">A pris une note</string>
+    <string name="ws_did_draft">A rempli un formulaire</string>
+    <string name="ws_used_failed">%1$s : échec</string>
+    <string name="ws_used_stopped">%1$s : arrêté</string>
+    <string name="ws_used_time">%1$s, %2$s</string>
+    <string name="ws_seconds">%1$s s</string>
+    <string name="ws_minutes">%1$d min %2$d s</string>
+
     <string name="ws_hold_to_talk">Maintenir pour parler</string>
     <string name="ws_camera">Montrer quelque chose</string>
     <string name="ws_send">Envoyer</string>

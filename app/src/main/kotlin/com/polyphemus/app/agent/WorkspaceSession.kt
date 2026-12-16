@@ -203,8 +203,8 @@ class WorkspaceSession(
         )
     }
 
-    fun place(card: Card, from: String = "") =
-        edit { w -> w.copy(cards = w.cards + Placed(UUID.randomUUID().toString(), card, clock(), from)) }
+    fun place(card: Card, from: String = "", call: String = "") =
+        edit { w -> w.copy(cards = w.cards + Placed(UUID.randomUUID().toString(), card, clock(), from, call)) }
 
     fun discard(id: String) = edit { w -> w.copy(cards = w.cards.filter { it.id != id }) }
 
@@ -305,7 +305,7 @@ class WorkspaceSession(
             fail(trouble(e))
             false
         } finally {
-            _state.update { it.copy(busy = false, tool = null) }
+            _state.update { it.settled().copy(busy = false, tool = null) }
             withContext(NonCancellable) { persist() }
         }
         if (answered) guess(r)
@@ -336,7 +336,11 @@ class WorkspaceSession(
 
     private fun glimpsed(e: AgentEvent) = _state.update { s ->
         when (e) {
-            is AgentEvent.Saying -> s.copy(saying = e.text, doseRemoved = e.doseRemoved, face = e.face ?: Face.SPEAKING)
+            is AgentEvent.Thinking -> s.copy(thinking = true)
+            is AgentEvent.Thought -> s.copy(thinking = false, thoughtMs = e.ms)
+            is AgentEvent.Saying ->
+                s.copy(saying = e.text, doseRemoved = s.doseRemoved || e.doseRemoved, face = e.face ?: Face.SPEAKING)
+            is AgentEvent.Calling -> s.copy(tool = e.tool, face = Face.THINKING)
             else -> s
         }
     }
@@ -347,13 +351,13 @@ class WorkspaceSession(
             is AgentEvent.Measured -> _state.update { it.copy(stats = it.stats.measured(e.timings)) }
             is AgentEvent.Added -> add(e.message)
             is AgentEvent.Saying ->
-                _state.update { it.copy(saying = e.text, doseRemoved = e.doseRemoved, face = e.face ?: Face.NEUTRAL) }
+                _state.update { it.copy(tool = null, doseRemoved = it.doseRemoved || e.doseRemoved, face = e.face ?: Face.NEUTRAL) }
             is AgentEvent.ToolStarted -> _state.update { it.copy(tool = e.call.name, face = Face.THINKING) }
             is AgentEvent.ToolEnded -> {
                 _state.update { it.copy(tool = null, stats = it.stats.ran(e.call.name, e.result.ok, e.ms)) }
-                e.result.card?.let { place(it, question) }
+                e.result.card?.let { place(it, question, e.call.id) }
             }
-            is AgentEvent.Thinking -> Unit
+            is AgentEvent.Thinking, is AgentEvent.Thought, is AgentEvent.Calling -> Unit
         }
     }
 
@@ -363,8 +367,15 @@ class WorkspaceSession(
         if (w.privateNotes) edit { it.copy(notes = it.notes + note) } else store.changeNotes { it + note }
     }
 
+    /** Nothing of a message is under way any more. */
+    private fun WorkspaceState.settled() = copy(saying = "", thinking = false, thoughtMs = 0L)
+
     private suspend fun add(m: Msg) {
-        _state.update { s -> s.copy(workspace = s.workspace?.let { it.copy(messages = it.messages + m, updatedMs = clock()) }) }
+        _state.update { s ->
+            val now = s.copy(workspace = s.workspace?.let { it.copy(messages = it.messages + m, updatedMs = clock()) })
+            // In one step with the message, or it would be on screen twice.
+            if (m is Msg.Assistant) now.settled() else now
+        }
         persist()
     }
 

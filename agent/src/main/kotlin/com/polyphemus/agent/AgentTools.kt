@@ -68,7 +68,9 @@ class ToolResult(
     val amounts: List<Double> = emptyList(),
 ) {
     companion object {
-        fun error(text: String) = ToolResult(false, "error: $text")
+        const val ERROR = "error:"
+
+        fun error(text: String) = ToolResult(false, "$ERROR $text")
     }
 }
 

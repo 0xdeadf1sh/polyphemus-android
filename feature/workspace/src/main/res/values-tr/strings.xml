@@ -89,6 +89,27 @@
     <string name="ws_tool_draft">Form dolduruyor</string>
     <string name="ws_tool_unknown">Bilinmeyen araç</string>
 
+    <string name="ws_reading">Okuyor</string>
+    <string name="ws_thought_for">%1$s düşündü</string>
+    <string name="ws_thought_cut">Bir doz çıkarıldı</string>
+    <string name="ws_details">Ayrıntılar</string>
+    <string name="ws_did_sql">Baktı</string>
+    <string name="ws_did_run">Hesapladı</string>
+    <string name="ws_did_plot">Çizdi</string>
+    <string name="ws_did_report">Rapor yazdı</string>
+    <string name="ws_did_replay">Günü yeniden oynattı</string>
+    <string name="ws_did_compare">Öğünleri karşılaştırdı</string>
+    <string name="ws_did_forecast">Tahmini okudu</string>
+    <string name="ws_did_dose">Hesaplayıcıyı çalıştırdı</string>
+    <string name="ws_did_look">Bir fotoğrafa baktı</string>
+    <string name="ws_did_note">Not aldı</string>
+    <string name="ws_did_draft">Form doldurdu</string>
+    <string name="ws_used_failed">%1$s: başarısız</string>
+    <string name="ws_used_stopped">%1$s: durduruldu</string>
+    <string name="ws_used_time">%1$s, %2$s</string>
+    <string name="ws_seconds">%1$s sn</string>
+    <string name="ws_minutes">%1$d dk %2$d sn</string>
+
     <string name="ws_hold_to_talk">Konuşmak için basılı tutun</string>
     <string name="ws_camera">Bir şey göster</string>
     <string name="ws_send">Gönder</string>

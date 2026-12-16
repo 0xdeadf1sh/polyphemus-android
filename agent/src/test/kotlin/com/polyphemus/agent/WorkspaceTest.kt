@@ -57,6 +57,39 @@ class WorkspaceTest {
         assertEquals("Second.", (w.saved.single().card as Card.Finding).words)
     }
 
+    @Test fun everythingItDidIsKeptInOrder() {
+        val quote = Quote(4.5, 45.0, 7L)
+        val made = Placed("c", Card.Note("n"), atMs = 25, call = "t")
+        val older = Placed("o", Card.Note("n"), atMs = 25)
+        val call = ToolCall("t", "dose_calc", """{"carbs_g":45,"why":"a \"b\""}""")
+        val turn = Workspace(
+            "w", "W", 0, 0,
+            listOf(
+                Msg.User("How much?", atMs = 10),
+                Msg.Assistant("[curious] First.\n\nStill first.", listOf(call), thought = "Hm.", thoughtMs = 1_200),
+                Msg.Tool("t", "dose_calc", "the calculator gives 4.5 units", quote = quote, ms = 400),
+                Msg.Assistant("", listOf(ToolCall("u", "sql", "{}"))), Msg.Tool("u", "sql", "error: no such table"),
+                Msg.Assistant("It gives 4.5 units.", quote = quote),
+                Msg.Assistant("", listOf(ToolCall("v", "sql", "{}"))),
+            ),
+            listOf(made, older),
+        ).turns().single()
+        val used = turn.steps.filterIsInstance<Step.Used>()
+        assertEquals(
+            listOf(
+                Step.Thought("Hm.", 1_200, false), Step.Said("First.\n\nStill first.", null), used[0], Step.Shown(made), used[1],
+                Step.Said("It gives 4.5 units.", quote), used[2], Step.Shown(older),
+            ),
+            turn.steps,
+        )
+        assertEquals("First.\n\nStill first.\n\nIt gives 4.5 units.", turn.answer)
+        assertEquals("First.\n\nStill first.\n\nIt gives (expired) units.", turn.expired("(expired)"))
+        assertEquals("carbs_g: 45\nwhy: a \"b\"", used[0].asked)
+        assertEquals("the calculator gives (expired) units", used[0].expired("(expired)"))
+        assertEquals(listOf(false, true, false), used.map { it.failed })
+        assertEquals("stopped", null, used[2].result)
+    }
+
     @Test fun aNoteIsReadOnlyWhereItWasMade() {
         val by = Audience.of(home)
         assertTrue(by.mayRead(by))

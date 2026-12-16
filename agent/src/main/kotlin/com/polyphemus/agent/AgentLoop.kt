@@ -20,7 +20,11 @@ import kotlinx.serialization.json.JsonPrimitive
 sealed interface AgentEvent {
     /** A request is about to leave; [plan] is everything in it. */
     data class Asking(val plan: ContextPlan) : AgentEvent
-    data class Thinking(val soFar: Int) : AgentEvent
+    data object Thinking : AgentEvent
+    data class Thought(val ms: Long) : AgentEvent
+
+    /** It is writing a call of [tool], which may take longer than running it. */
+    data class Calling(val tool: String) : AgentEvent
 
     /** [doseRemoved]: the model wrote an insulin amount of its own, which was cut. */
     data class Saying(val face: Face?, val text: String, val doseRemoved: Boolean = false) : AgentEvent
@@ -65,29 +69,52 @@ class AgentLoop(
             val plan = ContextPlanner.plan(setup.system, tools, log, setup.contextSize)
             on(AgentEvent.Asking(plan))
             val text = StringBuilder()
-            var thought = 0
+            var thinkingFrom: Long? = null
+            var thoughtMs = 0L
+            var callingFrom: Long? = null
+            fun thoughtOver() {
+                val from = thinkingFrom ?: return
+                if (thoughtMs > 0) return
+                thoughtMs = (clock() - from).coerceAtLeast(1)
+                live(AgentEvent.Thought(thoughtMs))
+            }
             val reply = engine.complete(
                 ChatRequest(setup.system, plan.messages, tools, ContextPlanner.replyTokens(setup.contextSize), setup.sampling, setup.media),
             ) { d ->
                 when (d) {
                     is Delta.Text -> {
+                        thoughtOver()
                         text.append(d.text)
                         val (face, words) = Face.splitPartial(text.toString())
                         val safe = DoseGuard.checkPartial(words, logged, calculatorRan, Quotes.of(log, fresh))
                         live(AgentEvent.Saying(face, safe.text, safe.removed))
                     }
-                    is Delta.Thought -> { thought += d.text.length; live(AgentEvent.Thinking(thought)) }
-                    is Delta.Calling -> live(AgentEvent.Thinking(thought))
+                    is Delta.Thought -> if (thinkingFrom == null) {
+                        thinkingFrom = clock()
+                        live(AgentEvent.Thinking)
+                    }
+                    is Delta.Calling -> {
+                        thoughtOver()
+                        if (callingFrom == null) callingFrom = clock()
+                        live(AgentEvent.Calling(d.name))
+                    }
                 }
             }
+            thoughtOver()
             on(AgentEvent.Measured(reply.timings))
             // What is stored is what was shown, so an invented dose is not read back to it either.
             val (face, words) = Face.split(reply.text)
-            val safe = DoseGuard.check(words, logged, calculatorRan, Quotes.of(log, fresh))
+            val quotes = Quotes.of(log, fresh)
+            val safe = DoseGuard.check(words, logged, calculatorRan, quotes)
             val stored = listOfNotNull(face?.let { "[${it.tag}]" }, safe.text.ifEmpty { null }).joinToString(" ")
+            // Stored for good, so not even a current dose may stand in it.
+            val thought = DoseGuard.check(reply.thought, logged, calculatorRan, Quotes(null, quotes.all))
+            val answer = Msg.Assistant(
+                stored, quote = safe.quote, thought = thought.text, thoughtMs = thoughtMs, thoughtCut = thought.removed,
+            )
             val call = reply.calls.firstOrNull()
             if (call == null || last) {
-                on(AgentEvent.Added(Msg.Assistant(stored, quote = safe.quote)))
+                on(AgentEvent.Added(answer))
                 on(AgentEvent.Saying(face, safe.text, safe.removed))
                 return
             }
@@ -96,9 +123,10 @@ class AgentLoop(
             // The name and the arguments are shown on screen, so neither may carry a dose.
             val clean = ToolCall(call.id, if (call.name in names) call.name else UNKNOWN, shown(args).toString())
             if (clean.name == AgentTools.DOSE) calculatorRan = true
-            val said = Msg.Assistant(stored, listOf(clean), quote = safe.quote)
+            val said = answer.copy(calls = listOf(clean))
             log += said
             on(AgentEvent.Added(said))
+            on(AgentEvent.Saying(face, safe.text, safe.removed))
             on(AgentEvent.ToolStarted(clean))
             val began = clock()
             val key = clean.name + clean.arguments
@@ -121,8 +149,9 @@ class AgentLoop(
                 logged += DoseGuard.numbersIn(result.text).filter { DoseGuard.holds(held, it) }
             }
             errors = if (result.ok) 0 else errors + 1
-            on(AgentEvent.ToolEnded(clean, result, clock() - began))
-            val heard = Msg.Tool(clean.id, clean.name, result.text, result.media, quote = quote)
+            val ended = clock()
+            on(AgentEvent.ToolEnded(clean, result, ended - began))
+            val heard = Msg.Tool(clean.id, clean.name, result.text, result.media, quote = quote, ms = ended - (callingFrom ?: began))
             log += heard
             on(AgentEvent.Added(heard))
         }

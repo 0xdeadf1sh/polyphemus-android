@@ -2,6 +2,7 @@ package com.polyphemus.agent
 
 import com.polyphemus.agent.chat.BlockKind
 import com.polyphemus.agent.chat.ChatRequest
+import com.polyphemus.agent.chat.ChatWire
 import com.polyphemus.agent.chat.ContextPlanner
 import com.polyphemus.agent.chat.Delta
 import com.polyphemus.agent.chat.Engine
@@ -141,6 +142,58 @@ class AgentLoopTest {
         fresh = true
         val refused = ask(card.copy(units = null), again, calc, says("It is 4.5 units."))
         assertEquals("a refusal voids the dose before it", "", (refused.last() as Msg.Assistant).text)
+    }
+
+    @Test fun whatItThoughtIsTimedAndKeptFromTheServer() = runTest {
+        var now = 0L
+        val replies = listOf(
+            Reply("Let me see.", "Look first.\n\nTake 5 units.\n\nThen answer.", listOf(ToolCall("c", "sql", "{}")), false, Timings()),
+            says("Done."),
+        )
+        val asked = mutableListOf<ChatRequest>()
+        val engine = object : Engine {
+            override suspend fun complete(request: ChatRequest, on: (Delta) -> Unit): Reply {
+                asked += request
+                if (asked.size == 1) {
+                    now += 500
+                    on(Delta.Thought("Look"))
+                    now += 2_000
+                    on(Delta.Thought(" first."))
+                    on(Delta.Text("Let me see."))
+                    now += 1_000
+                    on(Delta.Calling("sql"))
+                    now += 300
+                }
+                return replies[asked.size - 1]
+            }
+        }
+        val added = mutableListOf<Msg>()
+        val live = mutableListOf<AgentEvent>()
+        AgentLoop(engine, { _, _ -> now += 40; ToolResult(true, "1") }, clock = { now })
+            .turn(listOf(Msg.User("hi")), setup(), { if (it is AgentEvent.Added) added += it.message }, { live += it })
+        val first = added[0] as Msg.Assistant
+        assertEquals("Look first.\n\nThen answer.", first.thought)
+        assertTrue(first.thoughtCut)
+        assertEquals(2_000L, first.thoughtMs)
+        assertEquals("writing the call counts", 340L, (added[1] as Msg.Tool).ms)
+        assertEquals(0L, (added[2] as Msg.Assistant).thoughtMs)
+        assertEquals(
+            listOf(AgentEvent.Thinking, AgentEvent.Thought(2_000), AgentEvent.Saying(null, "Let me see."), AgentEvent.Calling("sql")), live,
+        )
+        val sent = ChatWire.body(asked[1], "m")
+        assertTrue("Let me see." in sent)
+        assertFalse(sent, "Look first" in sent || "thought" in sent)
+    }
+
+    @Test fun aCalculatedDoseIsNotKeptInAThought() = runTest {
+        val card = Card.Dose(4.5, null, 45.0, emptyList(), 7L)
+        val replies = listOf(calls("dose_calc", """{"carbs_g":45}"""), Reply("It is 4.5 units.", "Say 4.5 units.", emptyList(), false, Timings()))
+        val added = mutableListOf<Msg>()
+        AgentLoop(Scripted(replies), { _, _ -> ToolResult(true, "the calculator gives 4.5 units", card = card) }, fresh = { true })
+            .turn(listOf(Msg.User("45 g?")), setup(), { if (it is AgentEvent.Added) added += it.message }, {})
+        val last = added.last() as Msg.Assistant
+        assertEquals("It is 4.5 units.", last.text)
+        assertEquals("", last.thought)
     }
 
     @Test fun amountsTheAppReadMayBeToldAsHistory() = runTest {

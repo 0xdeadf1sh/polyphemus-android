@@ -1,6 +1,5 @@
 package com.polyphemus.feature.workspace
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -41,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.polyphemus.agent.AgentNote
 import com.polyphemus.agent.Boot
@@ -78,8 +76,7 @@ class WorkspaceActions(
 internal val WorkspaceState.ready: Boolean
     get() = workspace != null && !busy && trouble == null && (boot == null || boot == Boot.AWAKE)
 
-private val EYE_ALONE = 148.dp
-private val EYE_TALKING = 76.dp
+private val EYE = 76.dp
 private const val FACE_SHOWN_MS = 3_000L
 
 /** The eye, then one column of questions and answers, then the box to ask in. */
@@ -110,7 +107,7 @@ fun WorkspaceScreen(
     }
     val turns = remember(state.workspace?.messages, state.workspace?.cards) { state.workspace?.turns().orEmpty() }
     Column(Modifier.fillMaxSize()) {
-        Top(state, listening, if (turns.isEmpty()) EYE_ALONE else EYE_TALKING, actions, { savedOpen = true }, { notesOpen = true })
+        Top(state, listening, actions, { savedOpen = true }, { notesOpen = true })
         low?.let { LowBar(it) }
         if (turns.isEmpty()) {
             Starters(state, Modifier.weight(1f).fillMaxWidth()) { actions.say(it, null, null, null) }
@@ -146,12 +143,10 @@ fun WorkspaceScreen(
 private fun Top(
     state: WorkspaceState,
     listening: Boolean,
-    eye: Dp,
     actions: WorkspaceActions,
     onSaved: () -> Unit,
     onNotes: () -> Unit,
 ) {
-    val size by animateDpAsState(eye, label = "eye")
     val boot = state.boot?.takeIf { it != Boot.AWAKE }
     val face = if (listening) Face.LISTENING else state.face
     var taps by remember { mutableIntStateOf(0) }
@@ -170,7 +165,7 @@ private fun Top(
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
-        Eye(state, face, Modifier.size(size)) { taps++ }
+        Eye(state, face, Modifier.size(EYE)) { taps++ }
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { Menu(actions, onSaved, onNotes) }
     }
 }

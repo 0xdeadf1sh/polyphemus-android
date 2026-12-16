@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import com.polyphemus.agent.AgentTools
 import com.polyphemus.agent.Boot
 import com.polyphemus.agent.Face
+import com.polyphemus.agent.Step
 import com.polyphemus.agent.Trouble
 import com.polyphemus.agent.chat.BlockKind
 import com.polyphemus.core.design.EyeMood
@@ -28,6 +29,41 @@ internal fun toolLabel(tool: String): String = when (tool) {
     AgentTools.NOTE -> stringResource(R.string.ws_tool_note)
     AgentTools.DRAFT -> stringResource(R.string.ws_tool_draft)
     else -> stringResource(R.string.ws_tool_unknown)
+}
+
+/** A tool call that is over: what it did, or that it failed or was stopped. */
+@Composable
+internal fun usedLabel(s: Step.Used): String {
+    val ms = s.ms
+    return when {
+        s.result == null -> stringResource(R.string.ws_used_stopped, toolLabel(s.tool))
+        s.failed -> stringResource(R.string.ws_used_failed, toolLabel(s.tool))
+        else -> doneLabel(s.tool)
+    }.let { if (ms == null) it else stringResource(R.string.ws_used_time, it, took(ms)) }
+}
+
+@Composable
+private fun doneLabel(tool: String): String = when (tool) {
+    AgentTools.SQL -> stringResource(R.string.ws_did_sql)
+    AgentTools.RUN, AgentTools.ESTIMATE -> stringResource(R.string.ws_did_run)
+    AgentTools.REPLAY -> stringResource(R.string.ws_did_replay)
+    AgentTools.COMPARE -> stringResource(R.string.ws_did_compare)
+    AgentTools.PLOT, AgentTools.CHART, AgentTools.DIAGRAM -> stringResource(R.string.ws_did_plot)
+    AgentTools.REPORT -> stringResource(R.string.ws_did_report)
+    AgentTools.FORECAST -> stringResource(R.string.ws_did_forecast)
+    AgentTools.DOSE -> stringResource(R.string.ws_did_dose)
+    AgentTools.LOOK -> stringResource(R.string.ws_did_look)
+    AgentTools.NOTE -> stringResource(R.string.ws_did_note)
+    AgentTools.DRAFT -> stringResource(R.string.ws_did_draft)
+    else -> stringResource(R.string.ws_tool_unknown)
+}
+
+@Composable
+internal fun took(ms: Long): String = when {
+    ms < 100 -> stringResource(R.string.ws_seconds, "<${"%.1f".format(0.1)}")
+    ms < 10_000 -> stringResource(R.string.ws_seconds, "%.1f".format(ms / 1_000.0))
+    ms < 60_000 -> stringResource(R.string.ws_seconds, "${ms / 1_000}")
+    else -> stringResource(R.string.ws_minutes, (ms / 60_000).toInt(), (ms / 1_000 % 60).toInt())
 }
 
 @StringRes
