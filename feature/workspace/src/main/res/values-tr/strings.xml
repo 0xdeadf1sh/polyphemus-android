@@ -15,10 +15,22 @@
     <string name="ws_cancel">İptal</string>
     <string name="ws_save">Kaydet</string>
     <string name="ws_close">Kapat</string>
-    <plurals name="ws_cards">
-        <item quantity="one">%1$d kart</item>
-        <item quantity="other">%1$d kart</item>
-    </plurals>
+    <string name="ws_menu">Daha fazla</string>
+    <string name="ws_stats">İstatistik</string>
+    <string name="ws_saved">Kaydedilenler</string>
+    <string name="ws_save_reply">Yanıtı kaydet</string>
+    <string name="ws_unsave">Kaydedilenlerden çıkar</string>
+    <string name="ws_setup_title">Sunucu kurun</string>
+    <string name="ws_setup_body">Polyphemus için bir llama.cpp sunucusu ve bir model gerekir.</string>
+
+    <string name="ws_ask">Sor</string>
+    <string name="ws_thinking">Düşünüyor</string>
+    <string name="ws_start_today">Bugün ne göze çarpıyor?</string>
+    <string name="ws_start_glucose">Bugünkü glukozumu göster</string>
+    <string name="ws_start_forecast">Glukozum nereye gidiyor?</string>
+    <string name="ws_start_sleep">Bu hafta nasıl uyudum?</string>
+    <string name="ws_low_now">Şu an düşük</string>
+    <string name="ws_low_at">%1$s için düşük öngörülüyor</string>
 
     <string name="ws_eye">Polyphemus, %1$s</string>
     <string name="ws_face_neutral">sakin</string>
@@ -41,7 +53,6 @@
 
     <string name="ws_boot_connecting">Bağlanıyor</string>
     <string name="ws_boot_gathering">Verileriniz toplanıyor</string>
-    <string name="ws_boot_reading">Uyanıyor</string>
 
     <string name="ws_trouble_no_server">Model seçilmedi</string>
     <string name="ws_trouble_off">Uzak modeller kapalı</string>
@@ -55,19 +66,6 @@
     <string name="ws_privacy">Gizlilik</string>
     <string name="ws_retry">Yeniden dene</string>
 
-    <string name="ws_data_bg">Glukoz</string>
-    <string name="ws_data_meal">Öğünler</string>
-    <string name="ws_data_insulin">İnsülin</string>
-    <string name="ws_data_exercise">Egzersiz</string>
-    <string name="ws_data_steps">Adımlar</string>
-    <string name="ws_data_weight">Kilo</string>
-    <string name="ws_data_bp">Tansiyon</string>
-    <string name="ws_data_sleep">Uyku</string>
-    <string name="ws_data_reading">Ölçümler</string>
-    <string name="ws_data_medication">İlaçlar</string>
-    <string name="ws_data_photo">Fotoğraflar</string>
-    <string name="ws_data_report">Raporlar</string>
-
     <string name="ws_tool_sql">Bakıyor</string>
     <string name="ws_tool_run">Hesaplıyor</string>
     <string name="ws_tool_plot">Çiziyor</string>
@@ -80,25 +78,14 @@
 
     <string name="ws_hold_to_talk">Konuşmak için basılı tutun</string>
     <string name="ws_camera">Bir şey göster</string>
-    <string name="ws_type">Yaz</string>
     <string name="ws_send">Gönder</string>
     <string name="ws_stop">Durdur</string>
-    <string name="ws_history">Geçmiş</string>
-    <string name="ws_history_empty">Henüz bir şey yok</string>
-    <string name="ws_centre">Göze dön</string>
-    <string name="ws_clear">Sabitlenmemiş kartları temizle</string>
     <string name="ws_about">Konu: %1$s</string>
     <string name="ws_new_photo">Yeni fotoğraf</string>
     <string name="ws_you_spoke">Konuştunuz</string>
-    <string name="ws_you_showed">Fotoğraf gösterdiniz</string>
-    <string name="ws_woke_up">Uyandı</string>
 
-    <string name="ws_keep">Kart olarak sakla</string>
-    <string name="ws_pin">Sabitle</string>
-    <string name="ws_unpin">Sabitlemeyi kaldır</string>
     <string name="ws_discard">At</string>
     <string name="ws_card_photo">Fotoğraf</string>
-    <string name="ws_card_finding">Bulgu</string>
     <string name="ws_card_dose">Bolus hesaplayıcı</string>
     <string name="ws_card_draft">Henüz kaydedilmedi</string>
     <string name="ws_card_note">Not</string>
@@ -116,9 +103,7 @@
 
     <string name="ws_remote">Sunucu: %1$s</string>
     <string name="ws_remote_plain">Sunucu: %1$s, şifresiz</string>
-    <string name="ws_no_model">Model yok</string>
     <string name="ws_rate">%1$s tok/s</string>
-    <string name="ws_first">ilk sözcük %1$s</string>
     <string name="ws_context_full">Bağlam yüzde %1$d dolu</string>
     <string name="ws_context_of">%1$d / %2$d token</string>
     <string name="ws_stats_context">Bağlam</string>

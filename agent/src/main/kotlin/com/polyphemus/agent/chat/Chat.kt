@@ -24,10 +24,14 @@ sealed interface Msg {
         val text: String,
         val media: List<MediaRef> = emptyList(),
         val atMs: Long = 0L,
-        /** Written by the app: the waking briefing, not something the user typed. */
+        /** Written by the app, not typed. Only workspaces from before 0.99.159 hold one. */
         val briefing: Boolean = false,
         override val off: Boolean = false,
-    ) : Msg
+        /** What the app adds for the model: the clock, notes, a predicted low. */
+        val context: String = "",
+    ) : Msg {
+        val sent: String get() = listOf(context, text).filter { it.isNotBlank() }.joinToString("\n")
+    }
 
     @Serializable
     @SerialName("assistant")

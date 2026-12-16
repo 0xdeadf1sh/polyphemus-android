@@ -143,6 +143,26 @@ class AgentLoopTest {
         assertNull(Face.of("thinking"))
     }
 
+    @Test fun aFaceItWasNotOfferedIsNeverPrinted() {
+        assertEquals(Face.WORRIED to "Your glucose climbed.", Face.split("[concerned] Your glucose climbed."))
+        assertEquals(Face.WORRIED to "Low.", Face.split("[slightly worried] Low."))
+        assertEquals(null to "Hello.", Face.split("[sparkly] Hello."))
+        assertEquals(null to "", Face.splitPartial("[slightly wor"))
+        assertEquals("a link is not a face", null to "[Sleep](x) is here", Face.split("[Sleep](x) is here"))
+        assertEquals(null to "See [note a] there.", Face.split("See [note a] there."))
+    }
+
+    @Test fun aPredictedLowGoesWithTheQuestion() = runTest {
+        val now = java.time.ZonedDateTime.parse("2026-12-16T20:40:00+01:00[Europe/Berlin]")
+        val context = Prompt.context(now, clock = false, notes = emptyList(), low = LowAlert(now.plusMinutes(95).toInstant().toEpochMilli()))
+        assertTrue(context, "2026-12-16 22:15, in 95 min" in context)
+        assertTrue("low now" in Prompt.context(now, false, emptyList(), LowAlert(null)))
+        assertEquals("", Prompt.context(now, false, emptyList(), null))
+        val ask = Msg.User("When should I check?", context = context)
+        assertEquals("$context\nWhen should I check?", ask.sent)
+        assertTrue(ContextPlanner.plan("s", emptyList(), listOf(ask), 4096).blocks.any { it.kind == BlockKind.BRIEFING && it.text == context })
+    }
+
     @Test fun toolsFollowTheSwitches() {
         val none = AgentTools.specs(emptySet(), images = true).map { it.name }
         assertFalse(AgentTools.DOSE in none || AgentTools.FORECAST in none || AgentTools.LOOK in none)

@@ -15,26 +15,6 @@ import com.polyphemus.core.design.EyeMood
 internal fun moodOf(f: Face): EyeMood = EyeMood.valueOf(f.name)
 
 @Composable
-internal fun tableLabel(table: String): String = tableName(table)?.let { stringResource(it) } ?: table
-
-@StringRes
-private fun tableName(table: String): Int? = when (table) {
-    "bg" -> R.string.ws_data_bg
-    "meal" -> R.string.ws_data_meal
-    "insulin" -> R.string.ws_data_insulin
-    "exercise" -> R.string.ws_data_exercise
-    "steps" -> R.string.ws_data_steps
-    "weight" -> R.string.ws_data_weight
-    "bp" -> R.string.ws_data_bp
-    "sleep" -> R.string.ws_data_sleep
-    "reading" -> R.string.ws_data_reading
-    "medication", "intake" -> R.string.ws_data_medication
-    "photo" -> R.string.ws_data_photo
-    "report" -> R.string.ws_data_report
-    else -> null
-}
-
-@Composable
 internal fun toolLabel(tool: String): String = when (tool) {
     AgentTools.SQL -> stringResource(R.string.ws_tool_sql)
     AgentTools.RUN -> stringResource(R.string.ws_tool_run)
@@ -50,15 +30,13 @@ internal fun toolLabel(tool: String): String = when (tool) {
 @StringRes
 internal fun bootLabel(b: Boot): Int = when (b) {
     Boot.CONNECTING -> R.string.ws_boot_connecting
-    Boot.GATHERING -> R.string.ws_boot_gathering
-    Boot.READING, Boot.AWAKE -> R.string.ws_boot_reading
+    Boot.GATHERING, Boot.AWAKE -> R.string.ws_boot_gathering
 }
 
-/** How much of the eye is assembled at each step; the lid opens with the first word. */
+/** How much of the eye is assembled at each step; the lid opens once it can be asked. */
 internal fun builtAt(b: Boot?): Float = when (b) {
     Boot.CONNECTING -> 0.3f
-    Boot.GATHERING -> 0.58f
-    Boot.READING -> 0.78f
+    Boot.GATHERING -> 0.7f
     Boot.AWAKE, null -> 1f
 }
 

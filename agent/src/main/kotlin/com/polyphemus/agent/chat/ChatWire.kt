@@ -46,7 +46,7 @@ internal object ChatWire {
         is Msg.User -> listOf(
             buildJsonObject {
                 put("role", "user")
-                put("content", content(m.text, m.media, bytes))
+                put("content", content(m.sent, m.media, bytes))
             },
         )
         is Msg.Assistant -> listOf(

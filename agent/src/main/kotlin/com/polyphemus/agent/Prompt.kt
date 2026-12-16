@@ -1,6 +1,8 @@
 package com.polyphemus.agent
 
 import com.polyphemus.agent.chat.ToolSpec
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -46,8 +48,8 @@ object Prompt {
             "Answer format: one face, then 1 to 3 short sentences.\n" +
                 "Example: [curious] Your average was 131 mg/dL. That is 9 lower than last week.\n" +
                 "Faces: ${Face.CHOSEN.joinToString(" ") { "[${it.tag}]" }}\n" +
-                "Use worried for lows and bad news, confused when something does not add up, " +
-                "pleased for good news, neutral for plain facts.",
+                "Use only these faces: worried for lows and bad news, confused when something does not add up, " +
+                "pleased for good news, neutral for plain facts. Plain text, no Markdown.",
             "Tables:\n${tables.joinToString("\n") { it.line }}\n" +
                 "ts is text, local time, 'YYYY-MM-DD HH:MM'. date(ts) is the day, strftime('%H', ts) the hour.\n" +
                 "Today: $today, $day. Yesterday: $yesterday.\n" +
@@ -57,17 +59,21 @@ object Prompt {
 
     private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
-    /** What the model wakes up to: what changed, and [notes] it wrote in earlier sessions. */
-    fun briefing(now: ZonedDateTime, facts: List<String>, notes: List<String>, openedFrom: String?): String =
+    /** Goes with a question, not in the prompt: the server's copy of the prompt stays valid. */
+    fun context(now: ZonedDateTime, clock: Boolean, notes: List<String>, low: LowAlert?): String =
         listOfNotNull(
-            "(You just woke up. The user opened your workspace and has not said anything yet.)",
-            "Now: ${now.format(STAMP)}",
-            openedFrom?.let { "They came from: $it" },
-            facts.takeIf { it.isNotEmpty() }?.joinToString("\n", "What is new:\n") { "- $it" },
+            "Now: ${now.format(STAMP)}".takeIf { clock || low != null },
             notes.takeIf { it.isNotEmpty() }?.joinToString("\n", "Your notes:\n") { "- $it" },
-            "Pick the most interesting thing here, check it with a tool, and tell them what you found.",
+            low?.let { alert(it, now) },
         ).joinToString("\n")
 
-    /** The clock, for a message sent well after the last one. */
-    fun timed(now: ZonedDateTime, text: String): String = "(It is ${now.format(STAMP)}.) $text"
+    private fun alert(low: LowAlert, now: ZonedDateTime): String {
+        val at = low.atMs?.let { Instant.ofEpochMilli(it).atZone(now.zone) }?.takeIf { it.isAfter(now) }
+            ?: return "The app's alert: glucose is low now. If they ask about glucose, say this first and never suggest waiting."
+        return "The app's alert: low glucose predicted at ${at.format(STAMP)}, in ${Duration.between(now, at).toMinutes()} min. " +
+            "Never suggest checking glucose later than that."
+    }
 }
+
+/** The app's own low-glucose status; null [atMs] means it is low already. */
+data class LowAlert(val atMs: Long?)

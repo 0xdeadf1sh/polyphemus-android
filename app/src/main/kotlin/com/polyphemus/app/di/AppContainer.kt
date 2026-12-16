@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.os.PowerManager
+import com.polyphemus.app.agent.lowAlert
 import com.polyphemus.app.notify.BgDirection
 import com.polyphemus.app.notify.GlanceReadings
 import com.polyphemus.app.notify.TREND_FIT_POINTS
@@ -1596,7 +1597,7 @@ class AppContainer(context: Context) {
 
     val nightscoutEnqueuer: NightscoutEnqueuer by lazy { NightscoutEnqueuer(repository) }
 
-    private val agentServers by lazy {
+    val agentServers by lazy {
         com.polyphemus.agent.AgentServers(repository::getKv, repository::putKv, tokenStore)
     }
 
@@ -1627,6 +1628,7 @@ class AppContainer(context: Context) {
             ports = { keep, note -> com.polyphemus.app.agent.ContainerPorts(this, appContext, keep, note) },
             scope = appScope,
             calculatorOffered = { settingsStore.diabeticMode.first() == true },
+            lowAlert = { lowAlert() },
         ).also { s ->
             // A switch, a server or its data groups changed: a reply under way stops at once.
             appScope.launch {
@@ -1643,8 +1645,8 @@ class AppContainer(context: Context) {
         }
     }
 
-    /** The page the eye was tapped on, in English for the briefing. */
-    @Volatile var workspaceOpenedFrom: String? = null
+    /** The next opening of Models lands on its servers. Taken once. */
+    @Volatile var modelsOnServers = false
 
     private var workspaceClose: Job? = null
 

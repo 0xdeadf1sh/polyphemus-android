@@ -99,9 +99,13 @@ fun ModelsScreen(
     onSyncEmbedders: () -> Unit = {},
     onUpdateEmbedder: (String) -> Unit = {},
     onCancelEmbedders: () -> Unit = {},
+    /** Null opens the tab the mode uses most. */
+    startTab: ModelsTab? = null,
 ) {
     val haptics = rememberPolyphemusHaptics()
-    var tab by rememberSaveable { mutableStateOf(if (diabetic) ModelsTab.FORECASTING else ModelsTab.FOUNDATION) }
+    var tab by rememberSaveable {
+        mutableStateOf(startTab ?: if (diabetic) ModelsTab.FORECASTING else ModelsTab.FOUNDATION)
+    }
     Column(Modifier.fillMaxSize()) {
         ScrollableTabRow(selectedTabIndex = tab.ordinal, containerColor = Color.Transparent, edgePadding = 16.dp) {
             ModelsTab.entries.forEach { t ->

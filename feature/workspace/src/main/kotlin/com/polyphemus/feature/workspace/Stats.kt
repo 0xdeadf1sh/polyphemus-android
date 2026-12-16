@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.PowerManager
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -55,49 +54,8 @@ import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
 
-/** The running model at a glance; a tap opens [StatsScreen]. */
 @Composable
-internal fun StatsStrip(state: WorkspaceState, modifier: Modifier, actions: WorkspaceActions) {
-    val cs = MaterialTheme.colorScheme
-    val s = state.stats
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth().clip(shape).background(cs.surface.copy(alpha = 0.92f))
-            .border(1.dp, if (state.plainHttp) cs.error.copy(alpha = 0.7f) else cs.outline.copy(alpha = 0.4f), shape),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                state.workspace?.name.orEmpty(),
-                style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = actions.openList) { Text(stringResource(R.string.ws_all)) }
-        }
-        Column(Modifier.hapticClickable(HapticEvent.Tap, onClick = actions.openStats).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) {
-            ContextBar(s, Modifier.fillMaxWidth().height(8.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    if (s.contextSize > 0) "${short(s.used)} / ${short(s.contextSize)}" else stringResource(R.string.ws_no_model),
-                    style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant,
-                )
-                s.last?.let {
-                    Text(stringResource(R.string.ws_rate, rate(it.generatedPerSecond)), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                    Text(stringResource(R.string.ws_first, seconds(it.firstTokenMs)), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                }
-                if (state.serverName.isNotEmpty()) {
-                    // Always on show: what is said here leaves the phone.
-                    Text(
-                        stringResource(if (state.plainHttp) R.string.ws_remote_plain else R.string.ws_remote, state.serverName),
-                        style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        color = if (state.plainHttp) cs.error else cs.primary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ContextBar(s: AgentStats, modifier: Modifier) {
+private fun ContextBar(s: AgentStats, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val shares = s.shares()
     val colors = BlockKind.entries.associateWith { blockColor(it) }
@@ -320,6 +278,5 @@ private fun memoryMb(): Long = runCatching {
 private fun thermal(c: Context): Float? =
     c.getSystemService(PowerManager::class.java).getThermalHeadroom(0).takeIf { it.isFinite() && it > 0f }
 
-internal fun short(n: Int): String = if (n >= 10_000) "${n / 1_000}k" else if (n >= 1_000) "%.1fk".format(Locale.ROOT, n / 1_000.0) else "$n"
 private fun rate(v: Double): String = if (v >= 100) "%.0f".format(Locale.ROOT, v) else "%.1f".format(Locale.ROOT, v)
 private fun seconds(ms: Long): String = if (ms < 1_000) "$ms ms" else "%.1f s".format(Locale.ROOT, ms / 1_000.0)

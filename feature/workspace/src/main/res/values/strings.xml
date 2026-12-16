@@ -15,10 +15,22 @@
     <string name="ws_cancel">Cancel</string>
     <string name="ws_save">Save</string>
     <string name="ws_close">Close</string>
-    <plurals name="ws_cards">
-        <item quantity="one">%1$d card</item>
-        <item quantity="other">%1$d cards</item>
-    </plurals>
+    <string name="ws_menu">More</string>
+    <string name="ws_stats">Stats</string>
+    <string name="ws_saved">Saved</string>
+    <string name="ws_save_reply">Save reply</string>
+    <string name="ws_unsave">Remove from saved</string>
+    <string name="ws_setup_title">Set up a server</string>
+    <string name="ws_setup_body">Polyphemus needs a llama.cpp server and a model.</string>
+
+    <string name="ws_ask">Ask</string>
+    <string name="ws_thinking">Thinking</string>
+    <string name="ws_start_today">What stands out today?</string>
+    <string name="ws_start_glucose">Show my glucose today</string>
+    <string name="ws_start_forecast">Where is my glucose heading?</string>
+    <string name="ws_start_sleep">How did I sleep this week?</string>
+    <string name="ws_low_now">Low now</string>
+    <string name="ws_low_at">Low predicted at %1$s</string>
 
     <string name="ws_eye">Polyphemus, %1$s</string>
     <string name="ws_face_neutral">calm</string>
@@ -41,7 +53,6 @@
 
     <string name="ws_boot_connecting">Connecting</string>
     <string name="ws_boot_gathering">Gathering your data</string>
-    <string name="ws_boot_reading">Waking up</string>
 
     <string name="ws_trouble_no_server">No model chosen</string>
     <string name="ws_trouble_off">Remote models are off</string>
@@ -55,19 +66,6 @@
     <string name="ws_privacy">Privacy</string>
     <string name="ws_retry">Retry</string>
 
-    <string name="ws_data_bg">Glucose</string>
-    <string name="ws_data_meal">Meals</string>
-    <string name="ws_data_insulin">Insulin</string>
-    <string name="ws_data_exercise">Exercise</string>
-    <string name="ws_data_steps">Steps</string>
-    <string name="ws_data_weight">Weight</string>
-    <string name="ws_data_bp">Blood pressure</string>
-    <string name="ws_data_sleep">Sleep</string>
-    <string name="ws_data_reading">Readings</string>
-    <string name="ws_data_medication">Medication</string>
-    <string name="ws_data_photo">Photos</string>
-    <string name="ws_data_report">Reports</string>
-
     <string name="ws_tool_sql">Looking it up</string>
     <string name="ws_tool_run">Working it out</string>
     <string name="ws_tool_plot">Drawing</string>
@@ -80,25 +78,14 @@
 
     <string name="ws_hold_to_talk">Hold to talk</string>
     <string name="ws_camera">Show it something</string>
-    <string name="ws_type">Type</string>
     <string name="ws_send">Send</string>
     <string name="ws_stop">Stop</string>
-    <string name="ws_history">History</string>
-    <string name="ws_history_empty">Nothing yet</string>
-    <string name="ws_centre">Back to the eye</string>
-    <string name="ws_clear">Clear unpinned cards</string>
     <string name="ws_about">About: %1$s</string>
     <string name="ws_new_photo">New photo</string>
     <string name="ws_you_spoke">You spoke</string>
-    <string name="ws_you_showed">You showed a photo</string>
-    <string name="ws_woke_up">Woke up</string>
 
-    <string name="ws_keep">Keep as card</string>
-    <string name="ws_pin">Pin</string>
-    <string name="ws_unpin">Unpin</string>
     <string name="ws_discard">Discard</string>
     <string name="ws_card_photo">Photo</string>
-    <string name="ws_card_finding">Finding</string>
     <string name="ws_card_dose">Bolus calculator</string>
     <string name="ws_card_draft">Not saved yet</string>
     <string name="ws_card_note">Note</string>
@@ -116,9 +103,7 @@
 
     <string name="ws_remote">On %1$s</string>
     <string name="ws_remote_plain">On %1$s, not encrypted</string>
-    <string name="ws_no_model">No model</string>
     <string name="ws_rate">%1$s tok/s</string>
-    <string name="ws_first">first word %1$s</string>
     <string name="ws_context_full">Context %1$d percent full</string>
     <string name="ws_context_of">%1$d of %2$d tokens</string>
     <string name="ws_stats_context">Context</string>

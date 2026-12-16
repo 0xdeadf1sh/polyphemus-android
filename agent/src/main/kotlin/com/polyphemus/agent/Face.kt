@@ -11,15 +11,37 @@ enum class Face {
         val CHOSEN: List<Face> =
             listOf(NEUTRAL, CURIOUS, CONFUSED, SKEPTICAL, SURPRISED, WORRIED, PLEASED, EXCITED, AMUSED, APOLOGETIC, DETERMINED)
 
-        private val TAG = Regex("""\[\s*([A-Za-z]+)\s*]""")
-        private val HALF_TAG = Regex("""\[\s*[A-Za-z]*$""")
+        /** Words models use instead of the ones they were given. */
+        private val NEAR: Map<String, Face> = mapOf(
+            NEUTRAL to "calm factual informative plain relaxed",
+            CURIOUS to "interested intrigued inquisitive thoughtful pensive attentive",
+            CONFUSED to "puzzled unsure uncertain perplexed baffled",
+            SKEPTICAL to "sceptical doubtful suspicious dubious",
+            SURPRISED to "shocked astonished amazed startled",
+            WORRIED to "concerned concern worry anxious alarmed nervous serious cautious sad urgent afraid scared",
+            PLEASED to "happy glad satisfied proud content relieved positive encouraging supportive warm reassuring smiling",
+            EXCITED to "thrilled enthusiastic delighted joyful",
+            AMUSED to "playful laughing joking cheeky",
+            APOLOGETIC to "sorry regretful embarrassed sympathetic empathetic",
+            DETERMINED to "focused confident resolute firm",
+        ).flatMap { (face, words) -> words.split(' ').map { it to face } }.toMap()
+
+        private const val WORDS = """[A-Za-z]+(?:[ ,/-]+[A-Za-z]+){0,2}"""
+        private val TAG = Regex("""\[\s*($WORDS)\s*]""")
+
+        /** A reply starts with its face, so a bracket there is one even if the word is unknown. */
+        private val LEADING = Regex("""^\s*\[\s*$WORDS\s*](?!\()""")
+        private val HALF_TAG = Regex("""\[[A-Za-z ,/-]{0,40}$""")
 
         fun of(word: String): Face? = CHOSEN.firstOrNull { it.tag == word.lowercase() }
 
-        /** The first known face in [text], and the text without any of them. */
+        private fun near(words: String): Face? =
+            words.lowercase().split(' ', ',', '/', '-').firstNotNullOfOrNull { of(it) ?: NEAR[it] }
+
+        /** The first face in [text], and the text without any of them. */
         fun split(text: String): Pair<Face?, String> {
-            val face = TAG.findAll(text).firstNotNullOfOrNull { of(it.groupValues[1]) }
-            val clean = TAG.replace(text) { if (of(it.groupValues[1]) != null) "" else it.value }
+            val face = TAG.findAll(text).firstNotNullOfOrNull { near(it.groupValues[1]) }
+            val clean = TAG.replace(LEADING.replace(text, "")) { if (near(it.groupValues[1]) != null) "" else it.value }
             return face to clean.lines().joinToString("\n") { it.trim() }.trim()
         }
 

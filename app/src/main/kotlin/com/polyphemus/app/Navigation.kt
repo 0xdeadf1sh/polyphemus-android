@@ -142,6 +142,8 @@ import com.polyphemus.app.agent.WORKSPACE_STATS_ROUTE
 import com.polyphemus.app.agent.WorkspaceListRoute
 import com.polyphemus.app.agent.WorkspaceRoute
 import com.polyphemus.app.agent.WorkspaceStatsRoute
+import com.polyphemus.app.agent.workspaceBlock
+import com.polyphemus.feature.workspace.WorkspaceBlockedDialog
 import com.polyphemus.app.backup.BackupRoute
 import com.polyphemus.app.backup.ExportRoute
 import com.polyphemus.feature.settings.NightscoutSettingsScreen
@@ -827,6 +829,8 @@ private fun Breadcrumb(navController: NavHostController, container: AppContainer
         foodId = backStackEntry?.arguments?.getString("foodId")?.toLongOrNull(),
     )
     CloseWorkspaceWhenLeft(container, route)
+    val scope = rememberCoroutineScope()
+    var blocked by remember { mutableStateOf<com.polyphemus.agent.Trouble?>(null) }
     val crumbs = remember(route, modelId, editLabel) { crumbsFor(route, modelId, editLabel) }
     val crumbLabels = crumbs.map { it.label.text() }
     val cs = MaterialTheme.colorScheme
@@ -909,20 +913,37 @@ private fun Breadcrumb(navController: NavHostController, container: AppContainer
                 )
             }
         }
-        // Centred on the bar, not on what the trail leaves: it yields rather than drift.
-        if (trailWidth <= maxWidth / 2 - EYE_SIZE / 2 - CRUMB_GAP) {
+        // Centred on the bar, it yields to a long trail, and to the workspace's own eye.
+        if (route != WORKSPACE_ROUTE && trailWidth <= maxWidth / 2 - EYE_SIZE / 2 - CRUMB_GAP) {
             val open = stringResource(R.string.app_open_workspace)
             Box(
                 Modifier.align(Alignment.Center).size(EYE_TOUCH).clip(CircleShape)
                     .hapticClickable(HapticEvent.NavSwitch, onClickLabel = open) {
                         if (route?.startsWith(WORKSPACE_ROUTE) != true) {
-                            container.workspaceOpenedFrom = route?.substringBefore("/{")?.replace('/', ' ')
-                            navController.navigate(WORKSPACE_ROUTE) { launchSingleTop = true }
+                            scope.launch {
+                                blocked = container.workspaceBlock()
+                                if (blocked == null) navController.navigate(WORKSPACE_ROUTE) { launchSingleTop = true }
+                            }
                         }
                     },
                 contentAlignment = Alignment.Center,
             ) { PolyphemusEye(EYE_SIZE, distressed = status is GlyStatus.Void) }
         }
+    }
+    blocked?.let { why ->
+        WorkspaceBlockedDialog(
+            why,
+            onServers = {
+                blocked = null
+                container.modelsOnServers = true
+                navController.navigate("models")
+            },
+            onPrivacy = {
+                blocked = null
+                navController.navigate("settings/privacy") { launchSingleTop = true }
+            },
+            onDismiss = { blocked = null },
+        )
     }
 }
 
@@ -1974,7 +1995,9 @@ private fun PolyphemusNavHost(
             val agentRemote by container.settingsStore.agentRemote.collectAsState(false)
             val offline by container.settingsStore.offline.collectAsState(false)
             LaunchedEffect(Unit) { agent.load() }
+            val onServers = remember { container.modelsOnServers.also { container.modelsOnServers = false } }
             ModelsScreen(
+                startTab = com.polyphemus.feature.models.ModelsTab.FOUNDATION.takeIf { onServers },
                 state = inference,
                 diabetic = isDiabetic,
                 agent = agentState,

@@ -66,8 +66,9 @@ object ContextPlanner {
     private fun cost(all: List<IndexedValue<Msg>>): Int = all.sumOf { (i, m) -> blocks(i, m).sumOf(Block::tokens) }
 
     private fun blocks(i: Int, m: Msg): List<Block> = when (m) {
-        is Msg.User -> media(i, m.media) + Block(
-            if (m.briefing) BlockKind.BRIEFING else BlockKind.CHAT, i, tokens(m.text) + 5, if (m.briefing) "Briefing" else "You", m.text,
+        is Msg.User -> media(i, m.media) + listOfNotNull(
+            m.context.takeIf { it.isNotBlank() }?.let { Block(BlockKind.BRIEFING, i, tokens(it), "Briefing", it) },
+            Block(if (m.briefing) BlockKind.BRIEFING else BlockKind.CHAT, i, tokens(m.text) + 5, if (m.briefing) "Briefing" else "You", m.text),
         )
         is Msg.Assistant -> {
             val text = listOf(m.text, m.calls.joinToString("\n") { "${it.name} ${it.arguments}" }).filter { it.isNotBlank() }.joinToString("\n")

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -26,7 +25,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,16 +36,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.polyphemus.agent.WorkspaceState
@@ -56,83 +54,77 @@ import com.polyphemus.core.design.hapticClickable
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import kotlinx.coroutines.launch
 
-/** Hold the microphone, show it something, or type. Typing stays folded until asked for. */
+private val BUTTON = 52.dp
+
+/** The box to ask in. The camera and the microphone show only for a model that takes them. */
 @Composable
 internal fun Dock(
     state: WorkspaceState,
+    text: String,
+    onText: (String) -> Unit,
     subject: Subject?,
     onDropSubject: () -> Unit,
     onSay: (text: String, clip: ByteArray?) -> Unit,
     onStop: () -> Unit,
     onCamera: () -> Unit,
-    onHistory: () -> Unit,
-    onCentre: () -> Unit,
-    onClear: () -> Unit,
     onListening: (Boolean) -> Unit,
-    canClear: Boolean,
-    moved: Boolean,
 ) {
-    var typing by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    val ready = state.workspace != null && !state.busy && state.trouble == null && state.boot?.let { it.ordinal >= 3 } != false
+    val focus = LocalFocusManager.current
+    val ready = state.ready
+    val something = text.isNotBlank() || subject != null
     fun send() {
-        if (text.isBlank() && subject == null) return
+        if (!ready || !something) return
         onSay(text.trim(), null)
-        text = ""
-        typing = false
+        focus.clearFocus()
     }
-    LaunchedEffect(typing) { if (typing) runCatching { focus.requestFocus() } }
-    Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         subject?.let {
             InputChip(selected = true, onClick = onDropSubject, label = { Text(stringResource(R.string.ws_about, it.label)) }, trailingIcon = { Text("✕") })
         }
-        if (typing) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    text, { text = it },
-                    modifier = Modifier.weight(1f).focusRequester(focus),
-                    maxLines = 4,
-                    shape = RoundedCornerShape(24.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (ready) send() }),
-                )
-                Round(Glyphs.Send, stringResource(R.string.ws_send), 48.dp, enabled = ready && (text.isNotBlank() || subject != null)) { send() }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Round(Glyphs.History, stringResource(R.string.ws_history), 44.dp) { onHistory() }
-            Round(Glyphs.Camera, stringResource(R.string.ws_camera), 48.dp, enabled = ready && state.images) { onCamera() }
-            if (state.busy) {
-                Round(Glyphs.Stop, stringResource(R.string.ws_stop), 72.dp, strong = true) { onStop() }
-            } else {
-                MicButton(enabled = ready && state.audio, onListening = onListening) { clip -> onSay("", clip) }
-            }
-            Round(Glyphs.Keyboard, stringResource(R.string.ws_type), 48.dp, enabled = ready || typing) { typing = !typing }
-            if (moved || !canClear) {
-                Round(Glyphs.Centre, stringResource(R.string.ws_centre), 44.dp, enabled = moved) { onCentre() }
-            } else {
-                Round(Glyphs.Broom, stringResource(R.string.ws_clear), 44.dp) { onClear() }
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.images) Round(Glyphs.Camera, stringResource(R.string.ws_camera), enabled = ready) { onCamera() }
+            OutlinedTextField(
+                text, onText,
+                modifier = Modifier.weight(1f),
+                placeholder = { Text(stringResource(R.string.ws_ask)) },
+                maxLines = 4,
+                shape = RoundedCornerShape(26.dp),
+                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { send() }),
+            )
+            when {
+                state.busy -> Round(Glyphs.Stop, stringResource(R.string.ws_stop), strong = true) { onStop() }
+                state.audio && text.isBlank() -> MicButton(enabled = ready, onListening = onListening) { clip -> onSay("", clip) }
+                else -> Round(Glyphs.Send, stringResource(R.string.ws_send), enabled = ready && something, strong = true) { send() }
             }
         }
     }
 }
 
+/** A bare icon with a full-size touch area. */
 @Composable
-private fun Round(icon: ImageVector, label: String, size: Dp, enabled: Boolean = true, strong: Boolean = false, onClick: () -> Unit) {
+internal fun GlyphButton(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onClick: () -> Unit,
+) = Box(
+    modifier.size(44.dp).clip(CircleShape).hapticClickable(HapticEvent.Tap, onClickLabel = label, onClick = onClick),
+    contentAlignment = Alignment.Center,
+) { Icon(icon, label, Modifier.size(22.dp), tint = tint) }
+
+@Composable
+private fun Round(icon: ImageVector, label: String, enabled: Boolean = true, strong: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val tint = if (strong) cs.onPrimary else cs.onSurface
+    val filled = strong && enabled
     Box(
-        Modifier.size(size).clip(CircleShape)
-            .background(if (strong) cs.primary else cs.surface.copy(alpha = 0.92f))
+        Modifier.padding(bottom = 2.dp).size(BUTTON).clip(CircleShape)
+            .background(if (filled) cs.primary else cs.surface)
             .border(1.dp, cs.outline.copy(alpha = if (enabled) 0.6f else 0.25f), CircleShape)
             .hapticClickable(HapticEvent.Tap, enabled = enabled, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(size * 0.46f), tint = tint.copy(alpha = if (enabled) 1f else 0.3f)) }
+    ) { Icon(icon, label, Modifier.size(24.dp), tint = (if (filled) cs.onPrimary else cs.onSurface).copy(alpha = if (enabled) 1f else 0.3f)) }
 }
 
 /** Records only while a finger is on it; sliding off or a call from the system discards it. */
@@ -151,7 +143,7 @@ private fun MicButton(enabled: Boolean, onListening: (Boolean) -> Unit, onClip: 
     val cs = MaterialTheme.colorScheme
     val label = stringResource(R.string.ws_hold_to_talk)
     Box(
-        Modifier.size(72.dp).scale(if (held) 1.08f + 0.3f * level else 1f).clip(CircleShape)
+        Modifier.padding(bottom = 2.dp).size(BUTTON).scale(if (held) 1.12f + 0.3f * level else 1f).clip(CircleShape)
             .background(if (held) cs.error else if (enabled) cs.primary else cs.surface)
             .border(1.dp, cs.outline.copy(alpha = if (enabled) 0.6f else 0.25f), CircleShape)
             .semantics { contentDescription = label }
@@ -180,6 +172,6 @@ private fun MicButton(enabled: Boolean, onListening: (Boolean) -> Unit, onClip: 
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (held) cs.onError else if (enabled) cs.onPrimary else cs.onSurface.copy(alpha = 0.3f)
-        Icon(Glyphs.Mic, null, Modifier.size(32.dp), tint = tint)
+        Icon(Glyphs.Mic, null, Modifier.size(24.dp), tint = tint)
     }
 }

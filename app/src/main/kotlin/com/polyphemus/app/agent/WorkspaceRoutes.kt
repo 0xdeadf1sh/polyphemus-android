@@ -5,11 +5,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.polyphemus.agent.Card
+import com.polyphemus.agent.LowAlert
 import com.polyphemus.agent.Workspace
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.analyze.store.CaptureStore
@@ -27,6 +29,7 @@ import com.polyphemus.feature.workspace.WorkspaceScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -37,6 +40,8 @@ import timber.log.Timber
 const val WORKSPACE_ROUTE = "workspace"
 const val WORKSPACE_LIST_ROUTE = "workspace/list"
 const val WORKSPACE_STATS_ROUTE = "workspace/stats"
+
+private const val LOW_TICK_MS = 5_000L
 
 /** The workspace last used, or a new one. [go] navigates. */
 @Composable
@@ -54,7 +59,7 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
         val name = context.getString(com.polyphemus.feature.workspace.R.string.ws_default_name, 1)
         val opened = attempt("open") {
             val store = container.workspaceStore.also { it.load() }
-            session.open(store.items.value?.firstOrNull()?.id ?: store.create(name).id, container.workspaceOpenedFrom)
+            session.open(store.items.value?.firstOrNull()?.id ?: store.create(name).id)
         }
         if (opened == null) session.cannotOpen()
     }
@@ -70,13 +75,10 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             say = { text, subject, clip, photo -> session.say(words(text, subject), attachments(subject, clip, photo)) },
             stop = session::stop,
             retry = session::retry,
-            move = { id, x, y -> session.card(id) { it.copy(x = x, y = y) } },
-            pin = { id -> session.card(id) { it.copy(pinned = !it.pinned) } },
-            discard = { id -> session.edit { w -> w.copy(cards = w.cards.filter { it.id != id }) } },
-            clearUnpinned = { session.edit { w -> w.copy(cards = w.cards.filter { it.pinned }) } },
-            keep = session::place,
+            discard = session::discard,
+            save = { text, from -> session.place(Card.Finding(text), from) },
             openStats = { go(WORKSPACE_STATS_ROUTE) },
-            openServers = { go("models") },
+            openServers = { container.modelsOnServers = true; go("models") },
             openList = { go(WORKSPACE_LIST_ROUTE) },
             openPrivacy = { go("settings/privacy") },
             card = CardActions(
@@ -94,7 +96,13 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             ),
         )
     }
-    WorkspaceScreen(state, actions) { onDone ->
+    val low by produceState<LowAlert?>(null) {
+        while (true) {
+            value = container.lowAlert()
+            delay(LOW_TICK_MS)
+        }
+    }
+    WorkspaceScreen(state, low, actions) { onDone ->
         val scope = rememberCoroutineScope()
         AnalyzeCamera(
             front = false, square = false,
@@ -113,7 +121,7 @@ fun WorkspaceListRoute(container: AppContainer, openWorkspace: () -> Unit) {
     val scope = container.appScope
     LaunchedEffect(Unit) { attempt("list") { store.load() } }
     fun show(id: String) {
-        container.workspaceSession.open(id, null)
+        container.workspaceSession.open(id)
         openWorkspace()
     }
     val session = container.workspaceSession

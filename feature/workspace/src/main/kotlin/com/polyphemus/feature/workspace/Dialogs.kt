@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -46,9 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.polyphemus.agent.Card
-import com.polyphemus.agent.Face
 import com.polyphemus.agent.Placed
-import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.Trouble
+import com.polyphemus.agent.words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,7 +60,7 @@ import java.time.format.DateTimeFormatter
 
 /** A card at full width. Part of a chart or a photo can be marked and asked about. */
 @Composable
-internal fun CardDialog(c: Placed, actions: CardActions, onSaved: () -> Unit, onDismiss: () -> Unit, onAsk: (Subject) -> Unit) {
+internal fun CardDialog(c: Placed, actions: CardActions, onDismiss: () -> Unit, onAsk: (Subject) -> Unit) {
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -70,7 +71,7 @@ internal fun CardDialog(c: Placed, actions: CardActions, onSaved: () -> Unit, on
                 when (val card = c.card) {
                     is Card.Chart -> MarkChart(card, onAsk)
                     is Card.Image -> MarkPhoto(card, actions, onAsk)
-                    else -> Box(Modifier.fillMaxWidth().heightIn(max = 360.dp)) { CardBody(card, actions, onSaved) }
+                    else -> Unit
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.ws_close)) }
             }
@@ -159,67 +160,46 @@ private fun crop(jpeg: ByteArray, m: Rect): ByteArray? = runCatching {
     ByteArrayOutputStream().also { part.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
 }.getOrNull()
 
-private class Turn(val question: String, val spoken: Boolean, val pictured: Boolean, val answer: String, val tools: List<String>)
-
-private fun turns(all: List<Msg>): List<Turn> {
-    val out = ArrayList<Turn>()
-    var ask: Msg.User? = null
-    var tools = ArrayList<String>()
-    for (m in all) when (m) {
-        is Msg.User -> { ask = m; tools = ArrayList() }
-        is Msg.Tool -> tools += m.name
-        is Msg.Assistant -> if (m.calls.isEmpty()) {
-            val q = ask
-            val words = if (q == null || q.briefing) "" else q.text.replace(CLOCK, "")
-            out += Turn(
-                words, q?.media?.any { it.mime.startsWith("audio") } == true, q?.media?.any { it.mime.startsWith("image") } == true,
-                Face.split(m.text).second, tools,
-            )
-        }
-    }
-    return out
-}
-
-/** The clock the app puts before a message sent after a pause. */
-private val CLOCK = Regex("""^\(It is [0-9: -]+\.\) """)
-
-/** Every turn of the workspace, newest first; one can be kept on the canvas. */
+/** Replies the user saved in this workspace. */
 @Composable
-internal fun HistoryDialog(messages: List<Msg>, onKeep: (text: String, from: String) -> Unit, onDismiss: () -> Unit) {
-    val all = remember(messages) { turns(messages).asReversed() }
+internal fun SavedDialog(saved: List<Placed>, onRemove: (String) -> Unit, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Dialog(onDismiss, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(16.dp)) {
-                Text(stringResource(R.string.ws_history), style = MaterialTheme.typography.titleMedium)
-                if (all.isEmpty()) Text(stringResource(R.string.ws_history_empty), color = cs.onSurfaceVariant)
+                Text(stringResource(R.string.ws_saved), style = MaterialTheme.typography.titleMedium)
+                if (saved.isEmpty()) Text(stringResource(R.string.ws_list_empty), color = cs.onSurfaceVariant)
                 LazyColumn(Modifier.heightIn(max = 520.dp)) {
-                    itemsIndexed(all) { i, t ->
-                        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val asked = listOfNotNull(
-                                stringResource(R.string.ws_you_spoke).takeIf { t.spoken },
-                                stringResource(R.string.ws_you_showed).takeIf { t.pictured },
-                                t.question.takeIf { it.isNotBlank() },
-                            ).joinToString(" | ").ifEmpty { stringResource(R.string.ws_woke_up) }
-                            Text(asked, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                            Text(t.answer, style = MaterialTheme.typography.bodyMedium)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    t.tools.map { toolLabel(it) }.joinToString(" > "),
-                                    style = MaterialTheme.typography.labelSmall, color = cs.primary, modifier = Modifier.weight(1f),
-                                )
-                                if (t.answer.isNotBlank()) {
-                                    TextButton(onClick = { onKeep(t.answer, t.question) }) { Text(stringResource(R.string.ws_keep)) }
-                                }
+                    itemsIndexed(saved, key = { _, c -> c.id }) { i, c ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (c.from.isNotBlank()) Text(c.from, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                                (c.card as? Card.Finding)?.let { Text(it.words, style = MaterialTheme.typography.bodyMedium) }
                             }
+                            GlyphButton(Glyphs.Close, stringResource(R.string.ws_unsave)) { onRemove(c.id) }
                         }
-                        if (i < all.lastIndex) HorizontalDivider()
+                        if (i < saved.lastIndex) HorizontalDivider()
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.ws_close)) }
             }
         }
     }
+}
+
+/** Shown instead of the workspace while it cannot reach a model. */
+@Composable
+fun WorkspaceBlockedDialog(why: Trouble, onServers: () -> Unit, onPrivacy: () -> Unit, onDismiss: () -> Unit) {
+    val setup = why == Trouble.NO_SERVER
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (setup) R.string.ws_setup_title else troubleLabel(why))) },
+        text = if (setup) ({ Text(stringResource(R.string.ws_setup_body)) }) else null,
+        confirmButton = {
+            Button(onClick = if (setup) onServers else onPrivacy) { Text(stringResource(if (setup) R.string.ws_servers else R.string.ws_privacy)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ws_cancel)) } },
+    )
 }
 
 @Composable

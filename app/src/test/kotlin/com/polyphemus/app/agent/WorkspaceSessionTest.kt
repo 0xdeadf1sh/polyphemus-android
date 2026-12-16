@@ -7,9 +7,11 @@ import com.polyphemus.agent.Boot
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.DataGroup
 import com.polyphemus.agent.LlamaClient
+import com.polyphemus.agent.LowAlert
 import com.polyphemus.agent.ServerDraft
 import com.polyphemus.agent.Trouble
 import com.polyphemus.agent.WorkspaceState
+import com.polyphemus.agent.turns
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.sandbox.RecordTable
@@ -76,6 +78,7 @@ class WorkspaceSessionTest {
         override suspend fun addNote(text: String) = Unit
         override fun nowMs() = 0L
     }
+    @Volatile private var low: LowAlert? = null
     private lateinit var store: WorkspaceStore
     private lateinit var session: WorkspaceSession
 
@@ -100,7 +103,7 @@ class WorkspaceSessionTest {
         val client = LlamaClient({ kv[AgentKeys.REMOTE] == "1" }, { false }, servers::apiKey)
         session = WorkspaceSession(
             store, servers, client, sandbox, { _, _ -> RecordCopy.Copy(emptyList(), emptyList()) },
-            { _, _ -> ports }, scope, { true },
+            { _, _ -> ports }, scope, { true }, { low },
         )
     }
 
@@ -116,7 +119,7 @@ class WorkspaceSessionTest {
     }
 
     private suspend fun until(what: (WorkspaceState) -> Boolean) = withTimeout(10_000) { session.state.first(what) }
-    private suspend fun rest() = until { it.boot == Boot.AWAKE && !it.busy && it.saying.isNotEmpty() }
+    private suspend fun rest() = until { it.boot == Boot.AWAKE && !it.busy }
 
     private suspend fun ask(q: String) {
         val n = asked.size
@@ -131,9 +134,10 @@ class WorkspaceSessionTest {
     @Test fun anotherServerNeverSeesTheConversation() = runBlocking {
         add(null, DataGroup.DEFAULT)
         says = "SECRET answer."
-        session.open(store.create("w").id, null)
+        session.open(store.create("w").id)
         rest()
         ask("SECRET question")
+        ask("SECRET too")
         assertTrue("the same server keeps it", "SECRET answer" in asked.last())
         add(null, DataGroup.DEFAULT)
         says = "Hi."
@@ -143,11 +147,34 @@ class WorkspaceSessionTest {
         assertTrue("still in the history", session.state.value.workspace.toString().contains("SECRET question"))
     }
 
+    @Test fun openingAsksTheModelNothing() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("w").id)
+        rest()
+        delay(200)
+        assertTrue(asked.isEmpty())
+        assertTrue(session.state.value.workspace!!.messages.isEmpty())
+    }
+
+    @Test fun aPredictedLowIsToldOnlyWithGlucoseAllowed() = runBlocking {
+        val s = add(null, DataGroup.DEFAULT)
+        low = LowAlert(System.currentTimeMillis() + 95 * 60_000L)
+        session.open(store.create("w").id)
+        rest()
+        ask("When should I check?")
+        assertTrue("low glucose predicted" in asked.last())
+        assertEquals("When should I check?", session.state.value.workspace!!.turns().single().question)
+        add(s.id, DataGroup.DEFAULT - DataGroup.GLUCOSE)
+        ask("And now?")
+        assertFalse("low glucose predicted" in asked.last())
+    }
+
     @Test fun aGroupSwitchedOffTakesWhatWasSaidWithIt() = runBlocking {
         val s = add(null, DataGroup.DEFAULT)
         says = "SECRET answer."
-        session.open(store.create("w").id, null)
+        session.open(store.create("w").id)
         rest()
+        ask("SECRET question")
         add(s.id, DataGroup.DEFAULT - DataGroup.INSULIN)
         ask("And now?")
         assertFalse("SECRET" in asked.last())
@@ -156,7 +183,9 @@ class WorkspaceSessionTest {
     @Test fun aReplyUnderWayEndsWithTheSwitch() = runBlocking {
         add(null, DataGroup.DEFAULT)
         hang = true
-        session.open(store.create("w").id, null)
+        session.open(store.create("w").id)
+        rest()
+        session.say("Well?")
         requests(1)
         session.blocked(Trouble.OFFLINE)
         until { !it.busy && it.trouble == Trouble.OFFLINE }
@@ -175,9 +204,9 @@ class WorkspaceSessionTest {
         val a = store.create("a").id
         val b = store.create("b").id
         repeat(20) {
-            session.open(a, null)
+            session.open(a)
             session.close()
-            session.open(b, null)
+            session.open(b)
             assertEquals(b, rest().workspace?.id)
         }
         session.close().join()

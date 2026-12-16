@@ -9,15 +9,12 @@ import com.polyphemus.agent.chat.Timings
 import com.polyphemus.agent.chat.withOff
 import kotlinx.serialization.Serializable
 
-/** A card on the canvas. [x] and [y] are its top-left corner in dp from the canvas centre. */
+/** A card, shown under the question that was open at [atMs]. */
 @Serializable
 data class Placed(
     val id: String,
     val card: Card,
-    val x: Float,
-    val y: Float,
     val atMs: Long,
-    val pinned: Boolean = false,
     /** The question that led to it. */
     val from: String = "",
 )
@@ -36,15 +33,6 @@ data class Audience(val server: String, val groups: Set<DataGroup>) {
 /** A note, and who it was made with. */
 @Serializable
 data class AgentNote(val text: String, val by: Audience)
-
-/** The space a card takes on the canvas, in dp. */
-object CardSize {
-    const val W = 220f
-    const val H = 168f
-
-    /** A form needs room for its fields and its button. */
-    fun height(c: Card): Float = if (c is Card.Draft) 264f else H
-}
 
 @Serializable
 data class Workspace(
@@ -93,11 +81,11 @@ data class Workspace(
     }
 }
 
-/** A workspace as the list shows it. */
-data class WorkspaceSummary(val id: String, val name: String, val updatedMs: Long, val cards: List<Placed>, val turns: Int)
+/** A workspace as the list shows it; [preview] is the last thing asked or answered. */
+data class WorkspaceSummary(val id: String, val name: String, val updatedMs: Long, val preview: String)
 
 /** Waking up, in the order it happens. */
-enum class Boot { CONNECTING, GATHERING, READING, AWAKE }
+enum class Boot { CONNECTING, GATHERING, AWAKE }
 
 enum class Trouble { NO_SERVER, OFF, OFFLINE, UNREACHABLE, KEY, LOADING, REPLY, SANDBOX }
 
@@ -146,22 +134,20 @@ data class AgentStats(
     }
 }
 
-/** Everything the workspace screen draws, apart from positions being dragged. */
+/** Everything the workspace screen draws. */
 data class WorkspaceState(
     val workspace: Workspace? = null,
     val boot: Boot? = null,
     val trouble: Trouble? = null,
     val busy: Boolean = false,
     val face: Face = Face.SLEEPING,
-    /** The caption under the eye, growing while a reply arrives. */
+    /** The reply under way, growing as it arrives. */
     val saying: String = "",
     /** It named an insulin amount of its own; that sentence was cut from [saying]. */
     val doseRemoved: Boolean = false,
     /** The tool running now. */
     val tool: String? = null,
-    /** Tables the running or last tool read; the matching objects light up. */
-    val touched: Set<String> = emptySet(),
-    /** Tables loaded for this server. */
+    /** Tables this server may read; what can be suggested depends on them. */
     val tables: List<TableDoc> = emptyList(),
     val stats: AgentStats = AgentStats(),
     val serverName: String = "",

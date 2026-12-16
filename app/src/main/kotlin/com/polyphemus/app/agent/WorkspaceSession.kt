@@ -12,10 +12,10 @@ import com.polyphemus.agent.AgentTools
 import com.polyphemus.agent.Audience
 import com.polyphemus.agent.Boot
 import com.polyphemus.agent.Card
-import com.polyphemus.agent.CardSize
 import com.polyphemus.agent.DataGroup
 import com.polyphemus.agent.Face
 import com.polyphemus.agent.LlamaClient
+import com.polyphemus.agent.LowAlert
 import com.polyphemus.agent.Placed
 import com.polyphemus.agent.Prompt
 import com.polyphemus.agent.RemoteModel
@@ -56,7 +56,7 @@ import java.util.UUID
 /** A picture or a clip on its way to the model. */
 class Attachment(val kind: MediaKind, val mime: String, val bytes: ByteArray)
 
-/** The one open workspace: wakes the model, runs its turns, keeps what they produce. */
+/** The one open workspace: connects, runs its turns, keeps what they produce. */
 @OptIn(DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class WorkspaceSession(
     private val store: WorkspaceStore,
@@ -70,6 +70,7 @@ class WorkspaceSession(
     private val scope: CoroutineScope,
     /** Diabetes mode: without it the app has no calculator screen to show. */
     private val calculatorOffered: suspend () -> Boolean,
+    private val lowAlert: suspend () -> LowAlert?,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -90,16 +91,16 @@ class WorkspaceSession(
     @Volatile private var ready: Ready? = null
     private val saves = Mutex()
 
-    /** Opens [id] and connects. A workspace with nothing in it gets the waking turn. */
-    fun open(id: String, openedFrom: String?) {
+    /** Opens [id] and connects. */
+    fun open(id: String) {
         // Before the job starts: the screen that follows must not see a session with nothing open.
         job?.cancel()
         _state.value = WorkspaceState(boot = Boot.CONNECTING, face = Face.SLEEPING)
         replaceJob {
             ready = null
             val w = store.open(id) ?: run { _state.value = WorkspaceState(); return@replaceJob }
-            _state.value = WorkspaceState(workspace = w, saying = lastWords(w), boot = Boot.CONNECTING, face = Face.SLEEPING)
-            wake(openedFrom)
+            _state.value = WorkspaceState(workspace = w, boot = Boot.CONNECTING, face = Face.SLEEPING)
+            connect()
         }
     }
 
@@ -108,8 +109,7 @@ class WorkspaceSession(
         if (_state.value.workspace == null) return@replaceJob
         ready = null
         _state.update { it.copy(boot = Boot.CONNECTING, trouble = null, face = Face.SLEEPING) }
-        if (wake(null)) return@replaceJob
-        val r = ready ?: return@replaceJob
+        val r = connect() ?: return@replaceJob
         val sent = _state.value.workspace?.sent.orEmpty().filter { !it.off }
         // A question, or a tool's result, that no reply has followed.
         if (sent.lastOrNull().let { it is Msg.User || it is Msg.Tool }) {
@@ -162,11 +162,8 @@ class WorkspaceSession(
             val w = _state.value.workspace ?: return@replaceJob
             _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false) }
             val refs = attachments.map { store.addMedia(w.id, it.kind, it.mime, it.bytes) }
-            val now = clock()
-            val quiet = now - (w.messages.filterIsInstance<Msg.User>().lastOrNull()?.atMs ?: 0L) > CLOCK_GAP_MS
-            val said = if (quiet) Prompt.timed(local(now), text) else text
-            add(Msg.User(said.trim(), refs, now))
-            val r = current() ?: return@replaceJob
+            add(Msg.User(text.trim(), refs, clock()))
+            val r = connect() ?: return@replaceJob
             turn(r, question = text)
         }
     }
@@ -181,9 +178,6 @@ class WorkspaceSession(
         _state.update { s -> s.copy(workspace = s.workspace?.let(change)) }
         scope.launch { persist() }
     }
-
-    fun card(id: String, change: (Placed) -> Placed) =
-        edit { w -> w.copy(cards = w.cards.map { if (it.id == id) change(it) else it }) }
 
     /** Leaves one message out of the context, or puts it back; a call goes with its result. */
     fun setOff(index: Int, off: Boolean) = edit { w ->
@@ -204,31 +198,36 @@ class WorkspaceSession(
         )
     }
 
-    fun place(card: Card, from: String = "") = edit { w -> w.copy(cards = w.cards + placed(w, card, from)) }
+    fun place(card: Card, from: String = "") =
+        edit { w -> w.copy(cards = w.cards + Placed(UUID.randomUUID().toString(), card, clock(), from)) }
+
+    fun discard(id: String) = edit { w -> w.copy(cards = w.cards.filter { it.id != id }) }
 
     suspend fun media(ref: MediaRef): ByteArray? = _state.value.workspace?.let { store.mediaBytes(it.id, ref) }
 
-    /** True when it ran the waking turn: nothing said so far may be sent to this server. */
-    private suspend fun wake(openedFrom: String?): Boolean {
-        val r = current() ?: return false
-        val w = _state.value.workspace ?: return false
-        if (w.messages.size > w.sentFrom) {
-            _state.update { it.copy(boot = Boot.AWAKE, face = Face.NEUTRAL) }
-            return false
-        }
-        _state.update { it.copy(boot = Boot.READING) }
-        val reader = Audience.of(r.server)
-        val notes = (if (w.privateNotes) w.notes else store.notes()).filter { reader.mayRead(it.by) }.map { it.text }
-        val now = local(clock())
-        // A page name can give away a group that is switched off.
-        val page = openedFrom?.takeIf { reader.groups.containsAll(DataGroup.DEFAULT) }
-        val text = Prompt.briefing(now, WhatIsNew(sandbox, r.setup.tools.map { it.name }.toSet()).facts(tables()), notes.takeLast(MAX_NOTES), page)
-        add(Msg.User(text, atMs = clock(), briefing = true))
-        turn(r, question = "")
-        return true
+    /** Asks the server for its model only; nothing of the record is sent before a question. */
+    private suspend fun connect(): Ready? {
+        val r = current() ?: return null
+        _state.update { it.copy(boot = Boot.AWAKE, face = if (it.busy) Face.THINKING else Face.NEUTRAL) }
+        return r
     }
 
-    private fun tables(): Set<String> = _state.value.tables.map { it.name }.toSet()
+    /** Written anew on a retry: the clock has moved, and the server may be another one. */
+    private suspend fun brief(r: Ready) {
+        val w = _state.value.workspace ?: return
+        val ask = (w.messages.lastOrNull() as? Msg.User)?.takeIf { !it.briefing } ?: return
+        val before = w.messages.drop(w.sentFrom).dropLast(1).filterIsInstance<Msg.User>().lastOrNull()
+        val reader = Audience.of(r.server)
+        val notes = if (before != null) emptyList() else if (w.privateNotes) w.notes else store.notes()
+        val now = clock()
+        val context = Prompt.context(
+            now = local(now),
+            clock = before == null || now - before.atMs > CLOCK_GAP_MS,
+            notes = notes.filter { reader.mayRead(it.by) }.map { it.text }.takeLast(MAX_NOTES),
+            low = if (DataGroup.GLUCOSE in r.server.groups) lowAlert() else null,
+        )
+        _state.update { s -> s.copy(workspace = s.workspace?.let { it.copy(messages = it.messages.dropLast(1) + ask.copy(context = context)) }) }
+    }
 
     /** Connects, loads the record and builds the prompt; again when the day has changed. */
     private suspend fun current(): Ready? {
@@ -251,6 +250,7 @@ class WorkspaceSession(
             it.copy(
                 serverName = server.name, modelName = model.label, plainHttp = server.cleartextHost != null,
                 images = model.image, audio = model.audio, boot = if (it.boot == null || it.boot == Boot.AWAKE) it.boot else Boot.GATHERING,
+                face = if (it.boot == Boot.CONNECTING) Face.WAKING else it.face,
             )
         }
         val copy = record(server.groups, clock())
@@ -288,12 +288,12 @@ class WorkspaceSession(
     }
 
     private suspend fun turn(r: Ready, question: String) {
+        _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false) }
+        brief(r)
         val w = _state.value.workspace ?: return
-        _state.update { it.copy(busy = true, trouble = null, face = if (it.boot == Boot.READING) Face.WAKING else Face.THINKING, saying = "", doseRemoved = false, touched = emptySet()) }
         val setup = AgentSetup(r.setup.system, r.setup.tools, r.setup.contextSize, w.sampling, r.setup.media)
         try {
             r.loop.turn(w.sent, setup, on = { heard(it, question) }, live = ::glimpsed)
-            _state.update { it.copy(boot = Boot.AWAKE) }
         } catch (e: AgentException) {
             fail(trouble(e))
         } finally {
@@ -304,9 +304,7 @@ class WorkspaceSession(
 
     private fun glimpsed(e: AgentEvent) = _state.update { s ->
         when (e) {
-            is AgentEvent.Saying ->
-                s.copy(saying = e.text, doseRemoved = e.doseRemoved, face = e.face ?: Face.SPEAKING, boot = Boot.AWAKE)
-            is AgentEvent.Thinking -> if (s.boot == Boot.READING) s.copy(boot = Boot.AWAKE, face = Face.THINKING) else s
+            is AgentEvent.Saying -> s.copy(saying = e.text, doseRemoved = e.doseRemoved, face = e.face ?: Face.SPEAKING)
             else -> s
         }
     }
@@ -318,27 +316,13 @@ class WorkspaceSession(
             is AgentEvent.Added -> add(e.message)
             is AgentEvent.Saying ->
                 _state.update { it.copy(saying = e.text, doseRemoved = e.doseRemoved, face = e.face ?: Face.NEUTRAL) }
-            is AgentEvent.ToolStarted -> _state.update { s ->
-                s.copy(tool = e.call.name, face = Face.THINKING, touched = touched(e.call.name, e.call.arguments, s))
-            }
+            is AgentEvent.ToolStarted -> _state.update { it.copy(tool = e.call.name, face = Face.THINKING) }
             is AgentEvent.ToolEnded -> {
                 _state.update { it.copy(tool = null, stats = it.stats.ran(e.call.name, e.result.ok, e.ms)) }
-                e.result.card?.let { c -> edit { w -> w.copy(cards = w.cards + placed(w, c, question)) } }
+                e.result.card?.let { place(it, question) }
             }
             is AgentEvent.Thinking -> Unit
         }
-    }
-
-    /** Which objects around the eye a call reads: the tables its text names. */
-    private fun touched(tool: String, args: String, s: WorkspaceState): Set<String> = when (tool) {
-        AgentTools.FORECAST, AgentTools.DOSE -> setOf("bg", "meal", "insulin")
-        AgentTools.LOOK -> setOf("photo", "report")
-        else -> s.tables.map { it.name }.filter { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(args) }.toSet()
-    }
-
-    private fun placed(w: Workspace, card: Card, from: String): Placed {
-        val (x, y) = CardLayout.next(w.cards, CardSize.height(card))
-        return Placed(UUID.randomUUID().toString(), card, x, y, clock(), from = from)
     }
 
     private suspend fun note(text: String, by: Audience) {
@@ -395,9 +379,6 @@ class WorkspaceSession(
         private const val MAX_NOTES = 12
         private const val FALLBACK_CONTEXT = 4_096
 
-        fun lastWords(w: Workspace): String =
-            w.messages.filterIsInstance<Msg.Assistant>().lastOrNull { it.calls.isEmpty() }?.let { Face.split(it.text).second }.orEmpty()
-
         fun trouble(e: AgentException): Trouble = when (e.why) {
             AgentFail.OFF -> Trouble.OFF
             AgentFail.OFFLINE -> Trouble.OFFLINE
@@ -409,52 +390,3 @@ class WorkspaceSession(
     }
 }
 
-/** Where a new card goes: the first free cell on a spiral below and around the eye. */
-object CardLayout {
-    private const val GAP = 16f
-    private const val TOP = 210f
-    private val COLUMNS = floatArrayOf(-CardSize.W / 2, -CardSize.W * 1.5f - GAP, CardSize.W / 2 + GAP)
-
-    fun next(cards: List<Placed>, height: Float = CardSize.H): Pair<Float, Float> {
-        fun taken(x: Float, y: Float) = cards.any {
-            kotlin.math.abs(it.x - x) < CardSize.W && it.y < y + height && y < it.y + CardSize.height(it.card)
-        }
-        var row = 0
-        while (true) {
-            val y = TOP + row * (CardSize.H + GAP)
-            COLUMNS.firstOrNull { x -> !taken(x, y) }?.let { return it to y }
-            row++
-        }
-    }
-}
-
-/** Facts for the briefing, worked out by the app so the model starts from something true. */
-class WhatIsNew(private val sandbox: Sandbox, private val tools: Set<String>) {
-    suspend fun facts(tables: Set<String>): List<String> {
-        val out = ArrayList<String>()
-        suspend fun ask(table: String, sql: String, say: (List<String>) -> String?) {
-            if (table !in tables) return
-            val row = sandbox.query(sql, 1).takeIf { it.ok }?.rows?.firstOrNull() ?: return
-            if (row.any { it == null }) return
-            say(row.filterNotNull())?.let(out::add)
-        }
-        val day = "ts >= strftime('%Y-%m-%d %H:%M', (SELECT max(ts) FROM bg), '-1 day')"
-        ask("bg", "SELECT ts, mgdl FROM bg ORDER BY ts DESC LIMIT 1") { "latest glucose ${it[1]} mg/dL at ${it[0]}" }
-        ask("bg", "SELECT count(*), round(avg(mgdl)), min(mgdl), max(mgdl), sum(mgdl < 70), sum(mgdl > 180) FROM bg WHERE $day") {
-            "last 24 h of glucose: average ${it[1].toDouble().toInt()}, lowest ${it[2]}, highest ${it[3]}, " +
-                "${it[4]} of ${it[0]} readings below 70, ${it[5]} above 180"
-        }
-        ask("meal", "SELECT ts, carbs_g, ifnull(name, 'unnamed') FROM meal ORDER BY ts DESC LIMIT 1") { "last meal: ${it[2]}, ${it[1]} g carbs, ${it[0]}" }
-        ask("sleep", "SELECT ts, hours, round((SELECT avg(hours) FROM sleep), 1) FROM sleep ORDER BY ts DESC LIMIT 1") {
-            "last sleep ${it[1]} h, woke ${it[0]} (usual ${it[2]} h)"
-        }
-        ask("bp", "SELECT ts, systolic, diastolic FROM bp ORDER BY ts DESC LIMIT 1") { "last blood pressure ${it[1]}/${it[2]} at ${it[0]}" }
-        ask("weight", "SELECT ts, kg, round((SELECT avg(kg) FROM weight), 1) FROM weight ORDER BY ts DESC LIMIT 1") {
-            "last weight ${it[1]} kg at ${it[0]} (average ${it[2]})"
-        }
-        ask("steps", "SELECT ts, steps FROM steps ORDER BY ts DESC LIMIT 1") { "${it[1]} steps on ${it[0].take(10)}" }
-        ask("report", "SELECT max(ts), count(DISTINCT id) FROM report") { "${it[1]} photo reports, newest ${it[0]}" }
-        if (AgentTools.LOOK in tools) ask("photo", "SELECT id, ts, kind FROM photo ORDER BY ts DESC LIMIT 1") { "newest photo: ${it[2]}, id ${it[0]}, ${it[1]}" }
-        return out
-    }
-}

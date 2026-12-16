@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,9 +43,8 @@ import androidx.compose.ui.unit.dp
 import com.polyphemus.agent.AgentTools
 import com.polyphemus.agent.Card
 import com.polyphemus.agent.chat.MediaRef
-import com.polyphemus.core.design.HapticEvent
+import com.polyphemus.agent.words
 import com.polyphemus.core.design.TrendChart
-import com.polyphemus.core.design.hapticClickable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -72,22 +70,18 @@ class CardActions(
 
 @Composable
 internal fun CardFrame(
-    pinned: Boolean,
-    onPin: () -> Unit,
-    onClose: () -> Unit,
     title: String,
-    modifier: Modifier = Modifier,
+    /** Opens it large, where a part can be marked; null when there is nothing to mark. */
+    onOpen: (() -> Unit)?,
+    onClose: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier
-            .clip(shape)
-            .background(cs.surface.copy(alpha = 0.94f))
-            .border(1.dp, if (pinned) cs.primary else cs.outline.copy(alpha = 0.5f), shape),
+        Modifier.fillMaxWidth().clip(shape).background(cs.surface.copy(alpha = 0.94f)).border(1.dp, cs.outline.copy(alpha = 0.5f), shape),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
                 style = MaterialTheme.typography.labelMedium,
@@ -96,21 +90,10 @@ internal fun CardFrame(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            val pin = stringResource(if (pinned) R.string.ws_unpin else R.string.ws_pin)
-            Text(
-                if (pinned) "◆" else "◇",
-                color = if (pinned) cs.primary else cs.onSurfaceVariant,
-                modifier = Modifier.hapticClickable(HapticEvent.Tap, onClickLabel = pin, onClick = onPin).padding(8.dp),
-            )
-            Text(
-                "✕",
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .hapticClickable(HapticEvent.Reject, onClickLabel = stringResource(R.string.ws_discard), onClick = onClose)
-                    .padding(8.dp),
-            )
+            onOpen?.let { GlyphButton(Glyphs.Expand, stringResource(R.string.ws_ask_part), onClick = it) }
+            GlyphButton(Glyphs.Close, stringResource(R.string.ws_discard), onClick = onClose)
         }
-        Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, bottom = 10.dp)) { content() }
+        Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) { content() }
     }
 }
 
@@ -118,7 +101,7 @@ internal fun CardFrame(
 internal fun cardTitle(c: Card): String = when (c) {
     is Card.Chart -> c.title
     is Card.Image -> stringResource(R.string.ws_card_photo)
-    is Card.Finding -> stringResource(R.string.ws_card_finding)
+    is Card.Finding -> stringResource(R.string.ws_saved)
     is Card.Dose -> stringResource(R.string.ws_card_dose)
     is Card.Draft -> stringResource(R.string.ws_card_draft)
     is Card.Note -> stringResource(R.string.ws_card_note)
@@ -127,23 +110,22 @@ internal fun cardTitle(c: Card): String = when (c) {
 @Composable
 internal fun CardBody(c: Card, actions: CardActions, onSaved: () -> Unit) {
     when (c) {
-        is Card.Chart -> ChartBody(c, Modifier.fillMaxSize())
+        is Card.Chart -> ChartBody(c, Modifier.fillMaxWidth().height(190.dp))
         is Card.Image -> {
             val picture by rememberPicture(c.media, actions.media)
             picture?.let {
-                Image(it, c.caption, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                Image(
+                    it, c.caption, contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(8.dp)),
+                )
             }
         }
-        is Card.Finding -> Words(c.text)
-        is Card.Note -> Words(c.text)
+        is Card.Finding -> Text(c.words, style = MaterialTheme.typography.bodyMedium)
+        is Card.Note -> Text(c.text, style = MaterialTheme.typography.bodyMedium)
         is Card.Dose -> DoseBody(c, actions.lastLogMs, actions.openCalculator)
         is Card.Draft -> DraftBody(c, actions.saveDraft, onSaved)
     }
 }
-
-@Composable
-private fun Words(text: String) =
-    Text(text, style = MaterialTheme.typography.bodyMedium, overflow = TextOverflow.Ellipsis)
 
 @Composable
 internal fun ChartBody(c: Card.Chart, modifier: Modifier = Modifier) {
@@ -228,8 +210,8 @@ private fun DraftBody(c: Card.Draft, save: suspend (Card.Draft) -> Boolean, onSa
         }
         if (c.kind == AgentTools.MEAL) {
             OutlinedTextField(
-                label, { label = it }, singleLine = true, textStyle = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                label, { label = it }, singleLine = true, textStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         if (refused) {
@@ -248,7 +230,7 @@ private fun DraftField(text: String, unit: String, modifier: Modifier, onChange:
     suffix = if (unit.isEmpty()) null else ({ Text(unit) }),
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     textStyle = MaterialTheme.typography.bodyMedium,
-    modifier = modifier.height(52.dp),
+    modifier = modifier,
 )
 
 @Composable

@@ -1,9 +1,7 @@
 package com.polyphemus.app.agent
 
 import com.polyphemus.agent.Card
-import com.polyphemus.agent.CardSize
 import com.polyphemus.agent.DataGroup
-import com.polyphemus.agent.Placed
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.sandbox.RecordTable
@@ -129,18 +127,6 @@ class ToolboxTest {
         assertEquals("2025-12-15 12:05", RecordCopy.stamp(1_765_785_900_000L, 240))
         assertEquals(RecordCopy.instant("2025-12-15 00:00", utc), RecordCopy.instant("2025-12-15", utc))
         assertNull(RecordCopy.instant("Tuesday", utc))
-    }
-
-    @Test fun newCardsNeverOverlap() {
-        val cards = mutableListOf<Placed>()
-        repeat(9) {
-            val card = if (it % 3 == 0) Card.Draft("meal", 1.0, null, "", 0L) else Card.Note("n")
-            val (x, y) = CardLayout.next(cards, CardSize.height(card))
-            cards += Placed("$it", card, x, y, 0L)
-        }
-        for (a in cards) for (b in cards) if (a !== b && a.y <= b.y) {
-            assertTrue(kotlin.math.abs(a.x - b.x) >= CardSize.W || b.y - a.y >= CardSize.height(a.card))
-        }
     }
 
     @Test fun onlyLoggedAmountsAndDailyTotalsMayBeRepeated() {

@@ -15,10 +15,22 @@
     <string name="ws_cancel">Abbrechen</string>
     <string name="ws_save">Speichern</string>
     <string name="ws_close">Schließen</string>
-    <plurals name="ws_cards">
-        <item quantity="one">%1$d Karte</item>
-        <item quantity="other">%1$d Karten</item>
-    </plurals>
+    <string name="ws_menu">Mehr</string>
+    <string name="ws_stats">Statistik</string>
+    <string name="ws_saved">Gespeichert</string>
+    <string name="ws_save_reply">Antwort speichern</string>
+    <string name="ws_unsave">Aus Gespeicherten entfernen</string>
+    <string name="ws_setup_title">Server einrichten</string>
+    <string name="ws_setup_body">Polyphemus braucht einen llama.cpp-Server und ein Modell.</string>
+
+    <string name="ws_ask">Fragen</string>
+    <string name="ws_thinking">Denkt nach</string>
+    <string name="ws_start_today">Was fällt heute auf?</string>
+    <string name="ws_start_glucose">Zeig meine Glukose von heute</string>
+    <string name="ws_start_forecast">Wohin geht meine Glukose?</string>
+    <string name="ws_start_sleep">Wie habe ich diese Woche geschlafen?</string>
+    <string name="ws_low_now">Jetzt niedrig</string>
+    <string name="ws_low_at">Niedrig erwartet um %1$s</string>
 
     <string name="ws_eye">Polyphemus, %1$s</string>
     <string name="ws_face_neutral">ruhig</string>
@@ -41,7 +53,6 @@
 
     <string name="ws_boot_connecting">Verbinde</string>
     <string name="ws_boot_gathering">Sammle Ihre Daten</string>
-    <string name="ws_boot_reading">Wacht auf</string>
 
     <string name="ws_trouble_no_server">Kein Modell gewählt</string>
     <string name="ws_trouble_off">Entfernte Modelle sind aus</string>
@@ -55,19 +66,6 @@
     <string name="ws_privacy">Datenschutz</string>
     <string name="ws_retry">Erneut</string>
 
-    <string name="ws_data_bg">Glukose</string>
-    <string name="ws_data_meal">Mahlzeiten</string>
-    <string name="ws_data_insulin">Insulin</string>
-    <string name="ws_data_exercise">Training</string>
-    <string name="ws_data_steps">Schritte</string>
-    <string name="ws_data_weight">Gewicht</string>
-    <string name="ws_data_bp">Blutdruck</string>
-    <string name="ws_data_sleep">Schlaf</string>
-    <string name="ws_data_reading">Messwerte</string>
-    <string name="ws_data_medication">Medikamente</string>
-    <string name="ws_data_photo">Fotos</string>
-    <string name="ws_data_report">Berichte</string>
-
     <string name="ws_tool_sql">Schlägt nach</string>
     <string name="ws_tool_run">Rechnet</string>
     <string name="ws_tool_plot">Zeichnet</string>
@@ -80,25 +78,14 @@
 
     <string name="ws_hold_to_talk">Zum Sprechen halten</string>
     <string name="ws_camera">Etwas zeigen</string>
-    <string name="ws_type">Tippen</string>
     <string name="ws_send">Senden</string>
     <string name="ws_stop">Stopp</string>
-    <string name="ws_history">Verlauf</string>
-    <string name="ws_history_empty">Noch nichts</string>
-    <string name="ws_centre">Zurück zum Auge</string>
-    <string name="ws_clear">Nicht angeheftete Karten entfernen</string>
     <string name="ws_about">Zu: %1$s</string>
     <string name="ws_new_photo">Neues Foto</string>
     <string name="ws_you_spoke">Sie sprachen</string>
-    <string name="ws_you_showed">Sie zeigten ein Foto</string>
-    <string name="ws_woke_up">Aufgewacht</string>
 
-    <string name="ws_keep">Als Karte behalten</string>
-    <string name="ws_pin">Anheften</string>
-    <string name="ws_unpin">Lösen</string>
     <string name="ws_discard">Verwerfen</string>
     <string name="ws_card_photo">Foto</string>
-    <string name="ws_card_finding">Befund</string>
     <string name="ws_card_dose">Bolusrechner</string>
     <string name="ws_card_draft">Noch nicht gespeichert</string>
     <string name="ws_card_note">Notiz</string>
@@ -116,9 +103,7 @@
 
     <string name="ws_remote">Auf %1$s</string>
     <string name="ws_remote_plain">Auf %1$s, unverschlüsselt</string>
-    <string name="ws_no_model">Kein Modell</string>
     <string name="ws_rate">%1$s Tok/s</string>
-    <string name="ws_first">erstes Wort %1$s</string>
     <string name="ws_context_full">Kontext zu %1$d Prozent voll</string>
     <string name="ws_context_of">%1$d von %2$d Token</string>
     <string name="ws_stats_context">Kontext</string>

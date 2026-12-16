@@ -5,7 +5,7 @@ import com.polyphemus.agent.Workspace
 import com.polyphemus.agent.WorkspaceSummary
 import com.polyphemus.agent.chat.MediaKind
 import com.polyphemus.agent.chat.MediaRef
-import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.turns
 import com.polyphemus.analyze.store.BlobCrypt
 import com.polyphemus.analyze.store.KeyLostException
 import com.polyphemus.analyze.store.Sealer
@@ -130,8 +130,10 @@ class WorkspaceStore(
         null
     }
 
-    private fun summary(w: Workspace) =
-        WorkspaceSummary(w.id, w.name, w.updatedMs, w.cards, w.messages.count { it is Msg.User && !it.briefing })
+    private fun summary(w: Workspace): WorkspaceSummary {
+        val last = w.turns().lastOrNull()
+        return WorkspaceSummary(w.id, w.name, w.updatedMs, last?.let { it.question.ifBlank { it.answer } }.orEmpty().take(PREVIEW))
+    }
 
     private fun media(id: String, ref: String) = "$id.$ref$MEDIA"
 
@@ -143,6 +145,7 @@ class WorkspaceStore(
         const val SPACE = ".space"
         const val MEDIA = ".media"
         const val NOTES = "notes"
+        const val PREVIEW = 120
         val NOTE_LIST = ListSerializer(AgentNote.serializer())
         val json = Json { ignoreUnknownKeys = true }
     }
