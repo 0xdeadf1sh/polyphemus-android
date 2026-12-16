@@ -7,9 +7,17 @@ description = "What the on-device agent may run: read-only SQL and Starlark over
 
 [lib]
 name = "polyphemus_sandbox"
+crate-type = ["cdylib", "rlib"]
+
+# Not `uniffi-bindgen`: same-named bins in one workspace collide on the output filename.
+[[bin]]
+name = "sandbox-uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
 
 [dependencies]
+uniffi = { version = "0.29", features = ["cli"] }
 thiserror = "2"
+serde_json = "1"
 starlark = "0.14.3"
 # Starlark's derive macros name this crate.
 allocative = "0.3.6"

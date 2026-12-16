@@ -1,5 +1,11 @@
 package com.polyphemus.agent
 
+import com.polyphemus.agent.chat.ChatRequest
+import com.polyphemus.agent.chat.Delta
+import com.polyphemus.agent.chat.MediaKind
+import com.polyphemus.agent.chat.MediaRef
+import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.chat.Sampling
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
@@ -105,6 +111,47 @@ class LlamaClientTest {
         reply("<html>")
         assertEquals(AgentFail.BAD_REPLY, failure().why)
         assertEquals(AgentFail.UNREACHABLE, failure(server.copy(url = "http://${web.hostName}:1")).why)
+    }
+
+    @Test fun streamsAReplyWithItsToolCall() = runBlocking {
+        val lines = listOf(
+            """{"choices":[{"delta":{"reasoning_content":"hm"}}]}""",
+            """{"choices":[{"delta":{"content":"[cur"}}]}""",
+            """{"choices":[{"delta":{"content":"ious] Let me look."}}]}""",
+            """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"a1","function":{"name":"sql","arguments":"{\"que"}}]}}]}""",
+            """{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"ry\":\"SELECT 1\"}"}}]}}]}""",
+            """{"choices":[{"finish_reason":"tool_calls","delta":{}}],"timings":{"prompt_n":20,"cache_n":700,
+               "prompt_ms":10.0,"predicted_n":40,"predicted_ms":1000.0}}""".replace("\n", ""),
+            "[DONE]",
+        )
+        web.enqueue(MockResponse().setBody(lines.joinToString("") { "data: $it\n\n" }))
+        val seen = mutableListOf<Delta>()
+        val request = ChatRequest("sys", listOf(Msg.User("hi")), AgentTools.specs(DataGroup.DEFAULT, false), 100, Sampling()) { null }
+        val reply = client.engine(server.copy(model = "m")).complete(request) { seen += it }
+        assertEquals("[curious] Let me look.", reply.text)
+        assertEquals("""{"query":"SELECT 1"}""", reply.calls.single().arguments)
+        assertEquals(40.0, reply.timings.generatedPerSecond, 1e-9)
+        assertEquals(760, reply.timings.contextUsed)
+        assertTrue(Delta.Calling("sql") in seen && Delta.Thought("hm") in seen)
+        val sent = web.takeRequest().body.readUtf8()
+        assertTrue(""""model":"m"""" in sent && """"content":"hi"""" in sent)
+    }
+
+    @Test fun picturesGoBeforeTheWordsAndSoundAfter() = runBlocking {
+        web.enqueue(MockResponse().setBody("data: [DONE]\n\n"))
+        val media = listOf(MediaRef("a", MediaKind.AUDIO, "audio/wav"), MediaRef("i", MediaKind.IMAGE, "image/jpeg"))
+        val request = ChatRequest("s", listOf(Msg.User("look", media)), emptyList(), 100, Sampling()) { it.id.toByteArray() }
+        client.engine(server).complete(request) {}
+        val sent = web.takeRequest().body.readUtf8()
+        assertTrue(sent.indexOf("image_url") < sent.indexOf("\"look\"") && sent.indexOf("\"look\"") < sent.indexOf("input_audio"))
+    }
+
+    @Test fun aPromptIsNotSentWhileOffline() {
+        offline = true
+        val request = ChatRequest("s", listOf(Msg.User("secret")), emptyList(), 100, Sampling()) { null }
+        val why = runBlocking { runCatching { client.engine(server).complete(request) {} }.exceptionOrNull() as AgentException }
+        assertEquals(AgentFail.OFFLINE, why.why)
+        assertEquals(0, web.requestCount)
     }
 
     @Test fun cancellingStopsARequestInFlight() = runBlocking {

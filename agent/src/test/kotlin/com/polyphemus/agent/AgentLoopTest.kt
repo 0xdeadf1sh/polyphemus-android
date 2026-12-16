@@ -1,0 +1,118 @@
+package com.polyphemus.agent
+
+import com.polyphemus.agent.chat.BlockKind
+import com.polyphemus.agent.chat.ChatRequest
+import com.polyphemus.agent.chat.ContextPlanner
+import com.polyphemus.agent.chat.Delta
+import com.polyphemus.agent.chat.Engine
+import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.chat.Reply
+import com.polyphemus.agent.chat.Sampling
+import com.polyphemus.agent.chat.Timings
+import com.polyphemus.agent.chat.ToolCall
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class AgentLoopTest {
+    private class Scripted(private val replies: List<Reply>) : Engine {
+        val asked = mutableListOf<ChatRequest>()
+        override suspend fun complete(request: ChatRequest, on: (Delta) -> Unit): Reply {
+            asked += request
+            return replies[minOf(asked.size - 1, replies.size - 1)]
+        }
+    }
+
+    private fun says(text: String) = Reply(text, "", emptyList(), false, Timings())
+    private fun calls(name: String, args: String) = Reply("", "", listOf(ToolCall("c", name, args)), false, Timings())
+
+    private val tools = AgentTools.specs(DataGroup.DEFAULT, images = false)
+    private fun setup(context: Int = 8192) = AgentSetup("You are.", tools, context, Sampling()) { null }
+
+    private suspend fun run(engine: Engine, host: ToolHost, session: List<Msg> = listOf(Msg.User("hi"))): List<Msg> {
+        val added = mutableListOf<Msg>()
+        AgentLoop(engine, host).turn(session, setup(), { if (it is AgentEvent.Added) added += it.message }, {})
+        return added
+    }
+
+    @Test fun aToolResultGoesBackToTheModel() = runTest {
+        val engine = Scripted(listOf(calls("sql", """{"query":"SELECT 1"}"""), says("[pleased] One.")))
+        val added = run(engine, { _, _ -> ToolResult(true, "1") })
+        assertEquals(3, added.size)
+        assertEquals("1", (engine.asked[1].messages.last() as Msg.Tool).text)
+        assertEquals("[pleased] One.", (added.last() as Msg.Assistant).text)
+    }
+
+    @Test fun brokenArgumentsAreNeverResent() = runTest {
+        val engine = Scripted(listOf(calls("run", """{"code":"print(1"""), says("Done.")))
+        var called = false
+        run(engine, { _, _ -> called = true; ToolResult(true, "") })
+        assertFalse(called)
+        val resent = engine.asked[1].messages
+        assertEquals("{}", (resent[1] as Msg.Assistant).calls.single().arguments)
+        assertTrue((resent[2] as Msg.Tool).text.startsWith("error:"))
+    }
+
+    @Test fun aModelThatNeverAnswersIsMadeTo() = runTest {
+        var n = 0
+        val engine = object : Engine {
+            override suspend fun complete(request: ChatRequest, on: (Delta) -> Unit): Reply =
+                if (request.tools.isEmpty()) says("Enough.") else calls("sql", """{"query":"SELECT ${n++}"}""")
+        }
+        assertEquals("Enough.", (run(engine, { _, _ -> ToolResult(true, "1") }).last() as Msg.Assistant).text)
+        assertEquals(8, n)
+    }
+
+    @Test fun theSameCallIsNotRunTwice() = runTest {
+        var ran = 0
+        val same = calls("sql", """{"query":"SELECT 1"}""")
+        run(Scripted(listOf(same, same, says("One."))), { _, _ -> ran++; ToolResult(true, "1") })
+        assertEquals(1, ran)
+    }
+
+    @Test fun oldResultsGoFirstAndTheNewestTurnStays() {
+        val long = "x".repeat(3_000)
+        val session = (1..8).flatMap { i ->
+            listOf(
+                Msg.User("question $i"),
+                Msg.Assistant("", listOf(ToolCall("c$i", "sql", "{}"))),
+                Msg.Tool("c$i", "sql", long),
+                Msg.Assistant("answer $i"),
+            )
+        }
+        val plan = ContextPlanner.plan("You are.", tools, session, 8192)
+        assertTrue(plan.used <= 8192 - ContextPlanner.REPLY_TOKENS)
+        assertTrue(plan.messages.first() is Msg.User)
+        assertEquals(Msg.Assistant("answer 8"), plan.messages.last())
+        assertTrue(plan.messages.filterIsInstance<Msg.Tool>().last().text == long)
+        assertTrue(plan.blocks.any { it.kind == BlockKind.RESULTS && it.shrunk })
+        val roomy = ContextPlanner.plan("You are.", tools, session, 65_536)
+        assertEquals(session, roomy.messages)
+    }
+
+    @Test fun anEvictedMessageIsNotSent() {
+        val plan = ContextPlanner.plan("s", emptyList(), listOf(Msg.User("a", off = true), Msg.User("b")), 4096)
+        assertEquals(listOf(Msg.User("b")), plan.messages)
+    }
+
+    @Test fun facesAreReadAndRemoved() {
+        assertEquals(Face.WORRIED to "Low at 03:00.", Face.split("[worried] Low at 03:00."))
+        assertEquals(Face.PLEASED to "Good night.", Face.split("Good night. [Pleased]"))
+        assertEquals(null to "See [1].", Face.split("See [1]."))
+        assertEquals(null to "Hm", Face.splitPartial("Hm [worr"))
+        assertNull(Face.of("thinking"))
+    }
+
+    @Test fun toolsFollowTheSwitches() {
+        val none = AgentTools.specs(emptySet(), images = true).map { it.name }
+        assertFalse(AgentTools.DOSE in none || AgentTools.FORECAST in none || AgentTools.LOOK in none)
+        val text = Prompt.system(AgentTools.specs(emptySet(), true), emptyList(), LocalDate.of(2026, 12, 15))
+        assertFalse("dose_calc" in text)
+        assertTrue("Never suggest an insulin dose" in text)
+        assertTrue(AgentTools.LOOK in AgentTools.specs(setOf(DataGroup.PHOTOS), images = true).map { it.name })
+    }
+}

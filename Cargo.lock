@@ -1807,8 +1807,10 @@ dependencies = [
  "allocative",
  "anyhow",
  "rusqlite",
+ "serde_json",
  "starlark",
  "thiserror",
+ "uniffi",
 ]
 
 [[package]]

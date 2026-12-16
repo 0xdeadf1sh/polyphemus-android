@@ -1,5 +1,8 @@
 //! Read-only SQL and Starlark over tables the caller chose to load. No file, no network, no clock.
 
+uniffi::setup_scaffolding!();
+
+mod ffi;
 mod script;
 mod sql;
 

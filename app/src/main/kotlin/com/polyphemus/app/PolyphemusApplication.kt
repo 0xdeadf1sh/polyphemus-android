@@ -2,6 +2,7 @@ package com.polyphemus.app
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.os.Process
 import android.os.StrictMode
 import androidx.work.WorkManager
 import com.polyphemus.app.backup.AutoBackupWorker
@@ -28,6 +29,8 @@ class PolyphemusApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The agent's sandbox: no storage to open, and never a second monitor.
+        if (Process.isIsolated()) return
         AppLocale.init(this)
 
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

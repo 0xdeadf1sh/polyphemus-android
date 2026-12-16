@@ -11,6 +11,7 @@ data class Crate(val pkg: String, val lib: String, val bindgen: String)
 val crates = listOf(
     Crate("polyphemus-core", "libpolyphemus_core.so", "uniffi-bindgen"),
     Crate("libre3-core", "liblibre3_core.so", "libre3-uniffi-bindgen"),
+    Crate("polyphemus-sandbox", "libpolyphemus_sandbox.so", "sandbox-uniffi-bindgen"),
 )
 val crateDirs = crates.map { rootProject.layout.projectDirectory.dir("crates/${it.pkg}") }
 val generatedUniffiDir = layout.buildDirectory.dir("generated/uniffi")

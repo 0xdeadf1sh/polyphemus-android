@@ -1,5 +1,10 @@
 package com.polyphemus.agent
 
+import com.polyphemus.agent.chat.ChatRequest
+import com.polyphemus.agent.chat.ChatWire
+import com.polyphemus.agent.chat.Delta
+import com.polyphemus.agent.chat.Engine
+import com.polyphemus.agent.chat.Reply
 import com.polyphemus.core.common.serverUrlValid
 import com.polyphemus.core.common.transportAllowed
 import kotlinx.coroutines.CoroutineDispatcher
@@ -10,6 +15,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,8 +26,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSource
+import timber.log.Timber
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -74,7 +84,37 @@ class LlamaClient(
         }
     }
 
-    private suspend fun get(server: AgentServer, path: String, vararg query: Pair<String, String>): JsonObject {
+    /** [server]'s model as an [Engine]; every request passes the same switches as [models]. */
+    fun engine(server: AgentServer): Engine = object : Engine {
+        override suspend fun complete(request: ChatRequest, on: (Delta) -> Unit): Reply {
+            val began = System.currentTimeMillis()
+            val body = ChatWire.body(request, server.model).toRequestBody(JSON_TYPE)
+            val reader = ChatWire.Reader(began, System::currentTimeMillis, on)
+            val post = open(server, "v1/chat/completions").header("Accept", "text/event-stream").post(body).build()
+            try {
+                fetch(post, patient) { source ->
+                    while (true) {
+                        val line = source.readUtf8Line() ?: break
+                        if (!line.startsWith("data:")) continue
+                        val payload = line.substring(5).trim()
+                        if (payload == "[DONE]") break
+                        reader.line(payload)
+                    }
+                }
+            } catch (e: ChatWire.ServerSaid) {
+                Timber.tag("LlamaClient").w("server stopped the reply")
+                throw AgentException(AgentFail.HTTP)
+            } catch (e: SerializationException) {
+                throw AgentException(AgentFail.BAD_REPLY)
+            }
+            return reader.reply()
+        }
+    }
+
+    // A long prompt is silent while the server reads it, so only the connection is hurried.
+    private val patient = http.newBuilder().readTimeout(10, TimeUnit.MINUTES).writeTimeout(2, TimeUnit.MINUTES).build()
+
+    private suspend fun open(server: AgentServer, path: String, vararg query: Pair<String, String>): Request.Builder {
         if (!allowed()) throw AgentException(AgentFail.OFF)
         if (offline()) throw AgentException(AgentFail.OFFLINE)
         if (!serverUrlValid(server.url)) throw AgentException(AgentFail.BAD_URL)
@@ -86,13 +126,20 @@ class LlamaClient(
             if (key.any { it.code !in 0x21..0x7e }) throw AgentException(AgentFail.KEY)
             request.header("Authorization", "Bearer $key")
         }
-        val text = fetch(request.build())
+        return request
+    }
+
+    private suspend fun get(server: AgentServer, path: String, vararg query: Pair<String, String>): JsonObject {
+        val text = fetch(open(server, path, *query).build(), http) { source ->
+            if (source.request(MAX_REPLY + 1)) throw AgentException(AgentFail.BAD_REPLY)
+            source.buffer.readUtf8()
+        }
         return runCatching { Json.parseToJsonElement(text) as JsonObject }
             .getOrElse { throw AgentException(AgentFail.BAD_REPLY) }
     }
 
-    private suspend fun fetch(request: Request): String = withContext(io) {
-        val call = http.newCall(request)
+    private suspend fun <T> fetch(request: Request, with: OkHttpClient, read: (BufferedSource) -> T): T = withContext(io) {
+        val call = with.newCall(request)
         coroutineScope {
             // execute() blocks; cancelling this scope has to cancel the call itself.
             val watcher = launch(Dispatchers.Default, CoroutineStart.UNDISPATCHED) {
@@ -105,9 +152,7 @@ class LlamaClient(
                         r.code == 503 -> throw AgentException(AgentFail.LOADING, r.code)
                         !r.isSuccessful -> throw AgentException(AgentFail.HTTP, r.code)
                     }
-                    val source = r.body?.source() ?: throw AgentException(AgentFail.BAD_REPLY)
-                    if (source.request(MAX_REPLY + 1)) throw AgentException(AgentFail.BAD_REPLY)
-                    source.buffer.readUtf8()
+                    read(r.body?.source() ?: throw AgentException(AgentFail.BAD_REPLY))
                 }
             } catch (e: AgentException) {
                 throw e
@@ -122,6 +167,7 @@ class LlamaClient(
 
     internal companion object {
         private const val MAX_REPLY = 4L * 1024 * 1024
+        private val JSON_TYPE = "application/json".toMediaType()
 
         /** Models that cannot write text are left out; an absent field means text. */
         fun parseModels(root: JsonObject): List<RemoteModel> {

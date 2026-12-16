@@ -31,6 +31,8 @@ data class AgentServer(
     /** The one host plain http may reach; null = https only. */
     val cleartextHost: String? = null,
     val model: String? = null,
+    /** What this server may be shown. */
+    val groups: Set<DataGroup> = DataGroup.DEFAULT,
 )
 
 /** What the editor hands over; null [id] adds a server. */
@@ -42,6 +44,7 @@ data class ServerDraft(
     /** Blank keeps the stored key, unless the URL moved to another origin. */
     val apiKey: String = "",
     val clearKey: Boolean = false,
+    val groups: Set<DataGroup> = DataGroup.DEFAULT,
 )
 
 class AgentServers(
@@ -77,6 +80,7 @@ class AgentServers(
             url = url,
             cleartextHost = if (draft.allowCleartext) cleartextHostOf(url) else null,
             model = old?.model.takeIf { !moved },
+            groups = draft.groups,
         )
         // The old key goes before the new URL lands, so it can never be sent to the new origin.
         if (moved || draft.clearKey) tokens.remove(tokenId(server.id))

@@ -5,6 +5,9 @@ plugins {
 
 android {
     namespace = "com.polyphemus.agent"
+    buildFeatures {
+        aidl = true
+    }
     testOptions {
         unitTests {
             isReturnDefaultValues = true
@@ -14,6 +17,8 @@ android {
 
 dependencies {
     implementation(project(":core:common"))
+    // The sandbox's uniffi bindings.
+    implementation(project(":core:native"))
     implementation(project(":sync"))
 
     implementation(libs.kotlinx.coroutines.core)
