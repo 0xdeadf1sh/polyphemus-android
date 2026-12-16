@@ -55,6 +55,7 @@
     <string name="app_crumb_report">Rapport</string>
     <string name="app_crumb_trend">Tendance</string>
     <string name="app_crumb_polyphemus">Serveur Polyphemus</string>
+    <string name="app_crumb_agent">Agent</string>
     <string name="app_crumb_place">Placer</string>
     <string name="app_crumb_circadian">Horloge circadienne</string>
     <string name="app_crumb_adapters">Adaptateurs</string>

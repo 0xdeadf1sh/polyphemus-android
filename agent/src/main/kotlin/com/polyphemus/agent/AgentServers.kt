@@ -22,6 +22,9 @@ object AgentKeys {
     const val GUESS = "privacy.agent_guess"
     const val SERVERS = "agent.servers"
     const val SELECTED = "agent.server"
+
+    /** [AgentPrefs]. */
+    const val PREFS = "agent.prefs"
     internal const val TOKEN_PREFIX = "agent."
 }
 

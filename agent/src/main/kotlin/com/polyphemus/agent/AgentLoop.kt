@@ -167,6 +167,17 @@ class AgentLoop(
         return if (reply.calls.isNotEmpty() || reply.cutOff) null else guessIn(reply.text, Quotes.of(session) { false })
     }
 
+    /** [session] in the model's own words, without any dose; null when it gave none. */
+    suspend fun summary(session: List<Msg>, setup: AgentSetup): String? {
+        // No tools: a small model would call one instead of writing.
+        val plan = ContextPlanner.plan(setup.system, emptyList(), session + Msg.User(Prompt.COMPACT), setup.contextSize)
+        val reply = engine.complete(
+            ChatRequest(setup.system, plan.messages, emptyList(), SUMMARY_TOKENS, setup.sampling, setup.media),
+        ) {}
+        val words = Face.split(reply.text).second
+        return DoseGuard.check(words, emptyList(), false, Quotes(null, Quotes.of(session) { false }.all)).text.ifBlank { null }
+    }
+
     private suspend fun shown(args: JsonObject?): JsonObject {
         val held = insulinLog()
         fun clean(e: JsonElement): JsonElement = when (e) {
@@ -181,6 +192,7 @@ class AgentLoop(
         const val UNKNOWN = "unknown_tool"
         private const val MAX_STEPS = 8
         private const val MAX_ERRORS = 4
+        private const val SUMMARY_TOKENS = 800
         private const val GUESS_THINKING = 64
         private const val GUESS_TOKENS = 160
         private const val GUESS_CHARS = 120

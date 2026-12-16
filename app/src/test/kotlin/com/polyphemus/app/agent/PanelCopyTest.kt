@@ -15,6 +15,7 @@ class PanelCopyTest {
             "alerts.sound" to "content://media/1", "ui.note" to "https://pc:8080",
         )
         assertEquals(listOf(listOf("alarm.low_mgdl", "75"), listOf("calc.target_low", "70")), PanelCopy.settings(kv))
+        assertEquals("thresholds go with glucose", emptyList<Any>(), PanelCopy.settings(kv, glucose = false))
     }
 
     @Test fun aSensorIsNamedByItsCounter() {

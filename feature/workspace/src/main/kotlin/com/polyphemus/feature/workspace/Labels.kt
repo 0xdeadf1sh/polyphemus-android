@@ -28,6 +28,8 @@ internal fun toolLabel(tool: String): String = when (tool) {
     AgentTools.LOOK -> stringResource(R.string.ws_tool_look)
     AgentTools.NOTE -> stringResource(R.string.ws_tool_note)
     AgentTools.DRAFT -> stringResource(R.string.ws_tool_draft)
+    AgentTools.RENAME -> stringResource(R.string.ws_tool_name)
+    AgentTools.SELF -> stringResource(R.string.ws_tool_self)
     else -> stringResource(R.string.ws_tool_unknown)
 }
 
@@ -55,6 +57,8 @@ private fun doneLabel(tool: String): String = when (tool) {
     AgentTools.LOOK -> stringResource(R.string.ws_did_look)
     AgentTools.NOTE -> stringResource(R.string.ws_did_note)
     AgentTools.DRAFT -> stringResource(R.string.ws_did_draft)
+    AgentTools.RENAME -> stringResource(R.string.ws_did_name)
+    AgentTools.SELF -> stringResource(R.string.ws_did_self)
     else -> stringResource(R.string.ws_tool_unknown)
 }
 
@@ -70,13 +74,6 @@ internal fun took(ms: Long): String = when {
 internal fun bootLabel(b: Boot): Int = when (b) {
     Boot.CONNECTING -> R.string.ws_boot_connecting
     Boot.GATHERING, Boot.AWAKE -> R.string.ws_boot_gathering
-}
-
-/** How much of the eye is assembled at each step; the lid opens once it can be asked. */
-internal fun builtAt(b: Boot?): Float = when (b) {
-    Boot.CONNECTING -> 0.3f
-    Boot.GATHERING -> 0.7f
-    Boot.AWAKE, null -> 1f
 }
 
 @StringRes

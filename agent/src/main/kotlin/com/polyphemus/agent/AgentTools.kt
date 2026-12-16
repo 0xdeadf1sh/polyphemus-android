@@ -94,6 +94,8 @@ object AgentTools {
     const val REPLAY = "day_replay"
     const val ESTIMATE = "estimate"
     const val COMPARE = "compare_meals"
+    const val RENAME = "rename_workspace"
+    const val SELF = "self_check"
 
     const val BASAL = "basal"
     const val SENSITIVITY = "sensitivity"
@@ -104,8 +106,11 @@ object AgentTools {
     const val MEAL = "meal"
     val DRAFT_KINDS = listOf(MEAL,"blood_pressure", "weight", "sleep", "temperature", "pulse", "ketone", "spo2")
 
-    /** [images]: the model can see. [calculator]: the app has its dose calculator on. */
-    fun specs(groups: Set<DataGroup>, images: Boolean, calculator: Boolean = true): List<ToolSpec> = buildList {
+    /** [images]: the model can see. [calculator]: diabetic mode. [off]: the user's choice. */
+    fun specs(groups: Set<DataGroup>, images: Boolean, calculator: Boolean = true, off: Set<String> = emptySet()): List<ToolSpec> =
+        all(groups, images, calculator).filter { it.name !in off }
+
+    private fun all(groups: Set<DataGroup>, images: Boolean, calculator: Boolean): List<ToolSpec> = buildList {
         add(ToolSpec(SQL, "Run one SQLite SELECT on the record.", listOf(Param("query", "string"))))
         add(
             ToolSpec(
@@ -213,5 +218,7 @@ object AgentTools {
                 ),
             ),
         )
+        add(ToolSpec(RENAME, "Give this workspace another name, shown at the top of the screen.", listOf(Param("name", "string", "2 to 4 words"))))
+        add(ToolSpec(SELF, "Read your own state: model, speed, context, thinking limit, temperature, tools and the app's mode."))
     }
 }

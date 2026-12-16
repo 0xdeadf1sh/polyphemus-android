@@ -33,8 +33,8 @@ sealed interface Step {
 
 private fun blank(text: String, quote: Quote?, by: String): String = quote?.let { DoseGuard.blank(text, it, by) } ?: text
 
-/** One question and everything it led to. */
-data class Turn(val question: String, val media: List<MediaRef>, val steps: List<Step>) {
+/** One question and everything it led to. [at] is the question's place in the messages. */
+data class Turn(val question: String, val media: List<MediaRef>, val steps: List<Step>, val at: Int = -1) {
     private val said: List<Step.Said> get() = steps.filterIsInstance<Step.Said>()
 
     /** All it said; empty until its first message is complete. */
@@ -60,13 +60,15 @@ fun Workspace.turns(): List<Turn> {
             question = if (ask.briefing) "" else ask.text.replace(CLOCK, ""),
             media = ask.media,
             steps = steps(messages.subList(at + 1, asks.getOrElse(n + 1) { messages.size }), home[n].orEmpty()),
+            at = if (ask.briefing) -1 else at,
         )
     }.filter { it.question.isNotBlank() || it.media.isNotEmpty() || it.steps.isNotEmpty() }
 }
 
-/** A card follows the call that made it; one that names none goes before the last message. */
+/** A card follows the call that made it, or comes last; with no call, before the last message. */
 private fun steps(replies: List<Msg>, cards: List<Placed>): List<Step> {
-    val left = cards.toMutableList()
+    val (own, others) = cards.partition { it.call == Placed.BY_USER }
+    val left = others.toMutableList()
     val steps = ArrayList<Step>()
     replies.forEachIndexed { i, m ->
         if (m !is Msg.Assistant) return@forEachIndexed
@@ -82,7 +84,7 @@ private fun steps(replies: List<Msg>, cards: List<Placed>): List<Step> {
     }
     val at = if (steps.lastOrNull() is Step.Said) steps.size - 1 else steps.size
     steps.addAll(at, left.map(Step::Shown))
-    return steps
+    return steps + own.map(Step::Shown)
 }
 
 /** Replies the user saved, newest first. */

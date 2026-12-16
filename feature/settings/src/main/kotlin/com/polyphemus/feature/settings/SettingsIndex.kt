@@ -31,6 +31,7 @@ enum class SettingsScreenKey(@StringRes val breadcrumb: Int, internal val indexe
     CALCULATOR(R.string.settings_crumb_calculator),
     CURVES(R.string.settings_crumb_curves),
     MODELS(R.string.settings_crumb_models),
+    AGENT(R.string.settings_crumb_agent),
     CGM(R.string.settings_crumb_cgm),
     NIGHTSCOUT(R.string.settings_crumb_nightscout),
     LINK(R.string.settings_crumb_link),
@@ -75,6 +76,7 @@ object SettingsIndex {
         addAll(settingsBackupKnobs)
         addAll(settingsAboutKnobs)
         addAll(settingsBiohackerModeKnobs)
+        addAll(settingsAgentKnobs)
     }
 
     private val byId: Map<String, SettingsKnob> = ALL.associateBy { it.id }

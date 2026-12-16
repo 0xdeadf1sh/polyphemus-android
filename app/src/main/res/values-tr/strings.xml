@@ -54,6 +54,7 @@
     <string name="app_crumb_report">Rapor</string>
     <string name="app_crumb_trend">Eğilim</string>
     <string name="app_crumb_polyphemus">Polyphemus sunucusu</string>
+    <string name="app_crumb_agent">Ajan</string>
     <string name="app_crumb_place">Yerleştir</string>
     <string name="app_crumb_circadian">Sirkadiyen saat</string>
     <string name="app_crumb_adapters">Adaptörler</string>

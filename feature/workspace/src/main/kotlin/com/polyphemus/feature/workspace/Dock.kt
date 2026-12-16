@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -42,7 +43,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -51,11 +54,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.polyphemus.agent.Command
+import com.polyphemus.agent.Typed
 import com.polyphemus.agent.WorkspaceState
 import com.polyphemus.core.design.HapticEvent
 import com.polyphemus.core.design.hapticClickable
 import com.polyphemus.core.design.rememberPolyphemusHaptics
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 private val BUTTON = 52.dp
 
@@ -67,6 +73,14 @@ internal fun Dock(
     onText: (TextFieldValue) -> Unit,
     subject: Subject?,
     onDropSubject: () -> Unit,
+    /** An earlier question is in the box, and sending replaces it. */
+    editing: Boolean,
+    onDropEdit: () -> Unit,
+    /** The app's mode decides which commands there are. */
+    diabetic: Boolean,
+    /** The last command had nothing to show. */
+    failed: Boolean,
+    onCommand: (Typed.Run) -> Unit,
     onSay: (text: String, clip: ByteArray?) -> Unit,
     onStop: () -> Unit,
     onCamera: () -> Unit,
@@ -77,15 +91,30 @@ internal fun Dock(
     val typed = text.text.isNotBlank()
     val something = typed || subject != null
     val guess = state.guess.takeIf { ready && it.isNotEmpty() && !something }
+    val command = if (editing) null else Command.read(text.text, diabetic, LocalDate.now())
+    // A command that stays on the phone works without the server.
+    val sendable = if (command == null) ready && something else command is Typed.Run && state.workspace != null && !state.busy
     fun use(words: String) = onText(TextFieldValue(words, TextRange(words.length)))
     fun send() {
         if (guess != null) return use(guess)
-        if (!ready || !something) return
-        onSay(text.text.trim(), null)
+        if (!sendable) return
+        if (command is Typed.Run) onCommand(command) else onSay(text.text.trim(), null)
         focus.clearFocus()
     }
-    val mic = state.audio && !typed
+    val mic = state.audio && !typed && !editing
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        if (command != null) {
+            val fitting = Command.matching(text.text.trimStart(), diabetic)
+            if (fitting.isNotEmpty()) {
+                CommandList(fitting) { c -> use("/${c.word}" + if (' ' in c.example) " " else "") }
+            } else {
+                Problem(R.string.ws_cmd_unknown)
+            }
+        }
+        if (failed) Problem(R.string.ws_cmd_nothing)
+        if (editing) {
+            InputChip(selected = true, onClick = onDropEdit, label = { Text(stringResource(R.string.ws_editing)) }, trailingIcon = { Text("✕") })
+        }
         subject?.let {
             InputChip(selected = true, onClick = onDropSubject, label = { Text(stringResource(R.string.ws_about, it.label)) }, trailingIcon = { Text("✕") })
         }
@@ -110,11 +139,17 @@ internal fun Dock(
                 state.busy -> Round(Glyphs.Stop, stringResource(R.string.ws_stop), strong = true) { onStop() }
                 mic -> MicButton(enabled = ready, onListening = onListening) { clip -> onSay("", clip) }
                 guess != null -> Round(Glyphs.Use, stringResource(R.string.ws_use_guess)) { use(guess) }
-                else -> Round(Glyphs.Send, stringResource(R.string.ws_send), enabled = ready && something, strong = true) { send() }
+                else -> Round(Glyphs.Send, stringResource(R.string.ws_send), enabled = sendable, strong = true) { send() }
             }
         }
     }
 }
+
+@Composable
+private fun Problem(@StringRes text: Int) = Text(
+    stringResource(text), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+    modifier = Modifier.padding(start = 14.dp, bottom = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
+)
 
 /** A bare icon with a full-size touch area. */
 @Composable

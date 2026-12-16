@@ -19,9 +19,11 @@ import com.polyphemus.core.model.TargetRange
 import com.polyphemus.core.model.displayed
 import com.polyphemus.data.db.DoseKind
 import kotlinx.serialization.json.JsonPrimitive
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -76,7 +78,14 @@ class ReviewTools(
     private val groups: Set<DataGroup>,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
-    suspend fun replay(date: String, at: String): ToolResult {
+    /** Today so far and the forecast from now; an error when there is no current one. */
+    suspend fun ahead(): ToolResult {
+        val now = Instant.ofEpochMilli(ports.nowMs()).atZone(zone())
+        return replay(now.toLocalDate().toString(), CLOCK.format(now), current = true)
+    }
+
+    /** [current]: without a forecast made from a recent reading there is nothing to show. */
+    suspend fun replay(date: String, at: String, current: Boolean = false): ToolResult {
         val day = runCatching { LocalDate.parse(date) }.getOrNull() ?: return ToolResult.error("date must be YYYY-MM-DD")
         val from = day.atStartOfDay(zone()).toInstant().toEpochMilli()
         val to = minOf(day.plusDays(1).atStartOfDay(zone()).toInstant().toEpochMilli() - 1, ports.nowMs())
@@ -93,6 +102,7 @@ class ReviewTools(
         val target = ports.target()
         val entries = entries(r, from, to)
         val then = asked?.let { ports.forecastAt(it) }?.displayed()?.takeIf { it.status == ForecastStatus.OK && it.stepMs > 0L }
+        if (current && (then == null || ports.nowMs() - then.anchorTsMs > FRESH_MS)) return ToolResult.error("there is no forecast right now")
         val forecastText = if (asked == null) null else then?.let { compared(it, at, r) } ?: "no forecast could be made for $at"
         val end = then?.let { maxOf(to, it.anchorTsMs + it.horizonSteps * it.stepMs) } ?: to
         val parts = listOfNotNull(
@@ -309,6 +319,8 @@ class ReviewTools(
     private companion object {
         const val NEAR_MS = 15 * Reviews.MIN_MS
         const val AFTER_MS = 3 * Reviews.HOUR_MS
+        const val FRESH_MS = 15 * Reviews.MIN_MS
+        val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
         const val MAX_ENTRIES = 18
         const val MAX_NAME = 40
         const val DRIFT_DAYS = 14

@@ -5,6 +5,7 @@ import com.polyphemus.agent.AgentException
 import com.polyphemus.agent.AgentFail
 import com.polyphemus.agent.AgentLoop
 import com.polyphemus.agent.AgentNote
+import com.polyphemus.agent.AgentPrefs
 import com.polyphemus.agent.AgentServer
 import com.polyphemus.agent.AgentServers
 import com.polyphemus.agent.AgentSetup
@@ -20,6 +21,7 @@ import com.polyphemus.agent.Placed
 import com.polyphemus.agent.Prompt
 import com.polyphemus.agent.Quotes
 import com.polyphemus.agent.RemoteModel
+import com.polyphemus.agent.SelfReport
 import com.polyphemus.agent.Trouble
 import com.polyphemus.agent.Workspace
 import com.polyphemus.agent.WorkspaceState
@@ -38,6 +40,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 import timber.log.Timber
 import java.time.Instant
 import java.time.LocalDate
@@ -69,8 +73,9 @@ class WorkspaceSession(
     /** Built per workspace, so a photo is stored with the cards that use it. */
     private val ports: (keep: suspend (ByteArray) -> MediaRef, note: suspend (String) -> Unit) -> AgentPorts,
     private val scope: CoroutineScope,
-    /** Diabetes mode: without it the app has no calculator screen to show. */
-    private val calculatorOffered: suspend () -> Boolean,
+    /** The app's mode; general mode has no glucose, insulin or calculator. */
+    private val diabetic: suspend () -> Boolean,
+    private val prefs: suspend () -> AgentPrefs,
     private val lowAlert: suspend () -> LowAlert?,
     private val guessAllowed: suspend () -> Boolean,
     /** When insulin, a meal or exercise was last logged; voids a dose worked out before it. */
@@ -78,11 +83,14 @@ class WorkspaceSession(
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
+    /** What the prompt, the tools and the record copy were made for. */
+    private data class Basis(val day: LocalDate, val server: AgentServer, val diabetic: Boolean, val toolsOff: Set<String>)
+
     private class Ready(
         val loop: AgentLoop,
         val setup: AgentSetup,
-        val day: LocalDate,
-        val server: AgentServer,
+        val basis: Basis,
+        val audience: Audience,
         /** When the record was copied; readings keep arriving after it. */
         val atMs: Long,
     )
@@ -158,19 +166,84 @@ class WorkspaceSession(
     /** [now] is the server as it stands; a reply allowed by what it was before ends. */
     fun serverChanged(now: AgentServer?) {
         val r = ready ?: return
-        if (_state.value.let { it.busy || it.guessing } && r.server != now) stop()
+        if (_state.value.let { it.busy || it.guessing } && r.basis.server != now) stop()
     }
 
     fun say(text: String, attachments: List<Attachment> = emptyList()) {
         if (text.isBlank() && attachments.isEmpty()) return
         replaceJob {
             val w = _state.value.workspace ?: return@replaceJob
-            _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false, guess = "") }
+            _state.update { it.starting() }
             val refs = attachments.map { store.addMedia(w.id, it.kind, it.mime, it.bytes) }
             add(Msg.User(text.trim(), refs, clock()))
             val r = connect() ?: return@replaceJob
             turn(r, question = text)
         }
+    }
+
+    /** Asks question [at] again as [text]; everything after it goes, saved replies excepted. */
+    fun rewrite(at: Int, text: String) = replaceJob {
+        val old = _state.value.workspace?.messages?.getOrNull(at) as? Msg.User ?: return@replaceJob
+        if (text.isBlank() && old.media.isEmpty()) return@replaceJob
+        _state.update { s -> s.starting().copy(workspace = s.workspace?.before(at)) }
+        add(Msg.User(text.trim(), old.media, clock()))
+        val r = connect() ?: return@replaceJob
+        turn(r, question = text)
+    }
+
+    /** The last question once more; false when there is none. */
+    fun again(): Boolean {
+        val all = _state.value.workspace?.messages ?: return false
+        val at = all.indexOfLast { it is Msg.User && !it.briefing }
+        if (at < 0) return false
+        rewrite(at, (all[at] as Msg.User).text)
+        return true
+    }
+
+    /** The model sums the conversation up and goes on from that; the screen keeps all of it. */
+    fun compact() = replaceJob {
+        if (_state.value.workspace?.sent.orEmpty().all { it.off }) return@replaceJob
+        _state.update { it.starting().copy(compacting = true) }
+        try {
+            val r = connect() ?: return@replaceJob
+            val w = _state.value.workspace ?: return@replaceJob
+            // Another server, or other rights, and there is nothing left to sum up.
+            if (w.sent.all { it.off }) return@replaceJob
+            val words = r.loop.summary(w.sent, setup(r, w)) ?: return@replaceJob fail(Trouble.REPLY)
+            _state.update { s -> s.copy(workspace = s.workspace?.compacted(words), stats = s.stats.emptied()) }
+        } catch (e: AgentException) {
+            fail(trouble(e))
+        } finally {
+            _state.update { it.copy(busy = false, compacting = false, face = if (it.trouble == null) Face.NEUTRAL else it.face) }
+            withContext(NonCancellable) { persist() }
+        }
+    }
+
+    /** Empties the screen and the context. */
+    fun clear() = replaceJob {
+        _state.update { s ->
+            s.settled().copy(workspace = s.workspace?.cleared(), stats = s.stats.emptied(), busy = false, tool = null, guess = "", doseRemoved = false)
+        }
+        persist()
+    }
+
+    fun rename(name: String) = edit { it.copy(name = name, named = true) }
+
+    /** A note in the user's own words. It tells nothing of the record, so either mode reads it. */
+    suspend fun userNote(text: String): Boolean {
+        val server = chosen() ?: return false
+        note(text, Audience.of(server).copy(groups = emptySet()))
+        return true
+    }
+
+    /** Runs [tool] for the user, on the phone alone; false when it has nothing to show. */
+    suspend fun runHere(tool: String, args: JsonObject): Boolean {
+        if (_state.value.workspace == null) return false
+        val mode = diabetic()
+        val box = Toolbox(sandbox, ports({ error("no picture is kept here") }, {}), DataGroup.readable(DataGroup.DEFAULT, mode), mode)
+        val card = box.forUser(tool, args).card ?: return false
+        place(card, call = Placed.BY_USER)
+        return true
     }
 
     /** Ends the reply under way; what it had already done is kept. */
@@ -222,24 +295,26 @@ class WorkspaceSession(
         val w = _state.value.workspace ?: return
         val ask = (w.messages.lastOrNull() as? Msg.User)?.takeIf { !it.briefing } ?: return
         val before = w.messages.drop(w.sentFrom).dropLast(1).filterIsInstance<Msg.User>().lastOrNull()
-        val reader = Audience.of(r.server)
         val notes = if (before != null) emptyList() else if (w.privateNotes) w.notes else store.notes()
         val now = clock()
         val context = Prompt.context(
             now = local(now),
             clock = before == null || now - before.atMs > CLOCK_GAP_MS,
-            notes = notes.filter { reader.mayRead(it.by) }.map { it.text }.takeLast(MAX_NOTES),
-            low = if (DataGroup.GLUCOSE in r.server.groups) lowAlert() else null,
+            notes = notes.filter { r.audience.mayRead(it.by) }.map { it.text }.takeLast(MAX_NOTES),
+            low = if (DataGroup.GLUCOSE in r.audience.groups) lowAlert() else null,
+            summary = if (before == null) w.summary else "",
+            unnamed = before == null && !w.named && r.setup.tools.any { it.name == AgentTools.RENAME },
         )
         _state.update { s -> s.copy(workspace = s.workspace?.let { it.copy(messages = it.messages.dropLast(1) + ask.copy(context = context)) }) }
     }
 
-    /** Connects, loads the record and builds the prompt; again when the day has changed. */
+    /** Connects, loads the record and builds the prompt; again when their basis has changed. */
     private suspend fun current(): Ready? {
-        val today = local(clock()).toLocalDate()
-        ready?.let { if (it.day == today && it.server == chosen() && clock() - it.atMs < RECORD_TTL_MS) return it }
+        val server = chosen()?.takeIf { it.model != null } ?: run { fail(Trouble.NO_SERVER); return null }
+        val basis = Basis(local(clock()).toLocalDate(), server, diabetic(), prefs().toolsOff)
+        ready?.let { if (it.basis == basis && clock() - it.atMs < RECORD_TTL_MS) return it }
         return try {
-            prepare(today).also { ready = it }
+            prepare(basis).also { ready = it }
         } catch (e: AgentException) {
             fail(trouble(e))
             null
@@ -248,9 +323,24 @@ class WorkspaceSession(
 
     private suspend fun chosen(): AgentServer? = servers.selectedId()?.let { id -> servers.all().firstOrNull { it.id == id } }
 
-    private suspend fun prepare(today: LocalDate): Ready? {
-        val server = chosen()?.takeIf { it.model != null } ?: run { fail(Trouble.NO_SERVER); return null }
-        val model = client.models(server).firstOrNull { it.id == server.model } ?: RemoteModel(server.model.orEmpty())
+    /** [ask] once the server has its model loaded; the spinner shows until then. */
+    private suspend fun <T> loaded(ask: suspend () -> T): T {
+        val until = clock() + LOAD_WAIT_MS
+        val boot = _state.value.boot
+        while (true) {
+            try {
+                return ask().also { _state.update { it.copy(boot = boot) } }
+            } catch (e: AgentException) {
+                if (e.why != AgentFail.LOADING || clock() >= until) throw e
+            }
+            _state.update { it.copy(boot = Boot.CONNECTING) }
+            delay(LOAD_POLL_MS)
+        }
+    }
+
+    private suspend fun prepare(basis: Basis): Ready? {
+        val server = basis.server
+        val model = loaded { client.models(server) }.firstOrNull { it.id == server.model } ?: RemoteModel(server.model.orEmpty())
         _state.update {
             it.copy(
                 serverName = server.name, modelName = model.label,
@@ -258,26 +348,33 @@ class WorkspaceSession(
                 face = if (it.boot == Boot.CONNECTING) Face.WAKING else it.face,
             )
         }
-        val copy = record(server.groups, clock())
+        val groups = DataGroup.readable(server.groups, basis.diabetic)
+        val copy = record(groups, clock())
         sandbox.load(copy.tables)?.let { why -> Timber.w("sandbox: %s", why); fail(Trouble.SANDBOX); return null }
         val w = _state.value.workspace ?: return null
-        val calculator = calculatorOffered()
-        val tools = AgentTools.specs(server.groups, model.image, calculator)
+        val tools = AgentTools.specs(groups, model.image, basis.diabetic, basis.toolsOff)
         val setup = AgentSetup(
-            system = Prompt.system(tools, copy.docs, today),
+            system = Prompt.system(tools, copy.docs, basis.day, basis.diabetic),
             tools = tools,
             contextSize = model.context ?: FALLBACK_CONTEXT,
             sampling = w.sampling,
             media = { ref -> store.mediaBytes(w.id, ref) },
         )
-        val audience = Audience.of(server)
-        _state.update { it.copy(tables = copy.docs, trouble = null, workspace = it.workspace?.admit(audience)) }
+        val audience = Audience.of(server).copy(groups = groups)
+        _state.update {
+            it.copy(
+                tables = copy.docs, trouble = null, workspace = it.workspace?.admit(audience),
+                stats = it.stats.copy(contextSize = setup.contextSize),
+            )
+        }
         val toolbox = Toolbox(
-            sandbox, ports({ store.addMedia(w.id, MediaKind.IMAGE, "image/jpeg", it) }, { note(it, audience) }), server.groups, calculator,
+            sandbox, ports({ store.addMedia(w.id, MediaKind.IMAGE, "image/jpeg", it) }, { note(it, audience) }), groups, basis.diabetic,
             heard = { Quotes.of(_state.value.workspace?.messages.orEmpty()) { false } },
+            rename = ::rename,
+            self = { SelfReport.text(_state.value, model, tools.map { it.name }, basis.diabetic) },
         )
         val loop = AgentLoop(checked(server), toolbox, clock, insulinLog = { copy.insulin }, fresh = { it.fresh(clock(), lastLogMs()) })
-        return Ready(loop, setup, today, server, clock())
+        return Ready(loop, setup, basis, audience, clock())
     }
 
     /** [server] as an engine that asks before every request whether it still is as it was. */
@@ -295,11 +392,14 @@ class WorkspaceSession(
     }
 
     private suspend fun turn(r: Ready, question: String) {
-        _state.update { it.copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false, guess = "") }
+        _state.update { it.starting() }
         brief(r)
-        val w = _state.value.workspace ?: return
         val answered = try {
-            r.loop.turn(w.sent, setup(r, w), on = { heard(it, question) }, live = ::glimpsed)
+            loaded {
+                // Read anew: what was done before the server went away is in it.
+                val w = _state.value.workspace ?: return@loaded
+                r.loop.turn(w.sent, setup(r, w), on = { heard(it, question) }, live = ::glimpsed)
+            }
             true
         } catch (e: AgentException) {
             fail(trouble(e))
@@ -342,7 +442,7 @@ class WorkspaceSession(
                 s.copy(saying = e.text, doseRemoved = s.doseRemoved || e.doseRemoved, face = e.face ?: Face.SPEAKING)
             is AgentEvent.Calling -> s.copy(tool = e.tool, face = Face.THINKING)
             else -> s
-        }
+        }.copy(boot = Boot.AWAKE)
     }
 
     private suspend fun heard(e: AgentEvent, question: String) {
@@ -366,6 +466,9 @@ class WorkspaceSession(
         val note = AgentNote(text, by)
         if (w.privateNotes) edit { it.copy(notes = it.notes + note) } else store.changeNotes { it + note }
     }
+
+    private fun WorkspaceState.starting() =
+        copy(busy = true, trouble = null, face = Face.THINKING, saying = "", doseRemoved = false, guess = "")
 
     /** Nothing of a message is under way any more. */
     private fun WorkspaceState.settled() = copy(saying = "", thinking = false, thoughtMs = 0L)
@@ -419,6 +522,8 @@ class WorkspaceSession(
     companion object {
         private const val CLOCK_GAP_MS = 10 * 60_000L
         private const val RECORD_TTL_MS = 5 * 60_000L
+        private const val LOAD_POLL_MS = 1_500L
+        private const val LOAD_WAIT_MS = 5 * 60_000L
         private const val MAX_NOTES = 12
         private const val FALLBACK_CONTEXT = 4_096
 

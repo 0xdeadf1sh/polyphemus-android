@@ -1,17 +1,20 @@
 package com.polyphemus.app.agent
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.polyphemus.agent.AgentPrefs
+import com.polyphemus.agent.AgentTools
 import com.polyphemus.agent.Card
-import com.polyphemus.agent.LowAlert
+import com.polyphemus.agent.Command
+import com.polyphemus.agent.Typed
 import com.polyphemus.agent.Workspace
 import com.polyphemus.agent.changed
 import com.polyphemus.agent.chat.MediaKind
@@ -30,19 +33,19 @@ import com.polyphemus.feature.workspace.WorkspaceScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import timber.log.Timber
 
 const val WORKSPACE_ROUTE = "workspace"
 const val WORKSPACE_LIST_ROUTE = "workspace/list"
 const val WORKSPACE_STATS_ROUTE = "workspace/stats"
-
-private const val LOW_TICK_MS = 5_000L
 
 /** The workspace last used, or a new one. [go] navigates. */
 @Composable
@@ -57,10 +60,9 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             if (s.trouble != null) session.retry()
             return@LaunchedEffect
         }
-        val name = context.getString(com.polyphemus.feature.workspace.R.string.ws_default_name, 1)
         val opened = attempt("open") {
             val store = container.workspaceStore.also { it.load() }
-            session.open(store.items.value?.firstOrNull()?.id ?: store.create(name).id)
+            session.open(store.items.value?.firstOrNull()?.id ?: container.newWorkspace(context, ""))
         }
         if (opened == null) session.cannotOpen()
     }
@@ -74,8 +76,11 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
     val actions = remember(session) {
         WorkspaceActions(
             say = { text, subject, clip, photo -> session.say(words(text, subject), attachments(subject, clip, photo)) },
+            rewrite = { at, text -> session.rewrite(at, text) },
+            run = { c -> attempt("command") { container.carryOut(context, c, go) } == true },
+            create = { container.appScope.launch { attempt("create") { session.open(container.newWorkspace(context, "")) } } },
             stop = session::stop,
-            retry = session::retry,
+            retry = { session.retry() },
             discard = session::discard,
             save = { text, from -> session.place(Card.Finding(text), from) },
             changeNote = { note, own, text ->
@@ -89,6 +94,7 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             openServers = { container.modelsOnServers = true; go("models") },
             openList = { go(WORKSPACE_LIST_ROUTE) },
             openPrivacy = { go("settings/privacy") },
+            openSettings = { go("settings/agent") },
             card = CardActions(
                 media = session::media,
                 render = container.drawEngine::render,
@@ -105,15 +111,11 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
             ),
         )
     }
-    val low by produceState<LowAlert?>(null) {
-        while (true) {
-            value = container.lowAlert()
-            delay(LOW_TICK_MS)
-        }
-    }
     val notes by container.workspaceStore.shared.collectAsState()
     LaunchedEffect(Unit) { attempt("notes") { container.workspaceStore.notes() } }
-    WorkspaceScreen(state, low, notes, actions) { onDone ->
+    val diabetic by container.settingsStore.diabeticMode.collectAsState(false)
+    val prefs by container.settingsStore.agentPrefs.collectAsState(AgentPrefs())
+    WorkspaceScreen(state, notes, diabetic, prefs.showSteps, actions) { onDone ->
         val scope = rememberCoroutineScope()
         AnalyzeCamera(
             front = false, square = false,
@@ -125,8 +127,49 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
     }
 }
 
+/** The id of a new workspace. One without a [name] gets a number until the model names it. */
+private suspend fun AppContainer.newWorkspace(context: Context, name: String): String {
+    workspaceStore.load()
+    val numbered = context.getString(com.polyphemus.feature.workspace.R.string.ws_default_name, workspaceStore.items.value.orEmpty().size + 1)
+    val chosen = name.isNotBlank() && name != numbered
+    return workspaceStore.create(if (chosen) name else numbered, chosen, settingsStore.agentPrefs.first()).id
+}
+
+/** False when there is nothing to show for it. */
+private suspend fun AppContainer.carryOut(context: Context, c: Typed.Run, go: (String) -> Unit): Boolean {
+    val session = workspaceSession
+    fun args(vararg a: Pair<String, Any?>) = JsonObject(
+        a.mapNotNull { (k, v) -> v?.let { k to if (it is Number) JsonPrimitive(it) else JsonPrimitive(it.toString()) } }.toMap(),
+    )
+    suspend fun form(kind: String) =
+        session.runHere(AgentTools.DRAFT, args("kind" to kind, "value" to c.value, "value2" to c.second, "label" to c.text.ifEmpty { null }))
+    return when (c.command) {
+        Command.COMPACT -> { session.compact(); true }
+        Command.CLEAR -> { session.clear(); true }
+        Command.NEW -> { session.open(newWorkspace(context, c.text)); true }
+        Command.RENAME -> { session.rename(c.text); true }
+        Command.RETRY -> session.again()
+        Command.NOTE -> session.userNote(c.text)
+        Command.STATS -> { go(WORKSPACE_STATS_ROUTE); true }
+        Command.REPORT -> {
+            session.say(context.getString(com.polyphemus.feature.workspace.R.string.ws_ask_report, (c.value ?: 7.0).toInt()))
+            true
+        }
+        Command.MEAL -> form(AgentTools.MEAL)
+        Command.WEIGHT -> form("weight")
+        Command.SLEEP -> form("sleep")
+        Command.BP -> form("blood_pressure")
+        Command.DOSE -> session.runHere(AgentTools.DOSE, args("carbs_g" to c.value))
+        Command.FORECAST -> session.runHere(AgentTools.FORECAST, args())
+        Command.DAY -> session.runHere(AgentTools.REPLAY, args("date" to c.text))
+        Command.BASAL -> session.runHere(AgentTools.ESTIMATE, args("kind" to AgentTools.BASAL))
+        Command.COPY -> false
+    }
+}
+
 @Composable
 fun WorkspaceListRoute(container: AppContainer, openWorkspace: () -> Unit) {
+    val context = LocalContext.current
     val store = container.workspaceStore
     val items by store.items.collectAsState()
     val scope = container.appScope
@@ -140,11 +183,11 @@ fun WorkspaceListRoute(container: AppContainer, openWorkspace: () -> Unit) {
         items,
         ListActions(
             open = { id -> if (session.state.value.workspace?.id == id) openWorkspace() else show(id) },
-            create = { name -> scope.launch(Dispatchers.Main) { attempt("create") { store.create(name).id }?.let(::show) } },
+            create = { name -> scope.launch(Dispatchers.Main) { attempt("create") { container.newWorkspace(context, name) }?.let(::show) } },
             rename = { id, name ->
                 // The open one is renamed in the session, or its next save would undo it.
                 if (session.state.value.workspace?.id == id) {
-                    session.edit { it.copy(name = name) }
+                    session.rename(name)
                 } else {
                     scope.launch { attempt("rename") { store.rename(id, name) } }
                 }

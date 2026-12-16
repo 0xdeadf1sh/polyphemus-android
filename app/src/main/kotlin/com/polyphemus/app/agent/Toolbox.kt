@@ -48,8 +48,17 @@ class Toolbox(
     private val calculator: Boolean = true,
     /** Doses the conversation has heard; the model's own text on a card may not name one. */
     private val heard: () -> Quotes = { Quotes.NONE },
+    private val rename: (String) -> Unit = {},
+    private val self: () -> String = { "" },
 ) : ToolHost {
     private val reviews = ReviewTools(ports, groups)
+
+    /** A tool the user runs with a command. The forecast is drawn, where a model gets figures. */
+    suspend fun forUser(name: String, args: JsonObject): ToolResult = when {
+        name != AgentTools.FORECAST -> call(name, args)
+        DataGroup.GLUCOSE in groups -> reviews.ahead().tried()
+        else -> unknown(name)
+    }
 
     override suspend fun call(name: String, args: JsonObject): ToolResult = when (name) {
         AgentTools.SQL -> {
@@ -76,6 +85,8 @@ class Toolbox(
         AgentTools.LOOK -> look(args)
         AgentTools.NOTE -> note(args)
         AgentTools.DRAFT -> draft(args)
+        AgentTools.RENAME -> name(args)
+        AgentTools.SELF -> ToolResult(true, self())
         else -> unknown(name)
     }
 
@@ -249,6 +260,13 @@ class Toolbox(
         return ToolResult(true, "saved", card = Card.Note(text))
     }
 
+    private fun name(args: JsonObject): ToolResult {
+        val name = args.text("name")?.lines()?.first()?.trim(' ', '"', '\'', '.')?.take(MAX_NAME)?.ifBlank { null } ?: return missing("name")
+        if (harmless(name) == null) return ToolResult.error("leave insulin amounts out of the name")
+        rename(name)
+        return ToolResult(true, "renamed. Now answer the user.")
+    }
+
     private fun draft(args: JsonObject): ToolResult {
         val kind = args.text("kind") ?: return missing("kind")
         val value = args.number("value") ?: return missing("value")
@@ -281,6 +299,7 @@ class Toolbox(
         private const val REMOVED = "(removed)"
         private const val MAX_CHARS = 1_800
         private const val MAX_NOTE = 200
+        private const val MAX_NAME = 60
         private const val MAX_LABEL = 80
         const val MAX_CARBS = 300.0
         private const val STALE_MIN = 15L

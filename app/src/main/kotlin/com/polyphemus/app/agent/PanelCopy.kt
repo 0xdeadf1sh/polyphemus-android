@@ -38,7 +38,7 @@ class PanelCopy(
         if (DataGroup.SENSORS in groups) sensors(groups, nowMs, add)
         if (DataGroup.LINK in groups) link(add)
         if (DataGroup.SETTINGS in groups) {
-            add("setting", "name value", "only settings changed from their default", settings(repository.allKv()))
+            add("setting", "name value", "only settings changed from their default", settings(repository.allKv(), DataGroup.GLUCOSE in groups))
         }
     }
 
@@ -173,9 +173,13 @@ class PanelCopy(
         private const val FIX_GAP_MS = 10_000L
         private val PLAIN = Regex("""[\w .,:+-]{1,60}""")
 
+        /** Thresholds, targets and the calculator, which say nothing without glucose. */
+        private val GLUCOSE_KEYS = listOf("alarm.", "calc.", "graph.", "stats.", "inference.")
+
         /** The export's own allowlist; a value that could be a path or an address is left out. */
-        fun settings(kv: Map<String, String>): List<List<Any?>> =
-            kv.filter { (k, v) -> SettingsStore.isConfigKey(k) && PLAIN.matches(v) }.toSortedMap().map { (k, v) -> listOf(k, v) }
+        fun settings(kv: Map<String, String>, glucose: Boolean = true): List<List<Any?>> = kv
+            .filter { (k, v) -> SettingsStore.isConfigKey(k) && PLAIN.matches(v) && (glucose || GLUCOSE_KEYS.none(k::startsWith)) }
+            .toSortedMap().map { (k, v) -> listOf(k, v) }
 
         /** The sensor's counter: its name can hold the serial. */
         fun label(d: CgmSourceDescriptor): String = d.ordinalLabel()

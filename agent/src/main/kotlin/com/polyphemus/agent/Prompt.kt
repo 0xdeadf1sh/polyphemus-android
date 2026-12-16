@@ -32,17 +32,26 @@ object Prompt {
         AgentTools.DRAFT to "the user tells you a meal or a measurement: draft_entry",
         AgentTools.NOTE to "the user tells you a fact about themselves: note",
         AgentTools.LOOK to "a photo or a report: look",
+        AgentTools.SELF to "about you: which model you are, your speed, context, limits, temperature, tools or mode: self_check",
+        AgentTools.RENAME to "the user wants this workspace called something else: rename_workspace",
     )
 
     /** The same text all day, so the server keeps it processed; the time is in the messages. */
-    fun system(tools: List<ToolSpec>, tables: List<TableDoc>, today: LocalDate): String {
+    fun system(tools: List<ToolSpec>, tables: List<TableDoc>, today: LocalDate, diabetic: Boolean = true): String {
         val have = tools.map { it.name }.toSet()
         val pick = GUIDE.filter { it.first in have }.joinToString("\n") { "- ${it.second}" }
         val yesterday = today.minusDays(1)
         val day = today.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
         return listOf(
             "You are Polyphemus, a one-eyed creature living on the user's phone. " +
-                "You can look at all of the user's health data.",
+                "You can look at the user's health data.",
+            if (diabetic) {
+                "The app is in diabetic mode: the user manages diabetes with it."
+            } else {
+                "The app is in general mode: the user follows their general health with it. Glucose, insulin and sensors are hidden, " +
+                    "and you cannot read them. Do not bring up diabetes. If the user asks for them, say that " +
+                    "diabetic mode is in Settings, Display."
+            },
             "Act first. Call a tool straight away; do not plan out loud.",
             "Pick the tool:\n$pick",
             listOfNotNull(
@@ -53,9 +62,11 @@ object Prompt {
                 if (AgentTools.DOSE in have) null else "- Never suggest an insulin dose.",
             ).joinToString("\n"),
             "Answer format: one face, then 1 to 3 short sentences.\n" +
-                "Example: [curious] Your average was 131 mg/dL. That is 9 lower than last week.\n" +
+                "Example: [curious] " +
+                (if (diabetic) "Your average was 131 mg/dL. That is 9 lower than last week." else "You slept 7.4 hours. That is 0.6 more than last week.") +
+                "\n" +
                 "Faces: ${Face.CHOSEN.joinToString(" ") { "[${it.tag}]" }}\n" +
-                "Use only these faces: worried for lows and bad news, confused when something does not add up, " +
+                "Use only these faces: worried for ${if (diabetic) "lows and " else ""}bad news, confused when something does not add up, " +
                 "pleased for good news, neutral for plain facts. Plain text, no Markdown.",
             "Tables:\n${tables.joinToString("\n") { it.line }}\n" +
                 "ts is text, local time, 'YYYY-MM-DD HH:MM'. date(ts) is the day, strftime('%H', ts) the hour.\n" +
@@ -67,14 +78,29 @@ object Prompt {
     const val GUESS = "(This is the app, not the user.) Write the one message the user is most likely to send you next, " +
         "in the user's own language and style, at most 10 words. Write only that message: no face, no tool, no explanation."
 
+    const val COMPACT = "(This is the app, not the user.) This conversation is about to be removed from your context. " +
+        "Summarize it for yourself: what the user asked, what you answered with the numbers and dates, what they told you " +
+        "about themselves, and what is still open. Leave out insulin doses. Plain text, at most 200 words, no face."
+
     private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
     /** Goes with a question, not in the prompt: the server's copy of the prompt stays valid. */
-    fun context(now: ZonedDateTime, clock: Boolean, notes: List<String>, low: LowAlert?): String =
+    fun context(
+        now: ZonedDateTime,
+        clock: Boolean,
+        notes: List<String>,
+        low: LowAlert?,
+        summary: String = "",
+        /** The workspace still has the name the app gave it. */
+        unnamed: Boolean = false,
+    ): String =
         listOfNotNull(
             "Now: ${now.format(STAMP)}".takeIf { clock || low != null },
             notes.takeIf { it.isNotEmpty() }?.joinToString("\n", "Your notes:\n") { "- $it" },
+            summary.takeIf { it.isNotEmpty() }?.let { "Your summary of the conversation so far:\n$it" },
             low?.let { alert(it, now) },
+            "This workspace has no name yet. First call ${AgentTools.RENAME} with 2 to 4 words about the question, then answer it."
+                .takeIf { unnamed },
         ).joinToString("\n")
 
     private fun alert(low: LowAlert, now: ZonedDateTime): String {

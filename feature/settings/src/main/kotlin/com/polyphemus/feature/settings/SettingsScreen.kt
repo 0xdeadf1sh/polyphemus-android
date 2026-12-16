@@ -35,6 +35,7 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
     onOpenBiohacker: () -> Unit = {},
     onOpenDeviceTemp: () -> Unit = {},
+    onOpenAgent: () -> Unit = {},
     /** Newest first; persisted by `:app`. */
     recentSearches: List<String> = emptyList(),
     onOpenKnob: (SettingsKnob) -> Unit = {},
@@ -74,6 +75,9 @@ fun SettingsScreen(
                 SettingsNavRow(stringResource(R.string.settings_hub_calculator_row), stringResource(R.string.settings_hub_calculator_row_sub), onClick = onOpenCalculator)
                 SettingsNavRow(stringResource(R.string.settings_hub_curves_row), stringResource(R.string.settings_hub_curves_row_sub), onClick = onOpenCurveParams)
                 SettingsNavRow(stringResource(R.string.settings_hub_models_row), stringResource(R.string.settings_hub_models_row_sub), onClick = onOpenModels)
+
+                SettingsSectionHeader(stringResource(R.string.settings_agent_sec))
+                SettingsNavRow(stringResource(R.string.settings_hub_agent_row), stringResource(R.string.settings_hub_agent_row_sub), onClick = onOpenAgent)
 
                 SettingsSectionHeader(stringResource(R.string.settings_hub_devices))
                 SettingsNavRow(stringResource(R.string.settings_hub_cgm_row), stringResource(R.string.settings_hub_cgm_row_sub), onClick = onOpenCgm)

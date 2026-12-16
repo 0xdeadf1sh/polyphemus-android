@@ -1,6 +1,7 @@
 package com.polyphemus.app.agent
 
 import com.polyphemus.agent.AgentNote
+import com.polyphemus.agent.AgentPrefs
 import com.polyphemus.agent.Workspace
 import com.polyphemus.agent.WorkspaceSummary
 import com.polyphemus.agent.chat.MediaKind
@@ -53,9 +54,10 @@ class WorkspaceStore(
         }
     }
 
-    suspend fun create(name: String): Workspace {
+    /** [named]: the user chose [name]; otherwise the model may pick a better one. */
+    suspend fun create(name: String, named: Boolean = true, prefs: AgentPrefs = AgentPrefs()): Workspace {
         val now = clock()
-        return Workspace(newId(), name, now, now).also { save(it) }
+        return Workspace(newId(), name, now, now, sampling = prefs.sampling, privateNotes = prefs.privateNotes, named = named).also { save(it) }
     }
 
     suspend fun open(id: String): Workspace? = lock.withLock { withContext(io) { read(id) } }
@@ -67,7 +69,7 @@ class WorkspaceStore(
     }
 
     suspend fun rename(id: String, name: String) {
-        open(id)?.let { save(it.copy(name = name)) }
+        open(id)?.let { save(it.copy(name = name, named = true)) }
     }
 
     /** The copy has its own media files, so deleting either leaves the other whole. */

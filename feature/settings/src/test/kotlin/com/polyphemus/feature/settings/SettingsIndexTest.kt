@@ -260,6 +260,7 @@ private val SCREEN_SOURCES = mapOf(
     SettingsScreenKey.DATA to "DataSettingsScreen.kt",
     SettingsScreenKey.CGM to "CgmSettingsScreen.kt",
     SettingsScreenKey.GAMES to "GameSettingsScreen.kt",
+    SettingsScreenKey.AGENT to "AgentSettingsScreen.kt",
 )
 
 private val KNOB_FREE_SOURCES = setOf(

@@ -139,6 +139,8 @@ import com.polyphemus.app.agent.CloseWorkspaceWhenLeft
 import com.polyphemus.app.agent.WORKSPACE_LIST_ROUTE
 import com.polyphemus.app.agent.WORKSPACE_ROUTE
 import com.polyphemus.app.agent.WORKSPACE_STATS_ROUTE
+import com.polyphemus.app.agent.AgentSettingsRoute
+import com.polyphemus.app.agent.workspaceName
 import com.polyphemus.app.agent.WorkspaceListRoute
 import com.polyphemus.app.agent.WorkspaceRoute
 import com.polyphemus.app.agent.WorkspaceStatsRoute
@@ -670,7 +672,10 @@ internal fun crumbsFor(
     route: String?,
     modelId: String?,
     editLabel: String? = null,
+    /** The open workspace's name; null until it is loaded. */
+    workspace: String? = null,
 ): List<Crumb> {
+    val space = UiText.raw(workspace ?: "Polyphemus")
     fun settings(vararg tail: Crumb) = listOf(Crumb(R.string.app_nav_settings, "settings"), *tail)
     val twin = R.string.app_nav_twin
     val cgm = R.string.app_nav_cgm
@@ -693,11 +698,11 @@ internal fun crumbsFor(
         "dashboard" -> listOf(Crumb(R.string.app_nav_bg, null))
         "circadian" -> listOf(Crumb(R.string.app_crumb_circadian, null))
         "stats" -> listOf(Crumb(R.string.app_nav_stats, null))
-        WORKSPACE_ROUTE -> listOf(Crumb(UiText.raw("Polyphemus"), null))
+        WORKSPACE_ROUTE -> listOf(Crumb(space, null))
         WORKSPACE_LIST_ROUTE ->
-            listOf(Crumb(UiText.raw("Polyphemus"), WORKSPACE_ROUTE), Crumb(com.polyphemus.feature.workspace.R.string.ws_all, null))
+            listOf(Crumb(space, WORKSPACE_ROUTE), Crumb(com.polyphemus.feature.workspace.R.string.ws_all, null))
         WORKSPACE_STATS_ROUTE ->
-            listOf(Crumb(UiText.raw("Polyphemus"), WORKSPACE_ROUTE), Crumb(com.polyphemus.feature.workspace.R.string.ws_stats_model, null))
+            listOf(Crumb(space, WORKSPACE_ROUTE), Crumb(com.polyphemus.feature.workspace.R.string.ws_stats_model, null))
         "models" -> listOf(Crumb(models, null))
         "models/{modelId}/lora" -> listOf(Crumb(models, "models"), Crumb(R.string.app_crumb_adapters, null))
         "models/{modelId}" -> listOf(
@@ -731,6 +736,7 @@ internal fun crumbsFor(
         "settings" -> listOf(Crumb(R.string.app_nav_settings, null))
         "about" -> settings(Crumb(R.string.app_crumb_about, null))
         "settings/display" -> settings(Crumb(R.string.app_crumb_display, null))
+        "settings/agent" -> settings(Crumb(R.string.app_crumb_agent, null))
         "settings/graph" -> settings(Crumb(R.string.app_crumb_graph, null))
         "settings/games" -> settings(Crumb(R.string.app_crumb_games, null))
         "settings/alarms" -> settings(Crumb(alarms, "settings"), Crumb(R.string.app_crumb_thresholds, null))
@@ -759,6 +765,7 @@ internal fun crumbsFor(
 internal fun settingsRouteFor(screen: SettingsScreenKey): String = when (screen) {
     SettingsScreenKey.ROOT -> "settings"
     SettingsScreenKey.DISPLAY -> "settings/display"
+    SettingsScreenKey.AGENT -> "settings/agent"
     SettingsScreenKey.GRAPH -> "settings/graph"
     SettingsScreenKey.GAMES -> "settings/games"
     SettingsScreenKey.ALARM_THRESHOLDS -> "settings/alarms"
@@ -831,7 +838,8 @@ private fun Breadcrumb(navController: NavHostController, container: AppContainer
     CloseWorkspaceWhenLeft(container, route)
     val scope = rememberCoroutineScope()
     var blocked by remember { mutableStateOf<com.polyphemus.agent.Trouble?>(null) }
-    val crumbs = remember(route, modelId, editLabel) { crumbsFor(route, modelId, editLabel) }
+    val workspace = if (route?.startsWith(WORKSPACE_ROUTE) == true) workspaceName(container) else null
+    val crumbs = remember(route, modelId, editLabel, workspace) { crumbsFor(route, modelId, editLabel, workspace) }
     val crumbLabels = crumbs.map { it.label.text() }
     val cs = MaterialTheme.colorScheme
     val glance by container.glanceReadings.collectAsState(GlanceReadings.EMPTY to null)
@@ -2569,6 +2577,7 @@ private fun PolyphemusNavHost(
                 onOpenAbout = { navController.navigate("about") },
                 onOpenBiohacker = { navController.navigate("settings/biohacker") },
                 onOpenDeviceTemp = { navController.navigate("settings/temperature") },
+                onOpenAgent = { navController.navigate("settings/agent") },
                 recentSearches = recentSearches,
                 onOpenKnob = { knob ->
                     // Before navigating: the destination reads the anchor on its first composition.
@@ -2580,6 +2589,9 @@ private fun PolyphemusNavHost(
                 biohackerModeSupported = BiohackerFlavor.SUPPORTED,
                 gamesFound = gamesFound,
             )
+        }
+        composable("settings/agent") {
+            AgentSettingsRoute(container) { route -> navController.navigate(route) { launchSingleTop = true } }
         }
         composable("settings/biohacker") {
             val scope = rememberCoroutineScope()

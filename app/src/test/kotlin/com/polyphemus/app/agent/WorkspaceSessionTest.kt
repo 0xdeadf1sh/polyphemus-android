@@ -2,6 +2,7 @@ package com.polyphemus.app.agent
 
 import com.polyphemus.agent.AgentKeys
 import com.polyphemus.agent.AgentNote
+import com.polyphemus.agent.AgentPrefs
 import com.polyphemus.agent.AgentServer
 import com.polyphemus.agent.AgentServers
 import com.polyphemus.agent.Audience
@@ -95,12 +96,17 @@ class WorkspaceSessionTest {
     }
     @Volatile private var low: LowAlert? = null
     @Volatile private var guesses = false
+    @Volatile private var diabetic = true
+
+    /** How many requests still find the server loading its model. */
+    @Volatile private var loading = 0
     private lateinit var store: WorkspaceStore
     private lateinit var session: WorkspaceSession
 
     @Before fun start() {
         web.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when {
+                loading > 0 -> { loading--; MockResponse().setResponseCode(503) }
                 request.path.orEmpty().startsWith("/v1/models") -> MockResponse().setBody("""{"data":[{"id":"m"}]}""")
                 request.path.orEmpty().startsWith("/props") -> MockResponse().setBody("""{"default_generation_settings":{"n_ctx":8192}}""")
                 else -> {
@@ -119,7 +125,7 @@ class WorkspaceSessionTest {
         val client = LlamaClient({ kv[AgentKeys.REMOTE] == "1" }, { false }, servers::apiKey)
         session = WorkspaceSession(
             store, servers, client, sandbox, { _, _ -> RecordCopy.Copy(emptyList(), emptyList()) },
-            { _, _ -> ports }, scope, { true }, { low }, { guesses }, { null },
+            { _, _ -> ports }, scope, { diabetic }, { AgentPrefs() }, { low }, { guesses }, { null },
         )
     }
 
@@ -178,6 +184,83 @@ class WorkspaceSessionTest {
         )
         store.save(s.workspace!!.copy(messages = s.workspace!!.messages + steps))
         assertEquals(steps, store.open(id)!!.messages.takeLast(2))
+    }
+
+    @Test fun anEditedQuestionReplacesWhatFollowed() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("w").id)
+        rest()
+        ask("First?")
+        ask("SECRET question")
+        session.rewrite(2, "Better question")
+        requests(3)
+        until { !it.busy }
+        assertEquals(listOf("First?", "Better question"), session.state.value.workspace!!.turns().map { it.question })
+        assertTrue("First?" in asked.last() && "Better question" in asked.last())
+        assertFalse("SECRET" in asked.last())
+        assertTrue(session.again())
+        requests(4)
+        until { !it.busy }
+        assertEquals(2, session.state.value.workspace!!.turns().size)
+    }
+
+    @Test fun compactingLeavesTheSummaryInTheContext() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("w").id)
+        rest()
+        ask("SECRET question")
+        says = "They asked one thing."
+        session.compact()
+        requests(2)
+        until { !it.busy && it.workspace?.summary == "They asked one thing." }
+        assertEquals("still on the screen", 1, session.state.value.workspace!!.turns().size)
+        ask("And now?")
+        assertTrue("They asked one thing." in asked.last())
+        assertFalse("SECRET" in asked.last())
+        session.clear()
+        until { it.workspace?.messages?.isEmpty() == true }
+        ask("Afresh?")
+        assertFalse("They asked one thing.\\nAfresh" in asked.last() || "summary of the conversation" in asked.last())
+    }
+
+    @Test fun generalModeTellsNothingOfGlucose() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        low = LowAlert(null)
+        session.open(store.create("w").id)
+        rest()
+        ask("SECRET glucose")
+        assertTrue("diabetic mode" in asked.last() && "glucose is low now" in asked.last() && "dose_calc" in asked.last())
+        diabetic = false
+        ask("And now?")
+        assertTrue("general mode" in asked.last())
+        assertFalse("SECRET" in asked.last() || "glucose is low now" in asked.last() || "dose_calc" in asked.last())
+        assertFalse(session.runHere("dose_calc", kotlinx.serialization.json.JsonObject(emptyMap())))
+    }
+
+    @Test fun aServerStillLoadingIsWaitedFor() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        loading = 1
+        session.open(store.create("w").id)
+        rest()
+        assertNull(session.state.value.trouble)
+        loading = 1
+        ask("Well?")
+        until { !it.busy && it.workspace?.turns()?.single()?.answer == "Hello." }
+        assertEquals(Boot.AWAKE, session.state.value.boot)
+    }
+
+    @Test fun onlyANameTheAppMadeUpIsForTheModelToReplace() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        session.open(store.create("SECRET 1", named = false).id)
+        rest()
+        ask("Sleep?")
+        assertTrue("no name yet" in asked.last())
+        assertFalse("the name itself is not sent", "SECRET" in asked.last())
+        session.rename("Sleep")
+        session.rewrite(0, "Sleep?")
+        requests(2)
+        until { !it.busy }
+        assertFalse("no name yet" in asked.last())
     }
 
     @Test fun openingAsksTheModelNothing() = runBlocking {

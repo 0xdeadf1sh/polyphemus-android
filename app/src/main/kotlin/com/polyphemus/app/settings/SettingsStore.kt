@@ -2,6 +2,7 @@ package com.polyphemus.app.settings
 
 import com.polyphemus.alerts.AlarmConfig
 import com.polyphemus.agent.AgentKeys
+import com.polyphemus.agent.AgentPrefs
 import com.polyphemus.analyze.AnalyzeKeys
 import com.polyphemus.alerts.AlarmSeverity
 import com.polyphemus.alerts.VibrationPreset
@@ -224,6 +225,8 @@ class SettingsStore(
     suspend fun setAgentRemote(on: Boolean) = put(AgentKeys.REMOTE, if (on) "1" else "0")
     val agentGuess: Flow<Boolean> = boolFlow(AgentKeys.GUESS, true)
     suspend fun setAgentGuess(on: Boolean) = put(AgentKeys.GUESS, if (on) "1" else "0")
+    val agentPrefs: Flow<AgentPrefs> = repository.observeKv(AgentKeys.PREFS).map(AgentPrefs::decode)
+    suspend fun setAgentPrefs(p: AgentPrefs) = put(AgentKeys.PREFS, p.encode())
 
     // Not exportable: whether this phone's OS backup may copy the record is this phone's choice.
     val systemBackup: Flow<Boolean> = boolFlow(K_SYSTEM_BACKUP, false)
