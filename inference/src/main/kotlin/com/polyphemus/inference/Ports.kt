@@ -77,7 +77,18 @@ interface BgHistoryProvider {
 /** One sensor: [dense] as the model reads it, [measured] NaN at gaps. */
 class FitSource(val dense: BgSeries, val measured: BgSeries)
 
-/** A fit's windows; [nAtEvent] of them sit right beside a meal or bolus. */
+/** Which windows a fit replays, newest first. */
+data class LoraWindowPlan(
+    val maxWindows: Int,
+    /** Grid spacing between windows; onsets add their own. */
+    val strideMin: Int = 30,
+    /** Off ⇒ a window with a meal or bolus in its horizon is dropped. */
+    val events: Boolean = true,
+    /** Clamped to the model's own context range. */
+    val contextHours: Int = 24,
+)
+
+/** A fit's windows; [nAtEvent] of them hold a meal or bolus in, or right before, the horizon. */
 class LoraWindows(val samples: List<LoraSample>, val nAtEvent: Int)
 
 /** Carb and bolus start instants in `[fromMs, toMs)`, ms, ascending; basal is not an event. */

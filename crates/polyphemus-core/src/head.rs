@@ -22,7 +22,7 @@ const LR_MIN_RATIO: f64 = 0.1;
 
 /// Reasoned not measured: wide on purpose. min_frozen_response=2 mg/dL/u: below it, decline.
 const GUARD_OPTS_FIT: LoraGuardOpts = LoraGuardOpts {
-    max_windows: 64,
+    max_windows: 512,
     min_windows: 8,
     min_frozen_response: 2.0,
     min_retention: 0.25,

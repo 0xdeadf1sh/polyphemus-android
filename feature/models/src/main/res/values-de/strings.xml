@@ -268,6 +268,16 @@
     <string name="models_lora_rank">Rang %1$d</string>
     <string name="models_lora_epochs">Epochen %1$d</string>
     <string name="models_lora_windows">Fenster %1$d</string>
+    <string name="models_lora_events">Mahlzeiten und Dosen in der Prognose</string>
+    <string name="models_lora_events_off">Verschlechtert die Prognose meist</string>
+    <string name="models_lora_stride">Alle %1$d min</string>
+    <string name="models_lora_context">Kontext %1$d T</string>
+    <string name="models_lora_holdout">Zurückgehalten %1$d%%</string>
+    <string name="models_lora_scale">Skalierung %1$s</string>
+    <string name="models_lora_learning_rate">Lernrate %1$s</string>
+    <string name="models_lora_weight_decay">Weight Decay %1$s</string>
+    <string name="models_lora_protection">Insulinschutz %1$s (0 = aus)</string>
+    <string name="models_lora_defaults">Standardwerte</string>
     <string name="models_lora_sites">Stellen</string>
     <string name="models_lora_site_hidden">hidden</string>
 </resources>

@@ -15,6 +15,17 @@ internal fun loraSpanShape(ctxPatches: Int, patchSize: Int, predSteps: Int, look
     return LoraSpanShape(ctxSteps, ctxSteps, predSteps, ctxSteps + predSteps + lookaheadPatches * patchSize)
 }
 
+/** [hours] of context in patches, within the model's own range. */
+internal fun loraContextPatches(hours: Int, patchSize: Int, minPatches: Int, maxPatches: Int): Int =
+    (hours * 12 / patchSize).coerceIn(minPatches, maxOf(minPatches, maxPatches))
+
+/** [minutes] between grid windows, in steps, at least one. */
+internal fun loraStrideSteps(minutes: Int): Int = (minutes / 5).coerceAtLeast(1)
+
+/** A horizon is fit for training when every step is measured and its events are wanted. */
+internal fun horizonAdmissible(onsets: Int, measured: Int, spanLen: Int, events: Boolean): Boolean =
+    measured == spanLen && (events || onsets == 0)
+
 /** Onsets chained while each is ≤ [mergeMs] after the last; each cluster as first..last ms. */
 internal fun eventClusters(sortedOnsets: LongArray, mergeMs: Long): List<LongRange> {
     if (sortedOnsets.isEmpty()) return emptyList()

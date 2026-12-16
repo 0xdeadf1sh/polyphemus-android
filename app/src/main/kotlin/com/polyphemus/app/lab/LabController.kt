@@ -16,6 +16,7 @@ import com.polyphemus.feature.models.LoraAdapter
 import com.polyphemus.feature.models.LoraFitSpec
 import com.polyphemus.feature.models.loraMetricLine
 import com.polyphemus.inference.InferenceController
+import com.polyphemus.inference.LoraWindowPlan
 import java.io.File
 
 /** Forecast adapters. Writes lora rows, their verdicts, and exports. */
@@ -38,12 +39,13 @@ class LabController(
     ): UiText {
         val desc = controller.descriptorOf(modelId) ?: return UiText.res(R.string.app_lab_model_not_loaded)
         val head = desc.head ?: return UiText.res(R.string.app_lab_no_head_fit)
-        val windows = controller.loraSamples(modelId, spec.windows, onReplay)
+        val plan = LoraWindowPlan(spec.windows, spec.strideMin, spec.events, spec.contextDays * 24)
+        val windows = controller.loraSamples(modelId, plan, onReplay)
         val samples = windows.samples
         if (samples.size < 16) return UiText.plural(R.plurals.app_lab_too_few_windows, samples.size)
         val config = LoraConfig(
             rank = spec.rank,
-            alpha = spec.rank * 2.0,
+            alpha = spec.rank * spec.scale,
             targetHidden = spec.targetHidden,
             targetL0 = spec.targetL0,
             targetL1 = spec.targetL1,
@@ -51,11 +53,12 @@ class LabController(
         )
         val opts = LoraTrainOpts(
             epochs = spec.epochs,
-            lr = 3e-3,
-            holdoutFrac = 0.25,
-            weightDecay = 1e-4,
+            lr = spec.learningRate,
+            holdoutFrac = spec.holdoutPct / 100.0,
+            weightDecay = spec.weightDecay,
             seed = clock(),
             objective = spec.objective,
+            distillWeight = spec.insulinProtection,
         )
         val result = controller.trainLora(modelId, samples, config, opts) { epoch, epochs, _, _ ->
             onEpoch?.invoke(epoch, epochs)
@@ -133,7 +136,7 @@ class LabController(
     suspend fun probe(
         modelId: String,
         id: Long,
-        windows: Int = 200,
+        plan: LoraWindowPlan = LoraWindowPlan(maxWindows = 512, strideMin = 60),
         onReplay: ((done: Int, total: Int) -> Unit)? = null,
     ): UiText {
         val row = repository.loraById(id) ?: return UiText.res(InfR.string.inference_lora_gone)
@@ -142,7 +145,7 @@ class LabController(
         val w = native.loraDeserialize(row.blob) ?: return UiText.res(InfR.string.inference_lora_wont_load)
         // A verdict measured against another head describes an adapter that can never run here.
         if (w.headSha256 != head.sha256) return UiText.res(InfR.string.inference_lora_other_head)
-        val samples = controller.loraSamples(modelId, windows, onReplay).samples
+        val samples = controller.loraSamples(modelId, plan, onReplay).samples
         val report = controller.guardAdapter(modelId, w, samples)
         repository.setLoraGuard(
             id = id,

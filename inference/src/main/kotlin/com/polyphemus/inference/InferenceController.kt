@@ -603,20 +603,23 @@ class InferenceController(
 
     private class FitWindow(val grid: Int, val w: Int, val atEvent: Boolean, val spanStartMs: Long)
 
-    /** Oldest-first for a chronological split; no event in the horizon, a gapped one DROPPED. */
+    /** Oldest-first for a chronological split; a gapped horizon is DROPPED. */
     suspend fun loraSamples(
         modelId: String,
-        maxWindows: Int,
+        plan: LoraWindowPlan,
         onWindow: ((done: Int, total: Int) -> Unit)? = null,
     ): LoraWindows {
         // Captured under the lock, re-checked pre-forward: a refresh can close it mid-replay.
         val entry = cycleMutex.withLock { entryLocked(modelId) } ?: error("model $modelId is not installed")
         val desc = entry.bundle.descriptor
-        val shape = loraSpanShape(desc.minContextPatches, desc.patchSize, predSteps(desc), desc.lookaheadPatches)
+        val ctxPatches = loraContextPatches(
+            plan.contextHours, desc.patchSize, desc.minContextPatches, desc.maxContextPatches,
+        )
+        val shape = loraSpanShape(ctxPatches, desc.patchSize, predSteps(desc), desc.lookaheadPatches)
             ?: return LoraWindows(emptyList(), 0)
         val ctxSteps = shape.ctxSteps
-        // Without the log no span can be shown free of events, so no window is admissible.
-        val onsetSource = eventOnsets ?: error("no meal and dose log; no window can be shown event-free")
+        // Without the log a window's events are unknown, so none is admissible.
+        val onsetSource = eventOnsets ?: error("no meal and dose log; a window's events are unknown")
         val sources = history.fitSources(LORA_SCAN_STEPS, shape.winLen)
         if (sources.isEmpty()) return LoraWindows(emptyList(), 0)
         val fromMs = sources.minOf { it.dense.gridStartMs }
@@ -635,14 +638,14 @@ class InferenceController(
             FitGrid(s, target, onsetMs)
         }
 
-        val stride = desc.patchSize * LORA_GRID_STRIDE_PATCHES
+        val stride = loraStrideSteps(plan.strideMin)
         val found = ArrayList<FitWindow>()
         for ((k, g) in grids.withIndex()) {
             fun admissible(w: Int): Boolean {
                 if (w < 0 || w + shape.winLen > g.n) return false
                 val s = w + shape.spanOff
                 val e = s + shape.spanLen
-                if (g.onsets(s, e) > 0 || g.measured(s, e) != e - s) return false
+                if (!horizonAdmissible(g.onsets(s, e), g.measured(s, e), e - s, plan.events)) return false
                 // ANCHOR must be measured: pinball target and both guard reads key off it.
                 val anchor = w + ctxSteps - 1
                 if (anchor !in 0 until g.n || g.target[anchor].isNaN()) return false
@@ -655,7 +658,7 @@ class InferenceController(
             fun offer(w: Int) {
                 if (!tried.add(w) || !admissible(w)) return
                 val beside = boundaryStep(shape, w)
-                found.add(FitWindow(k, w, g.onsets(beside, beside + 1) > 0, g.msOf(w + shape.spanOff)))
+                found.add(FitWindow(k, w, g.onsets(beside, beside + 1 + shape.spanLen) > 0, g.msOf(w + shape.spanOff)))
             }
             for (c in clusters) offer(eventWindowStart(shape, g.stepOf(c.last)))
             var w = g.n - shape.winLen
@@ -665,7 +668,7 @@ class InferenceController(
             }
         }
         found.sortByDescending { it.spanStartMs }
-        val chosen = found.subList(0, minOf(maxWindows.coerceAtLeast(0), found.size)).asReversed()
+        val chosen = found.subList(0, minOf(plan.maxWindows.coerceAtLeast(0), found.size)).asReversed()
 
         val out = ArrayList<LoraSample>(chosen.size)
         var nAtEvent = 0
@@ -1443,8 +1446,6 @@ class InferenceController(
         const val LORA_SCAN_STEPS = 365 * 288
         /** Onsets this close chain into one event: a meal and its bolus. */
         const val EVENT_MERGE_MS = 15 * 60_000L
-        /** Event-free windows are also taken on a grid, one per hour. */
-        const val LORA_GRID_STRIDE_PATCHES = 2
 
         fun snapToGrid(ts: Long): Long = Math.floorDiv(ts + GRID_MS / 2, GRID_MS) * GRID_MS
 
