@@ -123,6 +123,7 @@ dependencies {
     implementation(project(":feature:twin"))
     implementation(project(":feature:health"))
     implementation(project(":feature:analyze"))
+    implementation(project(":feature:workspace"))
     // Not for drawing: :feature:dashboard exposes PredictedClock only via `implementation`.
     implementation(project(":ui:graph"))
 
@@ -146,4 +147,6 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.okhttp.mockwebserver)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.coroutines.get()}")
 }

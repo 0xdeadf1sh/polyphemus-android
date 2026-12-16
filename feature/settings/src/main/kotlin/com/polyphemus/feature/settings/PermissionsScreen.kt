@@ -72,6 +72,7 @@ private fun permissionReason(name: String): Int? = when (name.substringAfterLast
     "FOREGROUND_SERVICE_DATA_SYNC" -> R.string.settings_perm_fgs_data_sync
     "FOREGROUND_SERVICE_LOCATION" -> R.string.settings_perm_fgs_location
     "CAMERA" -> R.string.settings_perm_camera
+    "RECORD_AUDIO" -> R.string.settings_perm_microphone
     "ACCESS_FINE_LOCATION" -> R.string.settings_perm_fine_location
     "ACCESS_COARSE_LOCATION" -> R.string.settings_perm_coarse_location
     "USE_BIOMETRIC" -> R.string.settings_perm_biometric

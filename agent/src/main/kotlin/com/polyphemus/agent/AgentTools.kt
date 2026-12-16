@@ -65,17 +65,19 @@ object AgentTools {
     const val NOTE = "note"
     const val DRAFT = "draft_entry"
 
-    val DRAFT_KINDS = listOf("meal", "blood_pressure", "weight", "sleep", "temperature", "pulse", "ketone", "spo2")
+    const val MEAL = "meal"
+    val DRAFT_KINDS = listOf(MEAL,"blood_pressure", "weight", "sleep", "temperature", "pulse", "ketone", "spo2")
 
-    /** [images]: the model can see; [LOOK] is pointless otherwise. */
-    fun specs(groups: Set<DataGroup>, images: Boolean): List<ToolSpec> = buildList {
+    /** [images]: the model can see. [calculator]: the app has its dose calculator on. */
+    fun specs(groups: Set<DataGroup>, images: Boolean, calculator: Boolean = true): List<ToolSpec> = buildList {
         add(ToolSpec(SQL, "Run one SQLite SELECT on the record.", listOf(Param("query", "string"))))
         add(
             ToolSpec(
                 RUN,
                 "Run a short Starlark script. It looks like Python but has no import, pandas, while, try or class. " +
                     "sql(query) returns a list of dicts. Built in: sum, mean, median, stdev, correlation(xs, ys), " +
-                    "round, sqrt, min, max, sorted, len. print() the answer.",
+                    "round, sqrt, min, max, sorted, len. print() the answer. Keep it under 12 lines. " +
+                    "Example: rows = sql(\"SELECT hours FROM sleep\"); print(mean([r['hours'] for r in rows]))",
                 listOf(Param("code", "string")),
             ),
         )
@@ -87,7 +89,7 @@ object AgentTools {
             ),
         )
         if (DataGroup.GLUCOSE in groups) add(ToolSpec(FORECAST, "Read the current glucose forecast."))
-        if (DataGroup.INSULIN in groups && DataGroup.GLUCOSE in groups) {
+        if (calculator && DataGroup.INSULIN in groups && DataGroup.GLUCOSE in groups) {
             add(
                 ToolSpec(
                     DOSE,

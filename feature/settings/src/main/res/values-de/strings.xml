@@ -471,7 +471,8 @@
     <string name="settings_perm_fgs_device">Bluetooth-Sitzungen für CGM und Link</string>
     <string name="settings_perm_fgs_data_sync">Dosisrechner-Suche ohne Bildschirm</string>
     <string name="settings_perm_fgs_location">Trainingsroute aufzeichnen</string>
-    <string name="settings_perm_camera">Gesichtsscan des Zwillings</string>
+    <string name="settings_perm_camera">Gesichtsscan des Zwillings, Fotos im Arbeitsbereich</string>
+    <string name="settings_perm_microphone">Sprechen mit Polyphemus, nur solange die Taste gehalten wird</string>
     <string name="settings_perm_fine_location">Trainingsroute, nur während der Aufzeichnung</string>
     <string name="settings_perm_coarse_location">Mit genauem Standort für Trainingsrouten erfragt</string>
     <string name="settings_perm_biometric">App-Sperre</string>

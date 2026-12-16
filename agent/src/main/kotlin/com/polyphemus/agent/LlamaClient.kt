@@ -5,6 +5,7 @@ import com.polyphemus.agent.chat.ChatWire
 import com.polyphemus.agent.chat.Delta
 import com.polyphemus.agent.chat.Engine
 import com.polyphemus.agent.chat.Reply
+import com.polyphemus.agent.chat.SafeJson
 import com.polyphemus.core.common.serverUrlValid
 import com.polyphemus.core.common.transportAllowed
 import kotlinx.coroutines.CoroutineDispatcher
@@ -16,7 +17,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -93,8 +93,11 @@ class LlamaClient(
             val post = open(server, "v1/chat/completions").header("Accept", "text/event-stream").post(body).build()
             try {
                 fetch(post, patient) { source ->
+                    var read = 0L
                     while (true) {
-                        val line = source.readUtf8Line() ?: break
+                        val line = line(source) ?: break
+                        read += line.length
+                        if (read > MAX_STREAM) throw AgentException(AgentFail.BAD_REPLY)
                         if (!line.startsWith("data:")) continue
                         val payload = line.substring(5).trim()
                         if (payload == "[DONE]") break
@@ -109,6 +112,14 @@ class LlamaClient(
             }
             return reader.reply()
         }
+    }
+
+    /** The next line, or null at the end; one without an end is refused, not gathered. */
+    private fun line(source: BufferedSource): String? {
+        val end = source.indexOf('\n'.code.toByte(), 0L, MAX_LINE)
+        if (end >= 0) return source.readUtf8(end + 1).trimEnd('\r', '\n')
+        if (source.request(MAX_LINE)) throw AgentException(AgentFail.BAD_REPLY)
+        return if (source.exhausted()) null else source.readUtf8()
     }
 
     // A long prompt is silent while the server reads it, so only the connection is hurried.
@@ -134,7 +145,7 @@ class LlamaClient(
             if (source.request(MAX_REPLY + 1)) throw AgentException(AgentFail.BAD_REPLY)
             source.buffer.readUtf8()
         }
-        return runCatching { Json.parseToJsonElement(text) as JsonObject }
+        return runCatching { SafeJson.parse(text) as JsonObject }
             .getOrElse { throw AgentException(AgentFail.BAD_REPLY) }
     }
 
@@ -167,6 +178,8 @@ class LlamaClient(
 
     internal companion object {
         private const val MAX_REPLY = 4L * 1024 * 1024
+        private const val MAX_STREAM = 16L * 1024 * 1024
+        private const val MAX_LINE = 1024L * 1024
         private val JSON_TYPE = "application/json".toMediaType()
 
         /** Models that cannot write text are left out; an absent field means text. */

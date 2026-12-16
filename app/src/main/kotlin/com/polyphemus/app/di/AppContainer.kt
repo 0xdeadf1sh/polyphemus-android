@@ -257,6 +257,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
 import java.util.concurrent.atomic.AtomicBoolean
 
+private const val WORKSPACE_GRACE_MS = 3 * 60_000L
 private const val KV_WARMUP_HOURS = "inference.warmup_hours"
 
 private const val KV_TWIN_RUN_BEST = "twin.run_best"
@@ -1595,16 +1596,75 @@ class AppContainer(context: Context) {
 
     val nightscoutEnqueuer: NightscoutEnqueuer by lazy { NightscoutEnqueuer(repository) }
 
-    /** Remote llama.cpp servers; off until the user switches them on. */
-    val agentController: com.polyphemus.agent.AgentController by lazy {
-        val servers = com.polyphemus.agent.AgentServers(repository::getKv, repository::putKv, tokenStore)
-        val client = com.polyphemus.agent.LlamaClient(
-            allowed = servers::remoteAllowed,
+    private val agentServers by lazy {
+        com.polyphemus.agent.AgentServers(repository::getKv, repository::putKv, tokenStore)
+    }
+
+    private val llamaClient by lazy {
+        com.polyphemus.agent.LlamaClient(
+            allowed = agentServers::remoteAllowed,
             offline = { settingsStore.currentOffline() },
-            apiKey = servers::apiKey,
+            apiKey = agentServers::apiKey,
             io = dispatchers.io,
         )
-        com.polyphemus.agent.AgentController(servers, client, appScope).also { c ->
+    }
+
+    /** The agent's workspaces, sealed under their own key like the reports. */
+    val workspaceStore: com.polyphemus.app.agent.WorkspaceStore by lazy {
+        com.polyphemus.app.agent.WorkspaceStore(
+            File(appContext.noBackupFilesDir, "workspaces"),
+            com.polyphemus.analyze.store.KeystoreSealer("t1dm_workspaces_key"),
+        )
+    }
+
+    val workspaceSession: com.polyphemus.app.agent.WorkspaceSession by lazy {
+        com.polyphemus.app.agent.WorkspaceSession(
+            store = workspaceStore,
+            servers = agentServers,
+            client = llamaClient,
+            sandbox = com.polyphemus.agent.sandbox.SandboxClient(appContext),
+            record = com.polyphemus.app.agent.RecordCopy(repository, captureStore, reportStore, dispatchers.default)::build,
+            ports = { keep, note -> com.polyphemus.app.agent.ContainerPorts(this, appContext, keep, note) },
+            scope = appScope,
+            calculatorOffered = { settingsStore.diabeticMode.first() == true },
+        ).also { s ->
+            // A switch, a server or its data groups changed: a reply under way stops at once.
+            appScope.launch {
+                combine(settingsStore.agentRemote, settingsStore.offline, agentController.state) { on, off, a ->
+                    Triple(on, off, a.servers?.let { all -> all.firstOrNull { it.id == a.selectedId } to true })
+                }.distinctUntilChanged().collect { (on, off, chosen) ->
+                    when {
+                        !on -> s.blocked(com.polyphemus.agent.Trouble.OFF)
+                        off -> s.blocked(com.polyphemus.agent.Trouble.OFFLINE)
+                        chosen != null -> s.serverChanged(chosen.first)
+                    }
+                }
+            }
+        }
+    }
+
+    /** The page the eye was tapped on, in English for the briefing. */
+    @Volatile var workspaceOpenedFrom: String? = null
+
+    private var workspaceClose: Job? = null
+
+    fun workspaceEntered() {
+        workspaceClose?.cancel()
+        workspaceClose = null
+    }
+
+    /** A short absence, as to the calculator, keeps the session; a long one ends it. */
+    fun workspaceLeft() {
+        workspaceClose?.cancel()
+        workspaceClose = appScope.launch {
+            delay(WORKSPACE_GRACE_MS)
+            workspaceSession.close()
+        }
+    }
+
+    /** Remote llama.cpp servers; off until the user switches them on. */
+    val agentController: com.polyphemus.agent.AgentController by lazy {
+        com.polyphemus.agent.AgentController(agentServers, llamaClient, appScope).also { c ->
             appScope.launch {
                 combine(settingsStore.agentRemote, settingsStore.offline) { on, off -> on && !off }
                     .distinctUntilChanged()
@@ -1736,6 +1796,8 @@ class AppContainer(context: Context) {
             runCatching { analyzeController.wipeLocal() }
             runCatching { captureStore.wipe() }
             runCatching { reportStore.wipe() }
+            runCatching { workspaceSession.close().join() }
+            runCatching { workspaceStore.wipe() }
             runCatching { tokenStore.clearAll() }
             com.polyphemus.app.link.LinkKeyCipher.deleteKey()
             // Room-backed StateFlows self-heal from the wiped store; process-scoped caches do not.
@@ -2631,6 +2693,16 @@ class AppContainer(context: Context) {
         config: CalcConfig? = null,
     ) {
         bolusAdvice.value = BolusAdviceUi.Running
+        bolusAdvice.value = computeBolusAdvice(announcedCarbG, announcedGi, manualTargetMgdl, config)
+    }
+
+    /** The same run without touching the calculator's screen. */
+    suspend fun computeBolusAdvice(
+        announcedCarbG: Double,
+        announcedGi: Double,
+        manualTargetMgdl: Double? = null,
+        config: CalcConfig? = null,
+    ): BolusAdviceUi.Ready {
         // Loaded fresh per run, so a Settings edit takes effect on the next recommendation.
         val base = config ?: runCatching { settingsStore.currentCalcConfig() }.getOrDefault(CalcConfig())
         // Manual target overrides the objective so the grid lands the median on it; else it stands.
@@ -2646,7 +2718,7 @@ class AppContainer(context: Context) {
                 val why = it.message ?: it::class.simpleName.toString()
                 AdviceResult.Refused(listOf(UiText.res(com.polyphemus.calc.R.string.calc_error, why)))
             }
-        bolusAdvice.value = BolusAdviceUi.Ready(result, now, manualTargetMgdl)
+        return BolusAdviceUi.Ready(result, now, manualTargetMgdl)
     }
 
     fun clearBolusAdvice() { bolusAdvice.value = BolusAdviceUi.Idle }
@@ -2776,13 +2848,16 @@ class AppContainer(context: Context) {
         settingsStore.currentPushHoldMin().toLong() * 60_000L
 
     /** Repository grid-snaps `ts`, mints `client_id`; the mirror reads the persisted row. */
-    suspend fun logCarb(grams: Double, gi: Double, note: String? = null, macros: MealMacros = MealMacros.NONE): LogHandle {
+    suspend fun logCarb(
+        grams: Double, gi: Double, note: String? = null, macros: MealMacros = MealMacros.NONE, atMs: Long? = null,
+    ): LogHandle {
         val now = System.currentTimeMillis()
-        val tz = tzOffsetMin(now)
+        val eaten = atMs ?: now
+        val tz = tzOffsetMin(eaten)
         val (k, theta, dur) = CurveEngine.Presets.carbGammaForGi(gi)
         val meal = repository.logMeal(
             LoggedMealEntity(
-                clientId = "", tsMs = now, grams = grams, gi = gi, k = k, theta = theta,
+                clientId = "", tsMs = eaten, grams = grams, gi = gi, k = k, theta = theta,
                 durationMin = dur, customCurve = null, tzOffsetMin = tz,
                 note = note?.trim()?.takeIf { it.isNotEmpty() }, updatedAt = now,
                 proteinG = macros.proteinG, fatG = macros.fatG, kcal = macros.kcal,

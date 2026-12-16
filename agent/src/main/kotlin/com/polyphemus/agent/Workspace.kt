@@ -1,0 +1,172 @@
+package com.polyphemus.agent
+
+import com.polyphemus.agent.chat.Block
+import com.polyphemus.agent.chat.BlockKind
+import com.polyphemus.agent.chat.ContextPlan
+import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.chat.Sampling
+import com.polyphemus.agent.chat.Timings
+import com.polyphemus.agent.chat.withOff
+import kotlinx.serialization.Serializable
+
+/** A card on the canvas. [x] and [y] are its top-left corner in dp from the canvas centre. */
+@Serializable
+data class Placed(
+    val id: String,
+    val card: Card,
+    val x: Float,
+    val y: Float,
+    val atMs: Long,
+    val pinned: Boolean = false,
+    /** The question that led to it. */
+    val from: String = "",
+)
+
+/** A server and the data it may read. What one was told is never sent to another. */
+@Serializable
+data class Audience(val server: String, val groups: Set<DataGroup>) {
+    fun mayRead(made: Audience): Boolean = made.server == server && groups.containsAll(made.groups)
+
+    companion object {
+        /** The URL counts too: an edited entry can point somewhere else. */
+        fun of(s: AgentServer) = Audience("${s.id} ${s.url}", s.groups)
+    }
+}
+
+/** A note, and who it was made with. */
+@Serializable
+data class AgentNote(val text: String, val by: Audience)
+
+/** The space a card takes on the canvas, in dp. */
+object CardSize {
+    const val W = 220f
+    const val H = 168f
+
+    /** A form needs room for its fields and its button. */
+    fun height(c: Card): Float = if (c is Card.Draft) 264f else H
+}
+
+@Serializable
+data class Workspace(
+    val id: String,
+    val name: String,
+    val createdMs: Long,
+    val updatedMs: Long,
+    val messages: List<Msg> = emptyList(),
+    val cards: List<Placed> = emptyList(),
+    val sampling: Sampling = Sampling(thinkingTokens = DEFAULT_THINKING),
+    /** Notes taken here stay here, and the shared ones are not read. */
+    val privateNotes: Boolean = false,
+    val notes: List<AgentNote> = emptyList(),
+    /** Who the messages from [sentFrom] on were exchanged with; earlier ones stay on the phone. */
+    val audience: Audience? = null,
+    val sentFrom: Int = 0,
+) {
+    /** Fit for [now]: the conversation starts over when it may not see what was said so far. */
+    fun admit(now: Audience): Workspace {
+        if (audience == null || now.mayRead(audience)) return copy(audience = now)
+        val last = messages.lastOrNull()
+        // A question still waiting for its answer goes along; the user is asking it now.
+        val waiting = last is Msg.User && !last.briefing
+        return copy(audience = now, sentFrom = messages.size - if (waiting) 1 else 0)
+    }
+
+    /** The messages at their own places, those the audience may not see switched off. */
+    val sent: List<Msg> get() = messages.mapIndexed { i, m -> if (i < sentFrom) m.withOff(true) else m }
+
+    /** Every stored media file this workspace still needs. */
+    val media: Set<String>
+        get() = buildSet {
+            messages.forEach { m ->
+                when (m) {
+                    is Msg.User -> m.media.forEach { add(it.id) }
+                    is Msg.Tool -> m.media.forEach { add(it.id) }
+                    is Msg.Assistant -> Unit
+                }
+            }
+            cards.forEach { c -> (c.card as? Card.Image)?.let { add(it.media.id) } }
+        }
+
+    companion object {
+        /** Enough to choose a tool well; none at all makes the model think in its answer. */
+        const val DEFAULT_THINKING = 128
+    }
+}
+
+/** A workspace as the list shows it. */
+data class WorkspaceSummary(val id: String, val name: String, val updatedMs: Long, val cards: List<Placed>, val turns: Int)
+
+/** Waking up, in the order it happens. */
+enum class Boot { CONNECTING, GATHERING, READING, AWAKE }
+
+enum class Trouble { NO_SERVER, OFF, OFFLINE, UNREACHABLE, KEY, LOADING, REPLY, SANDBOX }
+
+@Serializable
+data class ToolTally(val calls: Int = 0, val failed: Int = 0, val ms: Long = 0L)
+
+/** What the session has measured since it was opened; never stored. */
+data class AgentStats(
+    val replies: List<Timings> = emptyList(),
+    val tools: Map<String, ToolTally> = emptyMap(),
+    val blocks: List<Block> = emptyList(),
+    val contextSize: Int = 0,
+) {
+    val last: Timings? get() = replies.lastOrNull()
+
+    /** The server's own count once it has answered; the estimate until then. */
+    val used: Int get() = last?.contextUsed?.takeIf { it > 0 } ?: blocks.sumOf { it.tokens }
+    val fill: Float get() = if (contextSize <= 0) 0f else (used.toFloat() / contextSize).coerceIn(0f, 1f)
+
+    /** Shares of the context by kind, scaled so that they add up to [used]. */
+    fun shares(): Map<BlockKind, Int> {
+        val guess = blocks.groupBy { it.kind }.mapValues { (_, b) -> b.sumOf { it.tokens } }
+        val total = guess.values.sum()
+        if (total == 0) return emptyMap()
+        return guess.mapValues { (it.value.toLong() * used / total).toInt() }
+    }
+
+    /** Prompt tokens that were already processed, over all replies. */
+    val cacheHits: Float
+        get() {
+            val all = replies.sumOf { it.prompt + it.cached }
+            return if (all == 0) 0f else replies.sumOf { it.cached }.toFloat() / all
+        }
+
+    fun planned(p: ContextPlan) = copy(blocks = p.blocks, contextSize = p.limit)
+
+    fun measured(t: Timings) = copy(replies = (replies + t).takeLast(KEEP))
+
+    fun ran(tool: String, ok: Boolean, ms: Long): AgentStats {
+        val was = tools[tool] ?: ToolTally()
+        return copy(tools = tools + (tool to ToolTally(was.calls + 1, was.failed + if (ok) 0 else 1, was.ms + ms)))
+    }
+
+    private companion object {
+        const val KEEP = 200
+    }
+}
+
+/** Everything the workspace screen draws, apart from positions being dragged. */
+data class WorkspaceState(
+    val workspace: Workspace? = null,
+    val boot: Boot? = null,
+    val trouble: Trouble? = null,
+    val busy: Boolean = false,
+    val face: Face = Face.SLEEPING,
+    /** The caption under the eye, growing while a reply arrives. */
+    val saying: String = "",
+    /** It named an insulin amount of its own; that sentence was cut from [saying]. */
+    val doseRemoved: Boolean = false,
+    /** The tool running now. */
+    val tool: String? = null,
+    /** Tables the running or last tool read; the matching objects light up. */
+    val touched: Set<String> = emptySet(),
+    /** Tables loaded for this server. */
+    val tables: List<TableDoc> = emptyList(),
+    val stats: AgentStats = AgentStats(),
+    val serverName: String = "",
+    val modelName: String = "",
+    val plainHttp: Boolean = false,
+    val images: Boolean = false,
+    val audio: Boolean = false,
+)

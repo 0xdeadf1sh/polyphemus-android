@@ -73,7 +73,7 @@ class SandboxClient(private val context: Context, io: CoroutineDispatcher = Disp
     private val calls = CoroutineScope(SupervisorJob() + io)
     private val lock = Mutex()
     @Volatile private var link: Link? = null
-    private var tables: List<RecordTable>? = null
+    @Volatile private var tables: List<RecordTable>? = null
 
     override suspend fun load(tables: List<RecordTable>): String? = lock.withLock {
         this.tables = tables
@@ -88,7 +88,11 @@ class SandboxClient(private val context: Context, io: CoroutineDispatcher = Disp
 
     override suspend fun run(code: String): SandboxReply = call { it.run(code) }
 
-    override fun close() = drop()
+    /** The copy of the record goes with the process that held it. */
+    override fun close() {
+        tables = null
+        drop()
+    }
 
     private suspend fun call(ask: (ISandbox) -> String): SandboxReply = lock.withLock {
         val box = try {

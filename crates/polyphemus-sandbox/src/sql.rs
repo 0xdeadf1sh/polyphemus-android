@@ -72,7 +72,11 @@ pub fn open(tables: &[Table], deadline: Deadline) -> Result<Connection, SandboxE
         }
     }
     tx.commit().map_err(load)?;
-    db.set_limit(Limit::SQLITE_LIMIT_LENGTH, 4 << 20).map_err(load)?;
+    // For the whole process, which holds nothing but this; set before the authorizer bars PRAGMA.
+    db.query_row(&format!("PRAGMA hard_heap_limit = {SQL_HEAP}"), [], |_| Ok(())).map_err(load)?;
+    // A large sort counts against that limit instead of looking for a disk.
+    db.execute_batch("PRAGMA temp_store = MEMORY").map_err(load)?;
+    db.set_limit(Limit::SQLITE_LIMIT_LENGTH, 1 << 20).map_err(load)?;
     db.set_limit(Limit::SQLITE_LIMIT_SQL_LENGTH, 16 << 10).map_err(load)?;
     db.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0).map_err(load)?;
     db.progress_handler(STEPS_PER_CHECK, Some(move || passed(&deadline)));
@@ -98,6 +102,9 @@ fn plain(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
+const SQL_HEAP: usize = 192 << 20;
+const RESULT_BYTES: usize = 8 << 20;
+
 pub fn query(db: &Connection, text: &str, max_rows: usize) -> Result<Rows, SandboxError> {
     let said = |e: rusqlite::Error| SandboxError::Refused(explain(db, &e));
     let mut stmt = db.prepare(text.trim().trim_end_matches(';')).map_err(said)?;
@@ -107,9 +114,19 @@ pub fn query(db: &Connection, text: &str, max_rows: usize) -> Result<Rows, Sandb
     let columns: Vec<String> = stmt.column_names().into_iter().map(str::to_owned).collect();
     let mut found = stmt.raw_query();
     let mut rows = Vec::new();
+    let mut bytes = 0;
     while let Some(r) = found.next().map_err(said)? {
         if rows.len() == max_rows {
             return Ok(Rows { columns, rows, more: true });
+        }
+        for i in 0..columns.len() {
+            bytes += match r.get_ref(i).map_err(said)? {
+                ValueRef::Text(b) | ValueRef::Blob(b) => b.len(),
+                _ => 8,
+            };
+        }
+        if bytes > RESULT_BYTES {
+            return Err(SandboxError::Refused("the result is too large; select less".into()));
         }
         let cells = (0..columns.len()).map(|i| r.get_ref(i).map(Cell::from)).collect::<Result<_, _>>().map_err(said)?;
         rows.push(cells);

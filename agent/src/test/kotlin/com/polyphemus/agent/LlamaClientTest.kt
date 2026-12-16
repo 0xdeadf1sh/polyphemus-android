@@ -146,6 +146,19 @@ class LlamaClientTest {
         assertTrue(sent.indexOf("image_url") < sent.indexOf("\"look\"") && sent.indexOf("\"look\"") < sent.indexOf("input_audio"))
     }
 
+    /** Each of these once ended the process, and the CGM service with it. */
+    @Test fun aHostileStreamIsRefused() {
+        val word = """data: {"choices":[{"delta":{"content":"${"a".repeat(900)}"}}]}""" + "\n\n"
+        for (body in listOf("data: " + "[".repeat(200_000) + "\n\n", "data: " + "a".repeat(3_000_000), word.repeat(60))) {
+            web.enqueue(MockResponse().setBody(body))
+            val request = ChatRequest("s", listOf(Msg.User("hi")), emptyList(), 100, Sampling()) { null }
+            val why = runBlocking { runCatching { client.engine(server).complete(request) {} }.exceptionOrNull() as AgentException }
+            assertEquals(AgentFail.BAD_REPLY, why.why)
+        }
+        reply("""{"data":${"[".repeat(200_000)}""")
+        assertEquals(AgentFail.BAD_REPLY, failure().why)
+    }
+
     @Test fun aPromptIsNotSentWhileOffline() {
         offline = true
         val request = ChatRequest("s", listOf(Msg.User("secret")), emptyList(), 100, Sampling()) { null }

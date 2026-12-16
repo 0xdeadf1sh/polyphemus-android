@@ -73,6 +73,34 @@ fn a_script_reads_tables_and_does_sums() {
 }
 
 #[test]
+fn a_query_cannot_take_the_phones_memory() {
+    let s = sandbox();
+    let endless = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)";
+    let big = "hex(zeroblob(400000))";
+    assert!(refusal(s.query(&format!("{endless} SELECT {big} FROM n"), 4_000)).contains("too large"));
+    // Sorting has to hold every row before the first comes out.
+    assert!(s.query(&format!("{endless} SELECT {big} || i AS x FROM n ORDER BY x"), 4_000).is_err());
+    assert_eq!(s.query("SELECT count(*) FROM bg", 1).unwrap().rows.len(), 1);
+}
+
+/// Each of these is a script MedGemma wrote.
+#[test]
+fn python_habits_work_or_are_explained() {
+    let s = sandbox();
+    let total = "data = sql(\"SELECT mgdl FROM bg\")\ntotal = sum(item['mgdl'] for item in data)\nprint(total)";
+    assert_eq!(s.run(total).unwrap().text, "14950.0");
+    let nested = "rows = sql('SELECT mgdl FROM bg')\nprint(max(r['mgdl'] for r in rows if r['mgdl'] < 150), len([x for x in (y for y in [1, 2])]))";
+    assert_eq!(s.run(nested).unwrap().text, "149 2");
+    assert_eq!(s.run("# for (x in y\nfor i in range(2):\n  print('(a for b)', i)").unwrap().text, "(a for b) 0\n(a for b) 1");
+    let shown = "xs = [r['mgdl'] for r in sql('SELECT mgdl FROM bg')]\nprint(f\"Mean {mean(xs):.2f} of {len(xs):d}, sum {sum(x for x in xs):.0f} {{x:.1f}}\")\nprint('{y:.1f}')";
+    assert_eq!(s.run(shown).unwrap().text, "Mean 149.5 of 100, sum 14950.0 {x:.1f}\n{y:.1f}");
+    assert!(refusal(s.run("print(datetime.now())")).contains("no import"));
+    assert!(refusal(s.run("d = sql('SELECT mgdl FROM bg')\nprint(sum(d['mgdl']))")).contains("[r['name'] for r in rows]"));
+    assert!(refusal(s.run("import datetime\nprint(1)")).contains("no import"));
+    assert!(refusal(s.run("x = 0\nwhile x < 3:\n  x += 1")).contains("Use only def, for"));
+}
+
+#[test]
 fn a_script_error_names_its_line() {
     let s = sandbox();
     let text = refusal(s.run("a = 1\nprint(b)"));

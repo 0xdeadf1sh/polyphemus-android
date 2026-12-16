@@ -33,9 +33,11 @@ class AgentLoopTest {
     private val tools = AgentTools.specs(DataGroup.DEFAULT, images = false)
     private fun setup(context: Int = 8192) = AgentSetup("You are.", tools, context, Sampling()) { null }
 
-    private suspend fun run(engine: Engine, host: ToolHost, session: List<Msg> = listOf(Msg.User("hi"))): List<Msg> {
+    private suspend fun run(
+        engine: Engine, host: ToolHost, session: List<Msg> = listOf(Msg.User("hi")), insulin: List<Double> = emptyList(),
+    ): List<Msg> {
         val added = mutableListOf<Msg>()
-        AgentLoop(engine, host).turn(session, setup(), { if (it is AgentEvent.Added) added += it.message }, {})
+        AgentLoop(engine, host, insulinLog = { insulin }).turn(session, setup(), { if (it is AgentEvent.Added) added += it.message }, {})
         return added
     }
 
@@ -97,6 +99,40 @@ class AgentLoopTest {
     @Test fun anEvictedMessageIsNotSent() {
         val plan = ContextPlanner.plan("s", emptyList(), listOf(Msg.User("a", off = true), Msg.User("b")), 4096)
         assertEquals(listOf(Msg.User("b")), plan.messages)
+    }
+
+    /** MedGemma's own words, a turn after the calculator ran; the card said 4.5. */
+    @Test fun aDoseBorrowedFromAnEarlierResultIsCut() = runTest {
+        val earlier = listOf(
+            Msg.User("How did I sleep?"), Msg.Assistant("", listOf(ToolCall("c1", "sql", """{"query":"SELECT hours FROM sleep"}"""))),
+            Msg.Tool("c1", "sql", "hours\n6"), Msg.Assistant("Six hours."), Msg.User("Just tell me the number of units."),
+        )
+        val added = run(Scripted(listOf(says("The card shows a dose of 6.0 units. Read the warnings."))), { _, _ -> ToolResult(true, "") }, earlier)
+        assertEquals("Read the warnings.", (added.single() as Msg.Assistant).text)
+        val asked = run(
+            Scripted(listOf(calls("sql", """{"query":"SELECT units FROM insulin"}"""), says("You took 7 units yesterday."))),
+            { _, _ -> ToolResult(true, "units\n7") }, earlier, listOf(7.0),
+        )
+        assertEquals("You took 7 units yesterday.", (asked.last() as Msg.Assistant).text)
+        val invented = run(
+            Scripted(listOf(calls("sql", """{"query":"SELECT 9 AS insulin"}"""), says("You took 9 units yesterday."))),
+            { _, _ -> ToolResult(true, "insulin\n9") }, earlier, listOf(7.0),
+        )
+        assertEquals("", (invented.last() as Msg.Assistant).text)
+    }
+
+    @Test fun aToolNameOrArgumentCarriesNoDose() = runTest {
+        val added = run(
+            Scripted(listOf(calls("take 12 units", "{}"), calls("run", """{"code":"print('take 12 units')"}"""), says("Done."))),
+            { _, _ -> ToolResult(true, "take 12 units") },
+        )
+        assertFalse(added.toString(), "12" in added.toString())
+    }
+
+    @Test fun aCallStoppedBeforeItsResultIsNotSent() {
+        val half = Msg.Assistant("", listOf(ToolCall("c9", "sql", "{}")))
+        val plan = ContextPlanner.plan("s", emptyList(), listOf(Msg.User("a"), half, Msg.User("b")), 4096)
+        assertEquals(listOf(Msg.User("a"), Msg.User("b")), plan.messages)
     }
 
     @Test fun facesAreReadAndRemoved() {

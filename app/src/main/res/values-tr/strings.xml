@@ -19,6 +19,7 @@
     <string name="app_nav_wheel_open">Gezinmeyi aç</string>
     <string name="app_crumb_scan">Tara</string>
     <string name="app_crumb_captures">Yakalanan yüzler</string>
+    <string name="app_open_workspace">Polyphemus\'u aç</string>
     <string name="app_crumb_reports">Raporlar</string>
     <string name="app_crumb_report">Rapor</string>
     <string name="app_crumb_trend">Eğilim</string>

@@ -40,6 +40,7 @@ include(
     ":feature:twin",
     ":feature:health",
     ":feature:analyze",
+    ":feature:workspace",
 )
 
 include(":cgm", ":sensors", ":inference", ":calc", ":sync", ":link", ":alerts", ":analyze", ":fhe", ":agent")

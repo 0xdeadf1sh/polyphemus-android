@@ -30,6 +30,15 @@
     <string name="models_server_allow_plain">Bu sunucuya şifresiz http izni ver</string>
     <string name="models_server_remove_title">Sunucu kaldırılsın mı?</string>
     <string name="models_server_plain">Şifresiz: düz http</string>
+    <string name="models_server_may_read">Bu sunucu okuyabilir</string>
+    <string name="models_group_glucose">Glukoz ve tahmin</string>
+    <string name="models_group_meals">Öğünler</string>
+    <string name="models_group_insulin">İnsülin</string>
+    <string name="models_group_activity">Egzersiz ve adımlar</string>
+    <string name="models_group_measurements">Ölçümler ve uyku</string>
+    <string name="models_group_medication">İlaçlar</string>
+    <string name="models_group_photos">Fotoğraflar</string>
+    <string name="models_group_reports">Fotoğraf raporları</string>
     <string name="models_server_checking">Bağlanıyor</string>
     <string name="models_server_no_models">Metin modeli yok</string>
     <string name="models_server_context">%1$d token bağlam</string>

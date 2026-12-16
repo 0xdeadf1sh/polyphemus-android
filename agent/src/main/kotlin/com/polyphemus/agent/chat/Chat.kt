@@ -48,6 +48,12 @@ sealed interface Msg {
     ) : Msg
 }
 
+fun Msg.withOff(off: Boolean): Msg = when (this) {
+    is Msg.User -> copy(off = off)
+    is Msg.Assistant -> copy(off = off)
+    is Msg.Tool -> copy(off = off)
+}
+
 /** What the server measured for one reply. [cached] prompt tokens were not read again. */
 @Serializable
 data class Timings(

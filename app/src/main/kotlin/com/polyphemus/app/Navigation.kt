@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -134,6 +135,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.polyphemus.app.di.AppContainer
+import com.polyphemus.app.agent.CloseWorkspaceWhenLeft
+import com.polyphemus.app.agent.WORKSPACE_LIST_ROUTE
+import com.polyphemus.app.agent.WORKSPACE_ROUTE
+import com.polyphemus.app.agent.WORKSPACE_STATS_ROUTE
+import com.polyphemus.app.agent.WorkspaceListRoute
+import com.polyphemus.app.agent.WorkspaceRoute
+import com.polyphemus.app.agent.WorkspaceStatsRoute
 import com.polyphemus.app.backup.BackupRoute
 import com.polyphemus.app.backup.ExportRoute
 import com.polyphemus.feature.settings.NightscoutSettingsScreen
@@ -683,6 +691,11 @@ internal fun crumbsFor(
         "dashboard" -> listOf(Crumb(R.string.app_nav_bg, null))
         "circadian" -> listOf(Crumb(R.string.app_crumb_circadian, null))
         "stats" -> listOf(Crumb(R.string.app_nav_stats, null))
+        WORKSPACE_ROUTE -> listOf(Crumb(UiText.raw("Polyphemus"), null))
+        WORKSPACE_LIST_ROUTE ->
+            listOf(Crumb(UiText.raw("Polyphemus"), WORKSPACE_ROUTE), Crumb(com.polyphemus.feature.workspace.R.string.ws_all, null))
+        WORKSPACE_STATS_ROUTE ->
+            listOf(Crumb(UiText.raw("Polyphemus"), WORKSPACE_ROUTE), Crumb(com.polyphemus.feature.workspace.R.string.ws_stats_model, null))
         "models" -> listOf(Crumb(models, null))
         "models/{modelId}/lora" -> listOf(Crumb(models, "models"), Crumb(R.string.app_crumb_adapters, null))
         "models/{modelId}" -> listOf(
@@ -813,6 +826,7 @@ private fun Breadcrumb(navController: NavHostController, container: AppContainer
         mealId = backStackEntry?.arguments?.getString("mealId")?.toLongOrNull(),
         foodId = backStackEntry?.arguments?.getString("foodId")?.toLongOrNull(),
     )
+    CloseWorkspaceWhenLeft(container, route)
     val crumbs = remember(route, modelId, editLabel) { crumbsFor(route, modelId, editLabel) }
     val crumbLabels = crumbs.map { it.label.text() }
     val cs = MaterialTheme.colorScheme
@@ -897,7 +911,17 @@ private fun Breadcrumb(navController: NavHostController, container: AppContainer
         }
         // Centred on the bar, not on what the trail leaves: it yields rather than drift.
         if (trailWidth <= maxWidth / 2 - EYE_SIZE / 2 - CRUMB_GAP) {
-            PolyphemusEye(EYE_SIZE, distressed = status is GlyStatus.Void, Modifier.align(Alignment.Center))
+            val open = stringResource(R.string.app_open_workspace)
+            Box(
+                Modifier.align(Alignment.Center).size(EYE_TOUCH).clip(CircleShape)
+                    .hapticClickable(HapticEvent.NavSwitch, onClickLabel = open) {
+                        if (route?.startsWith(WORKSPACE_ROUTE) != true) {
+                            container.workspaceOpenedFrom = route?.substringBefore("/{")?.replace('/', ' ')
+                            navController.navigate(WORKSPACE_ROUTE) { launchSingleTop = true }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { PolyphemusEye(EYE_SIZE, distressed = status is GlyStatus.Void) }
         }
     }
 }
@@ -905,6 +929,7 @@ private fun Breadcrumb(navController: NavHostController, container: AppContainer
 private val CRUMB_H_PAD = 8.dp
 private val CRUMB_GAP = 4.dp
 private val EYE_SIZE = 36.dp
+private val EYE_TOUCH = 48.dp
 
 /** Shared by the arrow and the R/S beneath it, so the two centre on one axis. */
 private val TREND_COL_W = 28.dp
@@ -1889,6 +1914,16 @@ private fun PolyphemusNavHost(
                 emptyTabs = emptyTabs,
             )
         }
+        composable(WORKSPACE_ROUTE) {
+            WorkspaceRoute(container) { route -> navController.navigate(route) { launchSingleTop = true } }
+        }
+        composable(WORKSPACE_LIST_ROUTE) {
+            WorkspaceListRoute(container) {
+                if (!navController.popBackStack(WORKSPACE_ROUTE, inclusive = false)) navController.navigate(WORKSPACE_ROUTE)
+            }
+        }
+        composable(WORKSPACE_STATS_ROUTE) { WorkspaceStatsRoute(container) }
+
         composable("models/{modelId}/lora") { backStackEntry ->
             val id = backStackEntry.arguments?.getString("modelId").orEmpty()
             val lab = container.labController

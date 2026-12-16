@@ -1,6 +1,6 @@
 package com.polyphemus.agent.chat
 
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -125,27 +125,34 @@ internal object ChatWire {
         private val calls = sortedMapOf<Int, Partial>()
         private var finish: String? = null
         private var first = 0L
+        private var taken = 0
         private var timings: JsonObject? = null
 
         private class Partial(var id: String = "", var name: String = "", val args: StringBuilder = StringBuilder())
 
         fun line(payload: String) {
-            val o = Json.parseToJsonElement(payload) as? JsonObject ?: return
+            val o = SafeJson.parse(payload) as? JsonObject ?: return
             (o["error"] as? JsonObject)?.let { throw ServerSaid(it.string("message").orEmpty()) }
             (o["timings"] as? JsonObject)?.let { timings = it }
             val choice = (o["choices"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return
             choice.string("finish_reason")?.let { finish = it }
             val d = choice["delta"] as? JsonObject ?: return
-            d.string("reasoning_content")?.let { seen(); thought.append(it); on(Delta.Thought(it)) }
-            d.string("content")?.takeIf { it.isNotEmpty() }?.let { seen(); text.append(it); on(Delta.Text(it)) }
+            d.string("reasoning_content")?.let { seen(); take(it); thought.append(it); on(Delta.Thought(it)) }
+            d.string("content")?.takeIf { it.isNotEmpty() }?.let { seen(); take(it); text.append(it); on(Delta.Text(it)) }
             (d["tool_calls"] as? JsonArray)?.forEach { c ->
                 val call = c as? JsonObject ?: return@forEach
                 val p = calls.getOrPut((call["index"] as? JsonPrimitive)?.intOrNull ?: calls.size) { Partial() }
-                call.string("id")?.let { p.id = it }
+                call.string("id")?.let { take(it); p.id = it }
                 val f = call["function"] as? JsonObject ?: return@forEach
-                f.string("name")?.takeIf { it.isNotEmpty() }?.let { seen(); p.name = it; on(Delta.Calling(it)) }
-                f.string("arguments")?.let { p.args.append(it) }
+                f.string("name")?.takeIf { it.isNotEmpty() }?.let { seen(); take(it); p.name = it; on(Delta.Calling(it)) }
+                f.string("arguments")?.let { take(it); p.args.append(it) }
             }
+        }
+
+        /** `max_tokens` is a request the server may ignore, so the length is held here too. */
+        private fun take(s: String) {
+            taken += s.length
+            if (taken > MAX_CHARS) throw SerializationException("reply too long")
         }
 
         private fun seen() {
@@ -175,6 +182,9 @@ internal object ChatWire {
             )
         }
     }
+
+    /** Several times what the longest reply asked for can hold. */
+    private const val MAX_CHARS = 20_000
 
     /** An error object inside an otherwise successful stream. */
     class ServerSaid(message: String) : Exception(message)

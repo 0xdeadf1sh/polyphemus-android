@@ -22,17 +22,24 @@ object ContextPlanner {
     private const val SHORT_CHARS = 120
     const val GONE = "(old result removed; call the tool again if you need it)"
 
-    /** About 3.4 characters a token for this mix of English, numbers and JSON; erring high. */
-    fun tokens(text: String): Int = (text.length / 3.4).toInt() + 1
+    /** Gemma spends a token on every digit, which is most of what a tool returns. */
+    fun tokens(text: String): Int {
+        val digits = text.count { it.isDigit() }
+        return digits + ((text.length - digits) / 3.2).toInt() + 1
+    }
 
     fun plan(system: String, tools: List<ToolSpec>, session: List<Msg>, contextSize: Int): ContextPlan {
         val toolText = tools.joinToString("\n") { t -> "${t.name}: ${t.description} ${t.params.joinToString { it.name }}" }
         val fixed = listOf(
             Block(BlockKind.PROMPT, -1, tokens(system), "Prompt", system),
-            Block(BlockKind.TOOLS, -1, tokens(toolText) + tools.size * 30, "Tools", toolText),
+            Block(BlockKind.TOOLS, -1, tokens(toolText) + tools.size * 45, "Tools", toolText),
         )
         val room = contextSize - REPLY_TOKENS - fixed.sumOf { it.tokens }
-        val kept = session.withIndex().filter { !it.value.off }.toMutableList()
+        // A call stopped before its result is dropped too: the template refuses a lone half.
+        val answered = session.filterIsInstance<Msg.Tool>().map { it.callId }.toSet()
+        val kept = session.withIndex().filter { (_, m) ->
+            !m.off && (m as? Msg.Assistant)?.calls.orEmpty().all { it.id in answered }
+        }.toMutableList()
 
         val results = kept.indices.filter { kept[it].value is Msg.Tool }.toMutableList()
         while (cost(kept) > room && results.size > KEEP_RESULTS) {

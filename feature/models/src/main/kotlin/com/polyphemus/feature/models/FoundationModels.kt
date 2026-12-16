@@ -1,5 +1,6 @@
 package com.polyphemus.feature.models
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.polyphemus.agent.AgentFail
 import com.polyphemus.agent.AgentServer
 import com.polyphemus.agent.AgentState
+import com.polyphemus.agent.DataGroup
 import com.polyphemus.agent.RemoteModel
 import com.polyphemus.agent.ServerDraft
 import com.polyphemus.agent.ServerStatus
@@ -237,6 +239,7 @@ private fun ServerEditor(
     // The tick belongs to one host: typing another host shows it unticked.
     var allowedHost by remember { mutableStateOf(server?.cleartextHost) }
     var removing by remember { mutableStateOf(false) }
+    var groups by remember { mutableStateOf(server?.groups ?: DataGroup.DEFAULT) }
     val typed = url.trim()
     val invalid = typed.isNotEmpty() && !serverUrlValid(typed)
     val host = cleartextHostOf(typed)
@@ -289,6 +292,10 @@ private fun ServerEditor(
                 if (hasKey && key.isEmpty()) {
                     TickRow(clearKey, stringResource(R.string.models_server_key_clear)) { clearKey = it }
                 }
+                Text(stringResource(R.string.models_server_may_read), style = MaterialTheme.typography.titleSmall)
+                DataGroup.entries.forEach { g ->
+                    TickRow(g in groups, stringResource(groupLabel(g))) { groups = if (it) groups + g else groups - g }
+                }
                 if (server != null) {
                     TextButton(onClick = { removing = true }) {
                         Text(stringResource(R.string.models_remove), color = MaterialTheme.colorScheme.error)
@@ -299,11 +306,23 @@ private fun ServerEditor(
         confirmButton = {
             Button(
                 enabled = typed.isNotEmpty() && !invalid,
-                onClick = { onSave(ServerDraft(server?.id, name, typed, allow, key, clearKey)) },
+                onClick = { onSave(ServerDraft(server?.id, name, typed, allow, key, clearKey, groups)) },
             ) { Text(stringResource(R.string.models_server_save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.models_cancel)) } },
     )
+}
+
+@StringRes
+private fun groupLabel(g: DataGroup): Int = when (g) {
+    DataGroup.GLUCOSE -> R.string.models_group_glucose
+    DataGroup.MEALS -> R.string.models_group_meals
+    DataGroup.INSULIN -> R.string.models_group_insulin
+    DataGroup.ACTIVITY -> R.string.models_group_activity
+    DataGroup.MEASUREMENTS -> R.string.models_group_measurements
+    DataGroup.MEDICATION -> R.string.models_group_medication
+    DataGroup.PHOTOS -> R.string.models_group_photos
+    DataGroup.REPORTS -> R.string.models_group_reports
 }
 
 @Composable

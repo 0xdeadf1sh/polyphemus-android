@@ -7,18 +7,21 @@ import com.polyphemus.agent.chat.Delta
 import com.polyphemus.agent.chat.Engine
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.chat.Msg
+import com.polyphemus.agent.chat.SafeJson
 import com.polyphemus.agent.chat.Sampling
 import com.polyphemus.agent.chat.Timings
 import com.polyphemus.agent.chat.ToolCall
 import com.polyphemus.agent.chat.ToolSpec
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 sealed interface AgentEvent {
     /** A request is about to leave; [plan] is everything in it. */
     data class Asking(val plan: ContextPlan) : AgentEvent
     data class Thinking(val soFar: Int) : AgentEvent
-    data class Saying(val face: Face?, val text: String) : AgentEvent
+
+    /** [doseRemoved]: the model wrote an insulin amount of its own, which was cut. */
+    data class Saying(val face: Face?, val text: String, val doseRemoved: Boolean = false) : AgentEvent
     data class Measured(val timings: Timings) : AgentEvent
     data class ToolStarted(val call: ToolCall) : AgentEvent
     data class ToolEnded(val call: ToolCall, val result: ToolResult, val ms: Long) : AgentEvent
@@ -40,11 +43,17 @@ class AgentLoop(
     private val engine: Engine,
     private val host: ToolHost,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Every insulin amount and daily total in the record, read by the app itself. */
+    private val insulinLog: suspend () -> List<Double> = { emptyList() },
 ) {
     suspend fun turn(session: List<Msg>, setup: AgentSetup, on: suspend (AgentEvent) -> Unit, live: (AgentEvent) -> Unit) {
         val log = session.toMutableList()
-        val done = HashMap<String, String>()
+        val ran = HashMap<String, String>()
+        val names = setup.tools.map { it.name }.toSet()
         var errors = 0
+        var calculatorRan = false
+        // This turn's alone, and only what the record holds: a server can make SQL say anything.
+        val logged = ArrayList<Double>()
         for (step in 0..MAX_STEPS) {
             // The last request offers no tools, so the model has to answer with what it has.
             val last = step == MAX_STEPS || errors >= MAX_ERRORS
@@ -60,36 +69,50 @@ class AgentLoop(
                     is Delta.Text -> {
                         text.append(d.text)
                         val (face, words) = Face.splitPartial(text.toString())
-                        live(AgentEvent.Saying(face, words))
+                        val safe = DoseGuard.checkPartial(words, logged, calculatorRan)
+                        live(AgentEvent.Saying(face, safe.text, safe.removed))
                     }
                     is Delta.Thought -> { thought += d.text.length; live(AgentEvent.Thinking(thought)) }
                     is Delta.Calling -> live(AgentEvent.Thinking(thought))
                 }
             }
             on(AgentEvent.Measured(reply.timings))
+            // What is stored is what was shown, so an invented dose is not read back to it either.
+            val (face, words) = Face.split(reply.text)
+            val safe = DoseGuard.check(words, logged, calculatorRan)
+            val stored = listOfNotNull(face?.let { "[${it.tag}]" }, safe.text.ifEmpty { null }).joinToString(" ")
             val call = reply.calls.firstOrNull()
             if (call == null || last) {
-                val answer = Msg.Assistant(reply.text)
-                on(AgentEvent.Added(answer))
-                val (face, words) = Face.split(reply.text)
-                on(AgentEvent.Saying(face, words))
+                on(AgentEvent.Added(Msg.Assistant(stored)))
+                on(AgentEvent.Saying(face, safe.text, safe.removed))
                 return
             }
             // Unreadable arguments are never sent back: the server refuses the whole request.
-            val args = runCatching { Json.parseToJsonElement(call.arguments.ifBlank { "{}" }) as JsonObject }.getOrNull()
-            val clean = if (args == null) call.copy(arguments = "{}") else call
-            val said = Msg.Assistant(reply.text, listOf(clean))
+            val args = runCatching { SafeJson.parse(call.arguments.ifBlank { "{}" }) as JsonObject }.getOrNull()
+            // The name and the arguments are shown on screen, so neither may carry a dose.
+            val clean = ToolCall(call.id, if (call.name in names) call.name else UNKNOWN, shown(args).toString())
+            if (clean.name == AgentTools.DOSE) calculatorRan = true
+            val said = Msg.Assistant(stored, listOf(clean))
             log += said
             on(AgentEvent.Added(said))
             on(AgentEvent.ToolStarted(clean))
             val began = clock()
-            val key = call.name + call.arguments
-            val result = when {
+            val key = clean.name + clean.arguments
+            val before = ran[key]
+            val stillThere = before != null &&
+                plan.messages.any { it is Msg.Tool && it.callId == before && it.text != ContextPlanner.GONE }
+            val raw = when {
                 args == null -> ToolResult.error("the arguments were cut off; write a shorter call")
-                key in done -> ToolResult.error("you already did exactly this. Use that result and answer.")
-                else -> host.call(call.name, args)
+                clean.name == UNKNOWN -> ToolResult.error("there is no such tool; use ${names.joinToString()}")
+                stillThere -> ToolResult.error("you already did exactly this. Use that result and answer.")
+                else -> host.call(clean.name, args)
             }
-            done[key] = result.text
+            ran[key] = clean.id
+            val held = insulinLog()
+            val result = ToolResult(raw.ok, DoseGuard.scrub(raw.text, held), raw.media, raw.card)
+            if (result.ok && "insulin" in clean.arguments.lowercase()) {
+                logged += DoseGuard.numbersIn(result.text).filter { DoseGuard.holds(held, it) }
+            }
             errors = if (result.ok) 0 else errors + 1
             on(AgentEvent.ToolEnded(clean, result, clock() - began))
             val heard = Msg.Tool(clean.id, clean.name, result.text, result.media)
@@ -98,8 +121,18 @@ class AgentLoop(
         }
     }
 
-    private companion object {
-        const val MAX_STEPS = 8
-        const val MAX_ERRORS = 4
+    private suspend fun shown(args: JsonObject?): JsonObject {
+        val held = insulinLog()
+        return JsonObject(
+            args.orEmpty().mapValues { (_, v) ->
+                if (v is JsonPrimitive && v.isString) JsonPrimitive(DoseGuard.scrub(v.content, held)) else v
+            },
+        )
+    }
+
+    companion object {
+        const val UNKNOWN = "unknown_tool"
+        private const val MAX_STEPS = 8
+        private const val MAX_ERRORS = 4
     }
 }

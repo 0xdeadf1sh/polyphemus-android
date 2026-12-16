@@ -54,9 +54,10 @@ impl PrintHandler for Printed {
 }
 
 pub fn run(sandbox: &Sandbox, code: &str) -> Result<RunOutput, SandboxError> {
-    let refused = |e: starlark::Error| SandboxError::Refused(short(&e));
+    let code = listed_generators(&plain_formats(&without_imports(code)));
+    let refused = |e: starlark::Error| SandboxError::Refused(short(&code, &e));
     let dialect = Dialect { enable_load: false, enable_f_strings: true, ..Dialect::Extended };
-    let ast = AstModule::parse("script", without_imports(code), &dialect).map_err(refused)?;
+    let ast = AstModule::parse("script", code.clone(), &dialect).map_err(refused)?;
     let printed = Printed { text: RefCell::default(), cut: RefCell::new(false), max: sandbox.limits.output_chars };
     let host = Host { sandbox };
     let globals = globals();
@@ -89,9 +90,155 @@ fn without_imports(code: &str) -> String {
     code.lines().map(|l| if known.iter().any(|k| l.trim().starts_with(k)) { "" } else { l }).collect::<Vec<_>>().join("\n")
 }
 
+/// `f"{x:.1f}"` becomes `f"{round(x, 1)}"`; any other format is dropped, the value stays.
+fn plain_formats(code: &str) -> String {
+    let chars: Vec<char> = code.chars().collect();
+    let mut out = String::with_capacity(code.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '#' {
+            let end = line_end(&chars, i);
+            out.extend(&chars[i..end]);
+            i = end;
+        } else if c == '"' || c == '\'' {
+            let end = (string_end(&chars, i, c) + 1).min(chars.len());
+            let text: String = chars[i..end].iter().collect();
+            let formatted = i > 0 && matches!(chars[i - 1], 'f' | 'F') && !word_char(i.checked_sub(2).and_then(|p| chars.get(p)));
+            out.push_str(&if formatted { plain_fields(&text) } else { text });
+            i = end;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// The `{}` fields of one f-string.
+fn plain_fields(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '{' || chars.get(i + 1) == Some(&'{') {
+            let n = if chars[i] == '{' { 2 } else { 1 };
+            out.extend(&chars[i..(i + n).min(chars.len())]);
+            i += n;
+            continue;
+        }
+        let Some(end) = chars[i..].iter().position(|c| *c == '}').map(|n| i + n) else {
+            out.extend(&chars[i..]);
+            break;
+        };
+        let mut depth = 0;
+        let colon = (i + 1..end).find(|&k| {
+            depth += i32::from(matches!(chars[k], '[' | '(')) - i32::from(matches!(chars[k], ']' | ')'));
+            chars[k] == ':' && depth == 0
+        });
+        let value = listed_generators(&chars[i + 1..colon.unwrap_or(end)].iter().collect::<String>());
+        let spec: String = colon.map(|k| chars[k + 1..end].iter().collect()).unwrap_or_default();
+        let digits = spec.split('.').nth(1).map(|d| d.trim_end_matches(['f', 'g', '%'])).and_then(|d| d.parse::<u32>().ok());
+        match digits {
+            Some(d) => out.push_str(&format!("{{round({value}, {d})}}")),
+            None => out.push_str(&format!("{{{value}}}")),
+        }
+        i = end + 1;
+    }
+    out
+}
+
+fn word_char(c: Option<&char>) -> bool {
+    c.is_some_and(|c| c.is_alphanumeric() || *c == '_')
+}
+
+/// Starlark has no generator expressions: `sum(x for x in xs)` becomes `sum([x for x in xs])`.
+fn listed_generators(code: &str) -> String {
+    let chars: Vec<char> = code.chars().collect();
+    let mut open: Vec<(char, usize, bool)> = Vec::new();
+    let mut marks: Vec<(usize, char)> = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            '#' => i = line_end(&chars, i),
+            q @ ('"' | '\'') => i = string_end(&chars, i, q),
+            c @ ('(' | '[' | '{') => open.push((c, i, false)),
+            ')' | ']' | '}' => {
+                if let Some(('(', at, true)) = open.pop() {
+                    marks.push((at + 1, '['));
+                    marks.push((i, ']'));
+                }
+            }
+            'f' if word_at(&chars, i, "for") => {
+                // Only the innermost bracket owns this `for`; one at statement level has none.
+                if let Some(top) = open.last_mut() {
+                    top.2 = true;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    marks.sort_by_key(|m| m.0);
+    let mut out = String::with_capacity(code.len() + marks.len());
+    let mut next = marks.into_iter().peekable();
+    for (at, c) in chars.iter().enumerate() {
+        while let Some((_, m)) = next.next_if(|m| m.0 == at) {
+            out.push(m);
+        }
+        out.push(*c);
+    }
+    out
+}
+
+fn word_at(chars: &[char], i: usize, word: &str) -> bool {
+    let n = word.chars().count();
+    chars[i..].iter().take(n).copied().eq(word.chars())
+        && !word_char(i.checked_sub(1).and_then(|p| chars.get(p)))
+        && !word_char(chars.get(i + n))
+}
+
+fn line_end(chars: &[char], from: usize) -> usize {
+    chars[from..].iter().position(|c| *c == '\n').map_or(chars.len(), |n| from + n)
+}
+
+/// The index of the closing quote, single or triple.
+fn string_end(chars: &[char], from: usize, q: char) -> usize {
+    let triple = chars.get(from + 1) == Some(&q) && chars.get(from + 2) == Some(&q);
+    let mut i = from + if triple { 3 } else { 1 };
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 1,
+            c if c == q && !triple => return i,
+            c if c == q && chars.get(i + 1) == Some(&q) && chars.get(i + 2) == Some(&q) => return i + 2,
+            _ => {}
+        }
+        i += 1;
+    }
+    chars.len()
+}
+
+/// What to write instead, for the mistakes a model trained on Python makes most.
+fn hint(code_line: &str, what: &str) -> &'static str {
+    let line = code_line.trim_start();
+    let absent = ["`datetime`", "`timedelta`", "`pd`", "`np`", "`statistics`"].iter().any(|m| what.contains(m));
+    if line.starts_with("import ") || line.starts_with("from ") || absent {
+        "There is no import. ts is text: compare it as text, or use date(ts) and strftime() in the SQL."
+    } else if what.contains("Expected `int`, but got `string") {
+        "sql() returns a list of dicts. Take a column with [r['name'] for r in rows]."
+    } else if ["while ", "try:", "class ", "with "].iter().any(|k| line.starts_with(k)) {
+        "Use only def, for, if and lists."
+    } else {
+        ""
+    }
+}
+
 /// The message and its line, without the source snippet the model already wrote.
-fn short(e: &starlark::Error) -> String {
+fn short(code: &str, e: &starlark::Error) -> String {
     let what = e.without_diagnostic().to_string();
+    let at = e.span().map(|s| s.resolve_span().begin.line);
+    let help = hint(at.and_then(|n| code.lines().nth(n)).unwrap_or(""), &what);
+    let what = if help.is_empty() { what } else { format!("{}. {help}", what.trim_end_matches('.')) };
     match e.span() {
         Some(at) => format!("line {}: {what}", at.resolve_span().begin.line + 1),
         None => what,

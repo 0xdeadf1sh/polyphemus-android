@@ -74,9 +74,9 @@ class AgentController(
     }
 
     private suspend fun runCheck(id: String) {
-        val server = servers.all().firstOrNull { it.id == id } ?: return
-        show(id, ServerStatus.Checking)
         val status = try {
+            val server = servers.all().firstOrNull { it.id == id } ?: return
+            show(id, ServerStatus.Checking)
             ServerStatus.Up(client.models(server))
         } catch (e: AgentException) {
             ServerStatus.Down(e.why, e.status)

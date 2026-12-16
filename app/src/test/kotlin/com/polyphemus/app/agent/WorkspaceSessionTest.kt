@@ -1,0 +1,201 @@
+package com.polyphemus.app.agent
+
+import com.polyphemus.agent.AgentKeys
+import com.polyphemus.agent.AgentServer
+import com.polyphemus.agent.AgentServers
+import com.polyphemus.agent.Boot
+import com.polyphemus.agent.Card
+import com.polyphemus.agent.DataGroup
+import com.polyphemus.agent.LlamaClient
+import com.polyphemus.agent.ServerDraft
+import com.polyphemus.agent.Trouble
+import com.polyphemus.agent.WorkspaceState
+import com.polyphemus.agent.chat.MediaKind
+import com.polyphemus.agent.chat.MediaRef
+import com.polyphemus.agent.sandbox.RecordTable
+import com.polyphemus.agent.sandbox.Sandbox
+import com.polyphemus.agent.sandbox.SandboxReply
+import com.polyphemus.analyze.store.Sealer
+import com.polyphemus.sync.InMemoryTokenStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+
+class WorkspaceSessionTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    private class XorSealer : Sealer {
+        private var key = false
+        private fun x(b: ByteArray) = ByteArray(b.size) { (b[it].toInt() xor 0x5a).toByte() }
+        override fun seal(plain: ByteArray) = x(plain).also { key = true }
+        override fun open(sealed: ByteArray) = x(sealed)
+        override fun hasKey() = key
+        override fun destroy() { key = false }
+    }
+
+    private val web = MockWebServer()
+    private val asked = CopyOnWriteArrayList<String>()
+    @Volatile private var says = "Hello."
+    @Volatile private var hang = false
+
+    private val kv = ConcurrentHashMap<String, String>()
+    private val servers = AgentServers({ kv[it] }, { k, v, _ -> kv[k] = v }, InMemoryTokenStore())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val sandbox = object : Sandbox {
+        override suspend fun load(tables: List<RecordTable>): String? = null
+        override suspend fun query(sql: String, maxRows: Int) = SandboxReply(false, "")
+        override suspend fun run(code: String) = SandboxReply(false, "")
+        override fun close() = Unit
+    }
+    private val ports = object : AgentPorts {
+        override fun forecast() = null
+        override suspend fun doseAdvice(carbsG: Double) = Card.Dose(null, null, carbsG, emptyList(), 0L)
+        override suspend fun picture(id: String, groups: Set<DataGroup>): ByteArray? = null
+        override suspend fun keepPicture(jpeg: ByteArray) = MediaRef("m", MediaKind.IMAGE, "image/jpeg")
+        override suspend fun addNote(text: String) = Unit
+        override fun nowMs() = 0L
+    }
+    private lateinit var store: WorkspaceStore
+    private lateinit var session: WorkspaceSession
+
+    @Before fun start() {
+        web.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.path.orEmpty().startsWith("/v1/models") -> MockResponse().setBody("""{"data":[{"id":"m"}]}""")
+                request.path.orEmpty().startsWith("/props") -> MockResponse().setBody("""{"default_generation_settings":{"n_ctx":8192}}""")
+                else -> {
+                    asked += request.body.readUtf8()
+                    if (hang) {
+                        MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)
+                    } else {
+                        MockResponse().setBody("""data: {"choices":[{"delta":{"content":"$says"}}]}""" + "\n\ndata: [DONE]\n\n")
+                    }
+                }
+            }
+        }
+        web.start()
+        store = WorkspaceStore(tmp.newFolder("workspaces"), XorSealer())
+        kv[AgentKeys.REMOTE] = "1"
+        val client = LlamaClient({ kv[AgentKeys.REMOTE] == "1" }, { false }, servers::apiKey)
+        session = WorkspaceSession(
+            store, servers, client, sandbox, { _, _ -> RecordCopy.Copy(emptyList(), emptyList()) },
+            { _, _ -> ports }, scope, { true },
+        )
+    }
+
+    @After fun stop() {
+        scope.cancel()
+        web.shutdown()
+    }
+
+    private suspend fun add(id: String?, groups: Set<DataGroup>): AgentServer {
+        val s = servers.save(ServerDraft(id, "s", "http://${web.hostName}:${web.port}", true, groups = groups))!!
+        servers.pick(s.id, "m")
+        return s
+    }
+
+    private suspend fun until(what: (WorkspaceState) -> Boolean) = withTimeout(10_000) { session.state.first(what) }
+    private suspend fun rest() = until { it.boot == Boot.AWAKE && !it.busy && it.saying.isNotEmpty() }
+
+    private suspend fun ask(q: String) {
+        val n = asked.size
+        session.say(q)
+        requests(n + 1)
+        until { !it.busy }
+    }
+
+    /** The server's count is not part of the state, so it is polled. */
+    private suspend fun requests(n: Int) = withTimeout(10_000) { while (asked.size < n) delay(10) }
+
+    @Test fun anotherServerNeverSeesTheConversation() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        says = "SECRET answer."
+        session.open(store.create("w").id, null)
+        rest()
+        ask("SECRET question")
+        assertTrue("the same server keeps it", "SECRET answer" in asked.last())
+        add(null, DataGroup.DEFAULT)
+        says = "Hi."
+        ask("And now?")
+        assertFalse("SECRET" in asked.last())
+        assertTrue("And now?" in asked.last())
+        assertTrue("still in the history", session.state.value.workspace.toString().contains("SECRET question"))
+    }
+
+    @Test fun aGroupSwitchedOffTakesWhatWasSaidWithIt() = runBlocking {
+        val s = add(null, DataGroup.DEFAULT)
+        says = "SECRET answer."
+        session.open(store.create("w").id, null)
+        rest()
+        add(s.id, DataGroup.DEFAULT - DataGroup.INSULIN)
+        ask("And now?")
+        assertFalse("SECRET" in asked.last())
+    }
+
+    @Test fun aReplyUnderWayEndsWithTheSwitch() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        hang = true
+        session.open(store.create("w").id, null)
+        requests(1)
+        session.blocked(Trouble.OFFLINE)
+        until { !it.busy && it.trouble == Trouble.OFFLINE }
+        val changed = add(servers.selectedId(), emptySet())
+        session.retry()
+        requests(2)
+        session.serverChanged(changed)
+        assertTrue("its own rights are no reason to stop", session.state.value.busy)
+        session.serverChanged(changed.copy(url = "https://elsewhere.example"))
+        until { !it.busy }
+        Unit
+    }
+
+    @Test fun openingRightAfterClosingKeepsTheNewWorkspace() = runBlocking {
+        add(null, DataGroup.DEFAULT)
+        val a = store.create("a").id
+        val b = store.create("b").id
+        repeat(20) {
+            session.open(a, null)
+            session.close()
+            session.open(b, null)
+            assertEquals(b, rest().workspace?.id)
+        }
+        session.close().join()
+        assertNull(session.state.value.workspace)
+    }
+
+    @Test fun workspacesAreSealedAndDeletedWhole() = runBlocking {
+        val w = store.create("SECRET name")
+        val ref = store.addMedia(w.id, MediaKind.IMAGE, "image/jpeg", "SECRET".toByteArray())
+        val dir = tmp.root.resolve("workspaces")
+        assertTrue(dir.listFiles().orEmpty().none { "SECRET" in String(it.readBytes(), Charsets.ISO_8859_1) })
+        val copy = store.duplicate(w.id, "copy")!!
+        store.delete(w.id)
+        assertNull(store.open(w.id))
+        assertNull(store.mediaBytes(w.id, ref))
+        assertTrue(dir.listFiles().orEmpty().none { it.name.startsWith(w.id) })
+        assertEquals("copy", store.open(copy.id)?.name)
+        store.wipe()
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+    }
+}

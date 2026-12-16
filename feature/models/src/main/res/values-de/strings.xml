@@ -30,6 +30,15 @@
     <string name="models_server_allow_plain">Unverschlüsseltes http zu diesem Host erlauben</string>
     <string name="models_server_remove_title">Server entfernen?</string>
     <string name="models_server_plain">Unverschlüsselt: reines http</string>
+    <string name="models_server_may_read">Dieser Server darf lesen</string>
+    <string name="models_group_glucose">Glukose und Prognose</string>
+    <string name="models_group_meals">Mahlzeiten</string>
+    <string name="models_group_insulin">Insulin</string>
+    <string name="models_group_activity">Training und Schritte</string>
+    <string name="models_group_measurements">Messwerte und Schlaf</string>
+    <string name="models_group_medication">Medikamente</string>
+    <string name="models_group_photos">Fotos</string>
+    <string name="models_group_reports">Fotoberichte</string>
     <string name="models_server_checking">Verbinde</string>
     <string name="models_server_no_models">Keine Textmodelle</string>
     <string name="models_server_context">%1$d Token Kontext</string>

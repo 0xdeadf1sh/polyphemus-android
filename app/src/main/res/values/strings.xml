@@ -19,6 +19,7 @@
     <string name="app_nav_wheel_open">Open navigation</string>
     <string name="app_crumb_scan">Scan</string>
     <string name="app_crumb_captures">Captured faces</string>
+    <string name="app_open_workspace">Open Polyphemus</string>
     <string name="app_crumb_reports">Reports</string>
     <string name="app_crumb_report">Report</string>
     <string name="app_crumb_trend">Trend</string>
