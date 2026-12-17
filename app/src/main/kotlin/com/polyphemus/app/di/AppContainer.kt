@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
 import android.os.PowerManager
+import com.polyphemus.agent.ModelScores
+import com.polyphemus.app.agent.PanelCopy
+import com.polyphemus.app.agent.PhotoRuns
 import com.polyphemus.app.agent.lowAlert
 import com.polyphemus.app.notify.BgDirection
 import com.polyphemus.app.notify.GlanceReadings
@@ -862,6 +865,7 @@ class AppContainer(context: Context) {
             artifactLedger = KvArtifactLedger(repository),
             // New files under an old id: what the old ones produced or were fitted on goes.
             onArtifactReplaced = { modelId ->
+                dropBacktest(modelId)
                 repository.deleteBandCalibration(modelId)
                 repository.deletePredictionsForModel(modelId)
                 repository.detachLoras(modelId, System.currentTimeMillis())
@@ -1169,8 +1173,33 @@ class AppContainer(context: Context) {
             val kept = BacktestRaw(r.forecasts.filter { key(it) in shared }, r.adapterAttached, r.stopped)
             ModelComparison.Row(id, id in zooIds, backtestDone(days, plan, kept, System.nanoTime()).metrics)
         }
+        keepScores(days, shared.size, rows)
         return ModelComparison.Done(days, shared.size, rows)
     }
+
+    private suspend fun keepScores(days: Int?, shared: Int, rows: List<ModelComparison.Row>) = settingsStore.setModelScores(
+        ModelScores(
+            atMs = System.currentTimeMillis(), days = days, shared = shared,
+            lowMgdl = settingsStore.alarmLow.first(), highMgdl = settingsStore.alarmHigh.first(), smoothing = smoothingWindow(),
+            rows = rows.flatMap { PanelCopy.scoresOf(it.modelId, it.metrics) },
+        ),
+    )
+
+    /** The last Compare, less models replaced since; null once an alarm or the filter moved. */
+    suspend fun modelScores(): ModelScores? {
+        val s = settingsStore.modelScores() ?: return null
+        val same = s.lowMgdl == settingsStore.alarmLow.first() && s.highMgdl == settingsStore.alarmHigh.first() && s.smoothing == smoothingWindow()
+        if (!same) return null
+        val here = forecasterIds().toSet()
+        return s.copy(rows = s.rows.filter { it.model in here && !replacedSince(it.model, s.atMs) }).takeIf { it.rows.isNotEmpty() }
+    }
+
+    /** A zoo model's file was written after [atMs]. [dropBacktest] covers a transformer's. */
+    private fun replacedSince(modelId: String, atMs: Long): Boolean =
+        zooController.descriptorOf(modelId)?.let { File(modelsDir, it.artifact).lastModified() > atMs } == true
+
+    fun forecasterIds(): List<String> =
+        (inferenceController.state.value.running.map { it.modelId } + zooController.models.value.map { it.id }).distinct()
 
     fun cancelBacktest(modelId: String) {
         if (_backtests.value[modelId] is ModelBacktest.Running) backtestJob?.cancel()
@@ -1179,7 +1208,9 @@ class AppContainer(context: Context) {
     /** A result describes the model as it ran; an offset, adapter or artifact change voids it. */
     private fun dropBacktest(modelId: String) {
         cancelBacktest(modelId)
+        cancelComparison()
         _backtests.update { it - modelId }
+        appScope.launch { settingsStore.modelScores()?.let { settingsStore.setModelScores(it.without(modelId)) } }
     }
 
     /** One sensor's whole record, newest first; the live series takes its rows by count. */
@@ -1669,6 +1700,7 @@ class AppContainer(context: Context) {
                     onBoard = ::iobCobNow,
                     models = { inferenceState.value },
                     backtests = { backtests.value },
+                    scores = ::modelScores,
                     zoo = { zooController.models.value.map { it.id } },
                     links = { linkDevices.value },
                 ),
@@ -1680,6 +1712,7 @@ class AppContainer(context: Context) {
             lowAlert = { lowAlert() },
             guessAllowed = { settingsStore.agentGuess.first() },
             lastLogMs = { lastCurveWriteMs.value },
+            analysis = { photoRuns.offered() },
         ).also { s ->
             appScope.launch { settingsStore.agentGuess.collect { on -> if (!on) s.guessOff() } }
             // A switch, a server or its data groups changed: a reply under way stops at once.
@@ -1733,14 +1766,23 @@ class AppContainer(context: Context) {
         com.polyphemus.analyze.AnalyzeSettings(getKv = repository::getKv, putKv = repository::putKv)
     }
 
+    private val analyzeApi by lazy {
+        com.polyphemus.analyze.client.PolyphemusApi(
+            config = { analyzeSettings.server() },
+            token = { com.polyphemus.analyze.client.BoundToken.parse(tokenStore.get(com.polyphemus.analyze.AnalyzeKeys.TOKEN_ID)) },
+            offline = { settingsStore.currentOffline() },
+        )
+    }
+
+    /** What the agent asks the analysis server; read only. */
+    val mcpClient by lazy { com.polyphemus.analyze.client.McpClient(analyzeApi) }
+
+    val photoRuns by lazy { PhotoRuns(this, appContext) }
+
     val analyzeController: com.polyphemus.analyze.AnalyzeController by lazy {
         com.polyphemus.analyze.AnalyzeController(
             files = com.polyphemus.analyze.store.AnalyzeFiles(File(appContext.filesDir, "analyze")),
-            api = com.polyphemus.analyze.client.PolyphemusApi(
-                config = { analyzeSettings.server() },
-                token = { com.polyphemus.analyze.client.BoundToken.parse(tokenStore.get(com.polyphemus.analyze.AnalyzeKeys.TOKEN_ID)) },
-                offline = { settingsStore.currentOffline() },
-            ),
+            api = analyzeApi,
             settings = analyzeSettings,
             tokens = tokenStore,
             sealer = com.polyphemus.analyze.store.KeystoreSealer("t1dm_analyze_secret_key"),

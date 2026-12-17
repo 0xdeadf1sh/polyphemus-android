@@ -48,6 +48,11 @@ sealed interface Card {
     @SerialName("note")
     data class Note(val text: String) : Card
 
+    /** A stored photo the model wants analyzed; nothing is sent until the user taps. */
+    @Serializable
+    @SerialName("analysis")
+    data class Analysis(val photo: String, val kind: String, val atMs: Long) : Card
+
     /** Kept as what it was made from, so it follows the theme and the width of the page. */
     @Serializable
     @SerialName("drawing")
@@ -96,6 +101,9 @@ object AgentTools {
     const val COMPARE = "compare_meals"
     const val RENAME = "rename_workspace"
     const val SELF = "self_check"
+    const val RANK = "rank_models"
+    const val PHOTO_MODELS = "photo_models"
+    const val ANALYZE = "analyze_photo"
 
     const val BASAL = "basal"
     const val SENSITIVITY = "sensitivity"
@@ -103,14 +111,29 @@ object AgentTools {
     /** What [ESTIMATE] and [COMPARE] read. */
     val DOSE_GROUPS = setOf(DataGroup.GLUCOSE, DataGroup.MEALS, DataGroup.INSULIN)
 
+    /** Models [FORECAST] runs beside the one in use. */
+    const val MAX_MODELS = 3
+
     const val MEAL = "meal"
     val DRAFT_KINDS = listOf(MEAL,"blood_pressure", "weight", "sleep", "temperature", "pulse", "ketone", "spo2")
 
-    /** [images]: the model can see. [calculator]: diabetic mode. [off]: the user's choice. */
-    fun specs(groups: Set<DataGroup>, images: Boolean, calculator: Boolean = true, off: Set<String> = emptySet()): List<ToolSpec> =
-        all(groups, images, calculator).filter { it.name !in off }
+    /** What [RANK] reads, and [FORECAST] by a named model. */
+    val MODEL_GROUPS = setOf(DataGroup.GLUCOSE, DataGroup.MODELS)
 
-    private fun all(groups: Set<DataGroup>, images: Boolean, calculator: Boolean): List<ToolSpec> = buildList {
+    /** [ANALYZE] takes a photo's id and gives its report. */
+    val ANALYZE_GROUPS = setOf(DataGroup.PHOTOS, DataGroup.REPORTS)
+
+    /** [images]: the model can see. [calculator]: diabetic mode. [off]: the user's choice. */
+    fun specs(
+        groups: Set<DataGroup>,
+        images: Boolean,
+        calculator: Boolean = true,
+        off: Set<String> = emptySet(),
+        /** The phone has access to an analysis server. */
+        analysis: Boolean = true,
+    ): List<ToolSpec> = all(groups, images, calculator, analysis).filter { it.name !in off }
+
+    private fun all(groups: Set<DataGroup>, images: Boolean, calculator: Boolean, analysis: Boolean): List<ToolSpec> = buildList {
         add(ToolSpec(SQL, "Run one SQLite SELECT on the record.", listOf(Param("query", "string"))))
         add(
             ToolSpec(
@@ -164,7 +187,28 @@ object AgentTools {
             ),
         )
         if (DataGroup.GLUCOSE in groups) {
-            add(ToolSpec(FORECAST, "Read the current glucose forecast."))
+            if (groups.containsAll(MODEL_GROUPS)) {
+                add(
+                    ToolSpec(
+                        RANK,
+                        "Rank the phone's forecast models by how well they did on the user's own past data, with every score. " +
+                            "The order is a default; choose another model, or several, when the scores give a reason.",
+                        listOf(
+                            Param("goal", "string", "lows or highs foreseen, smallest error, or most honest range", Goal.KEYS),
+                            Param("horizon_min", "number", "how far ahead matters: 30, 60 or 120"),
+                        ),
+                    ),
+                )
+                add(
+                    ToolSpec(
+                        FORECAST,
+                        "Read the current glucose forecast of the model in use, or run up to $MAX_MODELS others now and compare them with it.",
+                        listOf(Param("models", "string", "model ids from rank_models, separated by commas; empty for the one in use")),
+                    ),
+                )
+            } else {
+                add(ToolSpec(FORECAST, "Read the current glucose forecast."))
+            }
             add(
                 ToolSpec(
                     REPLAY,
@@ -204,6 +248,23 @@ object AgentTools {
         }
         if (images && (DataGroup.PHOTOS in groups || DataGroup.REPORTS in groups)) {
             add(ToolSpec(LOOK, "Open a photo or a report's photo by its id.", listOf(Param("id", "string"))))
+        }
+        if (analysis && groups.containsAll(ANALYZE_GROUPS)) {
+            add(
+                ToolSpec(
+                    PHOTO_MODELS,
+                    "List the analysis server's photo models: what each is for, which photo it needs and how well it did in tests. " +
+                        "Name one for a score per output and its limits.",
+                    listOf(Param("model", "string", "a model's name, or empty for the list")),
+                ),
+            )
+            add(
+                ToolSpec(
+                    ANALYZE,
+                    "Have a stored photo analyzed, encrypted, by the model for its kind. Uses up one analysis, or shows the user a card to start it.",
+                    listOf(Param("id", "string", "an id from the photo table")),
+                ),
+            )
         }
         add(ToolSpec(NOTE, "Save a short fact about the user for later sessions.", listOf(Param("text", "string"))))
         add(

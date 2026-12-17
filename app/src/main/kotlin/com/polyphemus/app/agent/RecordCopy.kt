@@ -6,6 +6,7 @@ import com.polyphemus.agent.sandbox.RecordTable
 import com.polyphemus.analyze.MetricFamily
 import com.polyphemus.analyze.ReportMetrics
 import com.polyphemus.analyze.store.CaptureStore
+import com.polyphemus.analyze.store.Report
 import com.polyphemus.analyze.store.ReportStore
 import com.polyphemus.core.model.Measurement
 import com.polyphemus.core.model.MeasurementType
@@ -159,28 +160,31 @@ class RecordCopy(
         }
         if (DataGroup.REPORTS in groups) {
             reports.load()
-            val rows = reports.items.value.orEmpty().flatMap { r ->
-                val outcome = ReportMetrics.decode(r).outcome ?: return@flatMap emptyList()
-                ReportMetrics.values(outcome).map { (k, v) ->
-                    val name = listOf(k.family.name.lowercase(), k.name, k.sub).filter { it.isNotEmpty() }.joinToString(" ")
-                    listOf(r.id, stamp(r.takenAt), r.model, name, v, scale(k.family))
-                }
-            }
+            val rows = reports.items.value.orEmpty().flatMap(::reportRows)
             add("report", "id ts model name value scale", "estimates from photos, not diagnoses", rows)
         }
-    }
-
-    private fun scale(f: MetricFamily): String = when (f) {
-        MetricFamily.AGE, MetricFamily.AGE_GAP -> "years"
-        MetricFamily.BMI -> "kg/m2"
-        MetricFamily.SURV -> "probability"
-        MetricFamily.HEALTH, MetricFamily.SPEC -> "logit"
-        MetricFamily.TASK -> "model score"
     }
 
     companion object {
         private const val BG_DAYS = 400L
         private val FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+        /** id, ts, model, name, value, scale. */
+        fun reportRows(r: Report): List<List<Any?>> {
+            val outcome = ReportMetrics.decode(r).outcome ?: return emptyList()
+            return ReportMetrics.values(outcome).map { (k, v) ->
+                val name = listOf(k.family.name.lowercase(), k.name, k.sub).filter { it.isNotEmpty() }.joinToString(" ")
+                listOf(r.id, stamp(r.takenAt), r.model, name, v, scale(k.family))
+            }
+        }
+
+        private fun scale(f: MetricFamily): String = when (f) {
+            MetricFamily.AGE, MetricFamily.AGE_GAP -> "years"
+            MetricFamily.BMI -> "kg/m2"
+            MetricFamily.SURV -> "probability"
+            MetricFamily.HEALTH, MetricFamily.SPEC -> "logit"
+            MetricFamily.TASK -> "model score"
+        }
 
         /** Each dose of (day, kind, units), with each day's total by kind and altogether. */
         fun amounts(doses: List<Triple<String, String, Double>>): Set<Double> =

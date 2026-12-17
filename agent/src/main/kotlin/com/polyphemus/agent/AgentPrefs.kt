@@ -16,9 +16,10 @@ enum class ToolGroup(val tools: Set<String>) {
     RENAME(setOf(AgentTools.RENAME)),
     SELF(setOf(AgentTools.SELF)),
     REPLAY(setOf(AgentTools.REPLAY)),
-    FORECAST(setOf(AgentTools.FORECAST)),
+    FORECAST(setOf(AgentTools.FORECAST, AgentTools.RANK)),
     REVIEW(setOf(AgentTools.ESTIMATE, AgentTools.COMPARE)),
     DOSE(setOf(AgentTools.DOSE)),
+    ANALYZE(setOf(AgentTools.PHOTO_MODELS, AgentTools.ANALYZE)),
 }
 
 /** Set in Settings. The sampling and the notes are what a new workspace starts with. */
@@ -29,6 +30,8 @@ data class AgentPrefs(
     val privateNotes: Boolean = false,
     /** Whether a reply lists what led to it; what is under way always shows. */
     val showSteps: Boolean = true,
+    /** Off: an encrypted analysis waits for a tap on its card. */
+    val autoAnalyze: Boolean = false,
 ) {
     val toolsOff: Set<String> get() = off.flatMap { it.tools }.toSet()
 

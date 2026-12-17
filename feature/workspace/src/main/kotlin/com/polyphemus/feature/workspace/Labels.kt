@@ -30,6 +30,9 @@ internal fun toolLabel(tool: String): String = when (tool) {
     AgentTools.DRAFT -> stringResource(R.string.ws_tool_draft)
     AgentTools.RENAME -> stringResource(R.string.ws_tool_name)
     AgentTools.SELF -> stringResource(R.string.ws_tool_self)
+    AgentTools.RANK -> stringResource(R.string.ws_tool_rank)
+    AgentTools.PHOTO_MODELS -> stringResource(R.string.ws_tool_photo_models)
+    AgentTools.ANALYZE -> stringResource(R.string.ws_photo_analysis)
     else -> stringResource(R.string.ws_tool_unknown)
 }
 
@@ -59,6 +62,9 @@ private fun doneLabel(tool: String): String = when (tool) {
     AgentTools.DRAFT -> stringResource(R.string.ws_did_draft)
     AgentTools.RENAME -> stringResource(R.string.ws_did_name)
     AgentTools.SELF -> stringResource(R.string.ws_did_self)
+    AgentTools.RANK -> stringResource(R.string.ws_did_rank)
+    AgentTools.PHOTO_MODELS -> stringResource(R.string.ws_did_photo_models)
+    AgentTools.ANALYZE -> stringResource(R.string.ws_photo_analysis)
     else -> stringResource(R.string.ws_tool_unknown)
 }
 

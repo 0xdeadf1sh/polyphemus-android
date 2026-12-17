@@ -15,7 +15,8 @@ import com.polyphemus.agent.ToolResult
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.agent.sandbox.Sandbox
 import com.polyphemus.agent.sandbox.SandboxReply
-import com.polyphemus.core.model.ForecastStatus
+import com.polyphemus.analyze.client.ApiException
+import com.polyphemus.analyze.client.McpException
 import com.polyphemus.core.model.MeasurementType
 import com.polyphemus.core.model.ModelPrediction
 import com.polyphemus.core.model.displayed
@@ -23,11 +24,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import timber.log.Timber
+import java.io.IOException
 import java.util.Locale
-import kotlin.math.roundToInt
 
 /** What the tools need from the app; the toolbox itself holds no reference to it. */
-interface AgentPorts : ReviewPorts {
+interface AgentPorts : ReviewPorts, ModelPorts {
     fun forecast(): ModelPrediction?
     suspend fun doseAdvice(carbsG: Double): Card.Dose
 
@@ -50,8 +51,13 @@ class Toolbox(
     private val heard: () -> Quotes = { Quotes.NONE },
     private val rename: (String) -> Unit = {},
     private val self: () -> String = { "" },
+    /** The model's context in tokens: a large one is given longer results. */
+    contextSize: Int = 0,
 ) : ToolHost {
     private val reviews = ReviewTools(ports, groups)
+    private val models = ModelTools(ports, ports::nowMs)
+    private val room = if (contextSize >= LARGE_CONTEXT) LARGE_CHARS else MAX_CHARS
+    private val sqlRows = if (contextSize >= LARGE_CONTEXT) LARGE_ROWS else SQL_ROWS
 
     /** A tool the user runs with a command. The forecast is drawn, where a model gets figures. */
     suspend fun forUser(name: String, args: JsonObject): ToolResult = when {
@@ -63,7 +69,7 @@ class Toolbox(
     override suspend fun call(name: String, args: JsonObject): ToolResult = when (name) {
         AgentTools.SQL -> {
             val q = args.text("query")
-            if (q == null) missing("query") else plain(sandbox.query(q, SQL_ROWS), "only the first $SQL_ROWS rows; aggregate in SQL")
+            if (q == null) missing("query") else plain(sandbox.query(q, sqlRows), "only the first $sqlRows rows; aggregate in SQL")
         }
         AgentTools.RUN -> {
             val code = args.text("code")
@@ -73,7 +79,18 @@ class Toolbox(
         AgentTools.CHART -> chart(args)
         AgentTools.DIAGRAM -> diagram(args)
         AgentTools.REPORT -> report(args)
-        AgentTools.FORECAST -> if (DataGroup.GLUCOSE in groups) forecast() else unknown(name)
+        AgentTools.FORECAST -> if (DataGroup.GLUCOSE in groups) forecast(args) else unknown(name)
+        AgentTools.RANK ->
+            if (groups.containsAll(AgentTools.MODEL_GROUPS)) {
+                models.rank(args.text("goal") ?: "", args.number("horizon_min")?.toInt() ?: 0)
+            } else {
+                unknown(name)
+            }
+        AgentTools.PHOTO_MODELS -> if (mayAnalyze()) reaching { models.photoModels(args.text("model") ?: "") } else unknown(name)
+        AgentTools.ANALYZE -> {
+            val id = args.text("id")
+            if (!mayAnalyze()) unknown(name) else if (id == null) missing("id") else reaching { models.analyze(id) }
+        }
         AgentTools.DOSE ->
             if (calculator && DataGroup.INSULIN in groups && DataGroup.GLUCOSE in groups) dose(args) else unknown(name)
         AgentTools.REPLAY ->
@@ -101,10 +118,12 @@ class Toolbox(
 
     private fun plain(r: SandboxReply, cut: String): ToolResult = when {
         !r.ok -> ToolResult.error(r.text.take(MAX_CHARS))
-        r.text.length > MAX_CHARS -> ToolResult(true, r.text.take(MAX_CHARS).substringBeforeLast('\n') + "\n($cut)")
-        r.more -> ToolResult(true, r.text + "\n($cut)")
-        else -> ToolResult(true, r.text)
+        r.more && r.text.length <= room -> ToolResult(true, r.text + "\n($cut)")
+        else -> ToolResult(true, fitted(r.text, cut))
     }
+
+    private fun fitted(text: String, cut: String): String =
+        if (text.length <= room) text else text.take(room).substringBeforeLast('\n') + "\n($cut)"
 
     private suspend fun plot(args: JsonObject): ToolResult {
         val query = args.text("query") ?: return missing("query")
@@ -208,21 +227,28 @@ class Toolbox(
         else -> ""
     }
 
-    private fun forecast(): ToolResult {
+    private suspend fun forecast(args: JsonObject): ToolResult {
+        val named = args.text("models")?.split(',', '\n')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        if (named.isNotEmpty() && DataGroup.MODELS in groups) return models.forecast(named, ports.forecast())
         val p = ports.forecast()?.displayed() ?: return ToolResult.error("there is no forecast right now")
-        val age = (ports.nowMs() - p.anchorTsMs) / 60_000L
-        if (p.status != ForecastStatus.OK || p.stale || age > STALE_MIN || p.stepMs <= 0L) {
-            return ToolResult.error("the forecast is not usable right now")
-        }
-        val steps = listOf(30, 60, 90, 120).mapNotNull { min ->
-            val i = (min * 60_000L / p.stepMs).toInt() - 1
-            val mid = p.medianBg.getOrNull(i) ?: return@mapNotNull null
-            val low = p.bandsMgdl[i * p.nQuantiles].roundToInt()
-            val high = p.bandsMgdl[i * p.nQuantiles + p.nQuantiles - 1].roundToInt()
-            "in $min min ${mid.roundToInt()} (likely $low to $high)"
-        }
-        return ToolResult(true, "$age min ago ${p.lastBg.roundToInt()}; ${steps.joinToString("; ")} mg/dL")
+        if (!ModelTools.usable(p, ports.nowMs())) return ToolResult.error("the forecast is not usable right now")
+        return ToolResult(true, ModelTools.said(p, ports.nowMs()))
     }
+
+    /** What went wrong on the way to the analysis server, in words for the model. */
+    private suspend fun reaching(ask: suspend () -> ToolResult): ToolResult = try {
+        val r = ask()
+        ToolResult(r.ok, fitted(r.text, "cut"), card = r.card)
+    } catch (e: McpException) {
+        ToolResult.error("the analysis server refused: ${e.message}")
+    } catch (e: ApiException) {
+        ToolResult.error(if (e.status == 404) "the analysis server does not offer this yet" else "the analysis server answered with an error")
+    } catch (e: IOException) {
+        Timber.w("analysis server: %s", e.javaClass.simpleName)
+        ToolResult.error("the analysis server cannot be reached")
+    }
+
+    private fun mayAnalyze() = groups.containsAll(AgentTools.ANALYZE_GROUPS)
 
     /** [DoseGuard] lets the model repeat this one amount, and only while the card holds it. */
     private suspend fun dose(args: JsonObject): ToolResult {
@@ -302,7 +328,9 @@ class Toolbox(
         private const val MAX_NAME = 60
         private const val MAX_LABEL = 80
         const val MAX_CARBS = 300.0
-        private const val STALE_MIN = 15L
+        private const val LARGE_CONTEXT = 32_768
+        private const val LARGE_CHARS = 12_000
+        private const val LARGE_ROWS = 300
 
         /** Sleep is given in hours and stored in minutes; every other draft is canonical. */
         fun canonical(type: MeasurementType, value: Double): Double =

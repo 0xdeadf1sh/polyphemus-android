@@ -484,6 +484,10 @@
     <string name="settings_agent_forecast_sub">Une hypo prévue est toujours transmise</string>
     <string name="settings_agent_review_label">Estimer et comparer</string>
     <string name="settings_agent_review_sub">Dérive basale, sensibilité, repas semblables</string>
+    <string name="settings_agent_analyze_label">Analyser les photos</string>
+    <string name="settings_agent_analyze_sub">Les résultats vont en clair au serveur de l\'agent</string>
+    <string name="settings_agent_auto_label">Analyser sans demander</string>
+    <string name="settings_agent_auto_sub">2 par question au plus. Sinon, vous touchez</string>
     <string name="settings_agent_dose_label">Lancer le calculateur</string>
     <string name="settings_agent_dose_sub">La quantité va au serveur</string>
     <string name="settings_crumb_polyphemus">Serveur Polyphemus</string>

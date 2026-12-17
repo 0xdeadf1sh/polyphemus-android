@@ -554,7 +554,7 @@ internal fun modalityText(t: String) = when (t) {
 fun failLabel(f: Fail): String = stringResource(failText(f))
 
 @StringRes
-internal fun failText(f: Fail) = when (f) {
+fun failText(f: Fail): Int = when (f) {
     Fail.OFF -> R.string.analyze_fail_off
     Fail.OFFLINE -> R.string.analyze_fail_offline
     Fail.NO_SERVER -> R.string.analyze_fail_no_server

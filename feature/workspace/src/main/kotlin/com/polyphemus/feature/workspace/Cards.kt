@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,6 +49,7 @@ import com.polyphemus.agent.words
 import com.polyphemus.core.design.TrendChart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -65,6 +67,16 @@ class CardActions(
     val saveDraft: suspend (Card.Draft) -> Boolean,
     /** When insulin, a meal or exercise was last logged: a dose worked out before it is void. */
     val lastLogMs: StateFlow<Long?>,
+    val analysis: AnalysisActions,
+)
+
+/** An encrypted analysis of a stored photo, started by the user's tap. */
+class AnalysisActions(
+    val thumb: suspend (photo: String) -> ByteArray?,
+    /** The photos that have a report. */
+    val reported: Flow<Set<String>>,
+    /** Null once the report is there; otherwise why it is not. */
+    val run: suspend (photo: String) -> String?,
 )
 
 @Composable
@@ -105,6 +117,7 @@ internal fun cardTitle(c: Card): String = when (c) {
     is Card.Dose -> stringResource(R.string.ws_card_dose)
     is Card.Draft -> stringResource(R.string.ws_card_draft)
     is Card.Note -> stringResource(R.string.ws_card_note)
+    is Card.Analysis -> stringResource(R.string.ws_photo_analysis)
 }
 
 @Composable
@@ -125,6 +138,42 @@ internal fun CardBody(c: Card, actions: CardActions, onOpen: () -> Unit, onSaved
         is Card.Note -> Text(c.text, style = MaterialTheme.typography.bodyMedium)
         is Card.Dose -> DoseBody(c, actions.lastLogMs, actions.openCalculator)
         is Card.Draft -> DraftBody(c, actions.saveDraft, onSaved)
+        is Card.Analysis -> AnalysisBody(c, actions.analysis)
+    }
+}
+
+@Composable
+private fun AnalysisBody(c: Card.Analysis, actions: AnalysisActions) {
+    val reported by remember(actions) { actions.reported }.collectAsState(emptySet())
+    var running by remember(c) { mutableStateOf(false) }
+    var why by remember(c) { mutableStateOf<String?>(null) }
+    val picture by produceState<ImageBitmap?>(null, c.photo) {
+        value = withContext(Dispatchers.IO) { actions.thumb(c.photo)?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() } }
+    }
+    LaunchedEffect(running) {
+        if (running) {
+            why = actions.run(c.photo)
+            running = false
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        picture?.let {
+            Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp)))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            if (c.photo in reported) {
+                Text(stringResource(R.string.ws_analyzed), style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text(
+                    why ?: stringResource(R.string.ws_analysis_cost), style = MaterialTheme.typography.bodySmall,
+                    color = if (why == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                )
+                Button(enabled = !running, onClick = { why = null; running = true }) {
+                    Text(stringResource(if (running) R.string.ws_analyzing else R.string.ws_analyze))
+                }
+            }
+        }
     }
 }
 

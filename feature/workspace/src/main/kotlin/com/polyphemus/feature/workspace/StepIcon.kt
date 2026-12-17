@@ -43,9 +43,10 @@ internal enum class Act {
             AgentTools.REPORT -> WRITE
             AgentTools.FORECAST -> FORECAST
             AgentTools.REPLAY -> REPLAY
-            AgentTools.COMPARE -> COMPARE
+            AgentTools.COMPARE, AgentTools.RANK -> COMPARE
             AgentTools.DOSE -> DOSE
-            AgentTools.LOOK -> LOOK
+            AgentTools.PHOTO_MODELS -> QUERY
+            AgentTools.LOOK, AgentTools.ANALYZE -> LOOK
             AgentTools.NOTE -> NOTE
             AgentTools.DRAFT -> FORM
             AgentTools.RENAME -> NAME

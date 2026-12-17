@@ -46,6 +46,16 @@
     <string name="ws_tool_self">Checking itself</string>
     <string name="ws_did_name">Renamed the workspace</string>
     <string name="ws_did_self">Checked itself</string>
+    <string name="ws_tool_rank">Ranking models</string>
+    <string name="ws_did_rank">Ranked models</string>
+    <string name="ws_tool_photo_models">Reading photo models</string>
+    <string name="ws_did_photo_models">Read photo models</string>
+    <string name="ws_photo_analysis">Photo analysis</string>
+    <string name="ws_analyze">Analyze</string>
+    <string name="ws_analyzing">Analyzing…</string>
+    <string name="ws_analyzed">Report ready</string>
+    <string name="ws_analysis_cost">Uses one analysis</string>
+    <string name="ws_analysis_later">Still running. The report appears in Analyze.</string>
 
     <string name="ws_cmd_unknown">Unknown command</string>
     <string name="ws_cmd_nothing">Nothing to show</string>

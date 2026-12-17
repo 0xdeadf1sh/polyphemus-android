@@ -5,12 +5,14 @@ import com.polyphemus.agent.Card
 import com.polyphemus.agent.DataGroup
 import com.polyphemus.agent.DrawLook
 import com.polyphemus.agent.Drawn
+import com.polyphemus.agent.ModelScores
 import com.polyphemus.agent.chat.MediaRef
 import com.polyphemus.analyze.store.CaptureStore
 import com.polyphemus.app.di.AppContainer
 import com.polyphemus.calc.AdviceResult
 import com.polyphemus.core.i18n.localized
 import com.polyphemus.core.i18n.resolve
+import com.polyphemus.core.model.AlarmFanEdges
 import com.polyphemus.core.model.GiChip
 import com.polyphemus.core.model.MeasurementType
 import com.polyphemus.core.model.ModelPrediction
@@ -18,6 +20,9 @@ import com.polyphemus.core.model.ReadingFlag
 import com.polyphemus.core.model.ReadingProvenance
 import com.polyphemus.core.model.SensitivityEstimate
 import com.polyphemus.core.model.TargetRange
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** The toolbox's view of the running app. */
 class ContainerPorts(
@@ -87,6 +92,30 @@ class ContainerPorts(
     }
 
     override suspend fun forecastAt(ms: Long): ModelPrediction? = container.forecastAt(ms)
+
+    override suspend fun scores(): ModelScores? = container.modelScores()
+
+    override fun modelIds(): List<String> = container.forecasterIds()
+
+    override fun modelInUse(): String? = container.inferenceState.value.selectedModelId
+
+    override suspend fun forecastBy(model: String): ModelPrediction? = container.previewForecast(model)
+
+    override fun alarmEdges(): AlarmFanEdges? = container.alarmFanEdges
+
+    override suspend fun alarmLimits(): IntRange = container.settingsStore.run { alarmLow.first()..alarmHigh.first() }
+
+    override suspend fun analysisServer(tool: String, args: Map<String, String>): JsonObject =
+        container.mcpClient.call(tool, JsonObject(args.mapValues { JsonPrimitive(it.value) }))
+
+    override suspend fun photoKind(id: String): String? = container.photoRuns.photo(id)?.kind?.id
+
+    override suspend fun reportOf(photo: String): List<List<Any?>>? =
+        container.photoRuns.report(photo)?.let(RecordCopy::reportRows)?.takeIf { it.isNotEmpty() }
+
+    override suspend fun analyze(photo: String): Analyzed = container.photoRuns.run(photo)
+
+    override suspend fun autoAnalyze(): Boolean = container.settingsStore.agentPrefs.first().autoAnalyze
 
     override suspend fun probe(): SensitivityEstimate? = container.sensitivityNow()
 

@@ -465,6 +465,10 @@
     <string name="settings_agent_forecast_sub">Ein erwarteter Tiefwert wird immer gemeldet</string>
     <string name="settings_agent_review_label">Schätzen und vergleichen</string>
     <string name="settings_agent_review_sub">Basaldrift, Empfindlichkeit, ähnliche Mahlzeiten</string>
+    <string name="settings_agent_analyze_label">Fotos analysieren</string>
+    <string name="settings_agent_analyze_sub">Ergebnisse gehen lesbar an den Server des Agenten</string>
+    <string name="settings_agent_auto_label">Ohne Nachfrage analysieren</string>
+    <string name="settings_agent_auto_sub">Bis zu 2 pro Frage. Aus: du tippst</string>
     <string name="settings_agent_dose_label">Rechner ausführen</string>
     <string name="settings_agent_dose_sub">Die Menge geht an den Server</string>
     <string name="settings_crumb_polyphemus">Polyphemus-Server</string>

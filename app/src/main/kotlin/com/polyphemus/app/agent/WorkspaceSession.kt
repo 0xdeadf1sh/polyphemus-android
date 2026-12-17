@@ -79,6 +79,8 @@ class WorkspaceSession(
     private val guessAllowed: suspend () -> Boolean,
     /** When insulin, a meal or exercise was last logged; voids a dose worked out before it. */
     private val lastLogMs: () -> Long?,
+    /** Whether an analysis server can be used now. */
+    private val analysis: suspend () -> Boolean = { false },
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -360,7 +362,7 @@ class WorkspaceSession(
         sandbox.load(copy.tables)?.let { why -> Timber.w("sandbox: %s", why); fail(Trouble.SANDBOX); return null }
         Timber.i("record copied in %d ms, loaded in %d ms", (built - began) / 1_000_000, (System.nanoTime() - built) / 1_000_000)
         val w = _state.value.workspace ?: return null
-        val tools = AgentTools.specs(groups, model.image, basis.diabetic, basis.toolsOff)
+        val tools = AgentTools.specs(groups, model.image, basis.diabetic, basis.toolsOff, analysis())
         val setup = AgentSetup(
             system = Prompt.system(tools, copy.docs, basis.day, basis.diabetic),
             tools = tools,
@@ -380,6 +382,7 @@ class WorkspaceSession(
             heard = { Quotes.of(_state.value.workspace?.messages.orEmpty()) { false } },
             rename = ::rename,
             self = { SelfReport.text(_state.value, model, tools.map { it.name }, basis.diabetic) },
+            contextSize = setup.contextSize,
         )
         val loop = AgentLoop(checked(server), toolbox, clock, insulinLog = { copy.insulin }, fresh = { it.fresh(clock(), lastLogMs()) })
         return Ready(loop, setup, basis, audience, model, modelMs)

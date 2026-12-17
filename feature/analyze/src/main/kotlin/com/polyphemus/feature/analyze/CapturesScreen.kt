@@ -348,7 +348,7 @@ private fun Vitals(v: Map<String, Double>) {
 }
 
 /** Null when a job can be sent now. */
-internal fun blockReason(s: AnalyzeState, g: AnalyzeGate, kind: CaptureKind): Fail? = when {
+fun blockReason(s: AnalyzeState, g: AnalyzeGate, kind: CaptureKind): Fail? = when {
     !s.supported -> Fail.NO_FHE
     !g.enabled -> Fail.OFF
     g.offline -> Fail.OFFLINE

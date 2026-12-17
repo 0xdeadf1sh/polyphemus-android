@@ -277,6 +277,15 @@ class PolyphemusApi(
         exec("DELETE", "/v1/jobs/$id") { }
     }
 
+    /** One JSON-RPC message to the MCP route; null when it was a notification. */
+    internal suspend fun mcp(message: JsonObject, protocol: String?): JsonObject? {
+        val headers = mapOf("Accept" to "application/json, text/event-stream") +
+            listOfNotNull(protocol?.let { "MCP-Protocol-Version" to it })
+        return exec("POST", "/mcp", jsonBody(message.toString()), callTimeoutS = MCP_TIMEOUT_S, headers = headers) {
+            if (it.code == 202) null else json(it)
+        }
+    }
+
     /** Throws the refusal that applies now, else returns the base URL. */
     private suspend fun gate(): String {
         if (offline()) throw RefusedException(RefusedException.Reason.OFFLINE)
@@ -288,9 +297,10 @@ class PolyphemusApi(
         return base
     }
 
-    private suspend fun request(method: String, path: String, body: RequestBody?, auth: Boolean): Request {
+    private suspend fun request(method: String, path: String, body: RequestBody?, auth: Boolean, headers: Map<String, String>): Request {
         val base = gate()
         val b = Request.Builder().url(base + path).method(method, body).header("Accept", "application/json")
+        headers.forEach { (k, v) -> b.header(k, v) }
         if (auth) {
             val t = token() ?: throw RefusedException(RefusedException.Reason.NO_TOKEN)
             if (t.origin.isEmpty() || t.origin != originOf(base)) throw RefusedException(RefusedException.Reason.ORIGIN)
@@ -308,6 +318,7 @@ class PolyphemusApi(
         readTimeoutS: Long = 0,
         callTimeoutS: Long = 0,
         cancelUntilSent: Pair<Job, AtomicBoolean>? = null,
+        headers: Map<String, String> = emptyMap(),
         block: suspend (Response) -> T,
     ): T {
         val c = if (readTimeoutS > 0 || callTimeoutS > 0) {
@@ -318,7 +329,7 @@ class PolyphemusApi(
         } else {
             client
         }
-        val call = c.newCall(request(method, path, body, auth))
+        val call = c.newCall(request(method, path, body, auth, headers))
         return coroutineScope {
             val done = AtomicBoolean(false)
             val watch = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -426,6 +437,7 @@ class PolyphemusApi(
         const val JOB_BODY_TIMEOUT_S = 120L
         const val JOB_REPLY_GRACE_S = 15L
         const val PROBE_TIMEOUT_S = 8L
+        const val MCP_TIMEOUT_S = 15L
         val MODEL_IDS = listOf("face", "fundus", "eye", "skin", "tongue")
         const val GATE_BYTES = 4L * 1024 * 1024
         const val COMMIT_READ_TIMEOUT_S = 330L

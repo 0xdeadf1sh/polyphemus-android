@@ -22,6 +22,7 @@ import com.polyphemus.analyze.store.CaptureStore
 import com.polyphemus.app.di.AppContainer
 import com.polyphemus.feature.analyze.AnalyzeCamera
 import com.polyphemus.feature.analyze.CameraShot
+import com.polyphemus.feature.workspace.AnalysisActions
 import com.polyphemus.feature.workspace.CardActions
 import com.polyphemus.feature.workspace.ListActions
 import com.polyphemus.feature.workspace.StatsActions
@@ -108,6 +109,18 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
                     }.await()
                 },
                 lastLogMs = container.lastCurveWriteMs,
+                analysis = AnalysisActions(
+                    thumb = { container.captureStore.thumbBytes(it) },
+                    reported = container.photoRuns.reported,
+                    run = { photo ->
+                        // Outlives the screen: the server may already have charged for it.
+                        when (val r = container.appScope.async { attempt("analysis") { container.photoRuns.run(photo) } }.await()) {
+                            is Analyzed.Done -> null
+                            is Analyzed.Failed -> r.why
+                            Analyzed.Pending, null -> context.getString(com.polyphemus.feature.workspace.R.string.ws_analysis_later)
+                        }
+                    },
+                ),
             ),
         )
     }

@@ -1,6 +1,8 @@
 package com.polyphemus.app.agent
 
 import com.polyphemus.agent.DataGroup
+import com.polyphemus.agent.ModelScore
+import com.polyphemus.agent.ModelScores
 import com.polyphemus.app.agent.RecordCopy.Companion.stamp
 import com.polyphemus.app.settings.SettingsStore
 import com.polyphemus.core.model.AdvancedStats
@@ -8,6 +10,7 @@ import com.polyphemus.core.model.CgmSourceDescriptor
 import com.polyphemus.core.model.InferenceState
 import com.polyphemus.core.model.IobCobReadout
 import com.polyphemus.core.model.ModelBacktest
+import com.polyphemus.core.model.ModelMetrics
 import com.polyphemus.core.model.StatsWindow
 import com.polyphemus.core.model.TwinSource
 import com.polyphemus.core.model.TwinTrait
@@ -26,6 +29,7 @@ class PanelCopy(
     private val onBoard: suspend () -> IobCobReadout,
     private val models: () -> InferenceState,
     private val backtests: () -> Map<String, ModelBacktest>,
+    private val scores: suspend () -> ModelScores?,
     private val zoo: () -> List<String>,
     private val links: () -> List<LinkSecurityState>,
 ) {
@@ -114,11 +118,12 @@ class PanelCopy(
             },
         )
         add(
-            "backtest", "model horizon_min n rmse rmse_unchanged cover90_percent", "past days replayed; rmse_unchanged assumes no change, mg/dL",
-            backtests().flatMap { (id, b) ->
-                (b as? ModelBacktest.Done)?.metrics?.suite?.horizons.orEmpty().filter { it.sufficient }
-                    .map { listOf(id, it.horizonMin, it.n, round(it.medianLine.rmsePoint), round(it.rmsePersistPoint), round(it.bandCov90 * 100)) }
-            },
+            "backtest", SCORE_COLUMNS, "one model on past days; recall and precision of lows and highs in percent, errors in mg/dL",
+            backtests().flatMap { (id, b) -> (b as? ModelBacktest.Done)?.let { scoresOf(id, it.metrics) }.orEmpty() }.map(::row),
+        )
+        add(
+            "comparison", SCORE_COLUMNS, "as backtest, all models on the same forecasts; only here may models be set against each other",
+            scores()?.rows.orEmpty().map(::row),
         )
         add(
             "adapter", "ts model name attached trained_on error_before error_after improved guard", "fine-tunes fitted on the phone",
@@ -171,7 +176,31 @@ class PanelCopy(
         private const val PACKETS = 12_000
         private const val ROUTES = 50
         private const val FIX_GAP_MS = 10_000L
-        private val PLAIN = Regex("""[\w .,:+-]{1,60}""")
+        private const val SCORE_COLUMNS = "model horizon_min n rmse rmse_unchanged mard cover90_percent width90 " +
+            "low_recall low_precision lows high_recall high_precision highs"
+
+        /** The horizons with enough forecasts to say something. */
+        fun scoresOf(model: String, m: ModelMetrics): List<ModelScore> = m.suite.horizons.filter { it.sufficient }.map { h ->
+            fun known(v: Double?) = v?.takeIf { it.isFinite() }
+            ModelScore(
+                model = model, horizonMin = h.horizonMin, n = h.n,
+                rmse = known(h.medianLine.rmsePoint), rmseUnchanged = known(h.rmsePersistPoint), mard = known(h.medianLine.mard),
+                cover90 = known(h.bandCov90), width90 = known(h.bandWidth90),
+                lowRecall = known(h.hypo.recall), lowPrecision = known(h.hypo.precision), lows = h.hypo.nTrue,
+                highRecall = known(h.hyper.recall), highPrecision = known(h.hyper.precision), highs = h.hyper.nTrue,
+            )
+        }
+
+        private fun row(s: ModelScore): List<Any?> {
+            fun percent(v: Double?) = v?.let { round(it * 100) }
+            return listOf(
+                s.model, s.horizonMin, s.n, s.rmse?.let(::round), s.rmseUnchanged?.let(::round), s.mard?.let(::round),
+                percent(s.cover90), s.width90?.let(::round), percent(s.lowRecall), percent(s.lowPrecision), s.lows,
+                percent(s.highRecall), percent(s.highPrecision), s.highs,
+            )
+        }
+
+        private val PLAIN =Regex("""[\w .,:+-]{1,60}""")
 
         /** Thresholds, targets and the calculator, which say nothing without glucose. */
         private val GLUCOSE_KEYS = listOf("alarm.", "calc.", "graph.", "stats.", "inference.")

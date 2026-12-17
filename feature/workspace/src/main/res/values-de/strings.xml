@@ -46,6 +46,16 @@
     <string name="ws_tool_self">Prüft sich selbst</string>
     <string name="ws_did_name">Arbeitsbereich umbenannt</string>
     <string name="ws_did_self">Sich selbst geprüft</string>
+    <string name="ws_tool_rank">Ordnet Modelle</string>
+    <string name="ws_did_rank">Modelle geordnet</string>
+    <string name="ws_tool_photo_models">Liest Fotomodelle</string>
+    <string name="ws_did_photo_models">Fotomodelle gelesen</string>
+    <string name="ws_photo_analysis">Fotoanalyse</string>
+    <string name="ws_analyze">Analysieren</string>
+    <string name="ws_analyzing">Analysiert…</string>
+    <string name="ws_analyzed">Bericht fertig</string>
+    <string name="ws_analysis_cost">Verbraucht eine Analyse</string>
+    <string name="ws_analysis_later">Läuft noch. Der Bericht erscheint unter Analyse.</string>
 
     <string name="ws_cmd_unknown">Unbekannter Befehl</string>
     <string name="ws_cmd_nothing">Nichts anzuzeigen</string>

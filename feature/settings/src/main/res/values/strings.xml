@@ -483,6 +483,10 @@
     <string name="settings_agent_forecast_sub">A predicted low is always passed on</string>
     <string name="settings_agent_review_label">Estimate and compare</string>
     <string name="settings_agent_review_sub">Basal drift, sensitivity, similar meals</string>
+    <string name="settings_agent_analyze_label">Analyze photos</string>
+    <string name="settings_agent_analyze_sub">Results go to the agent\'s server readable</string>
+    <string name="settings_agent_auto_label">Analyze without asking</string>
+    <string name="settings_agent_auto_sub">Up to 2 per question. Off: you tap</string>
     <string name="settings_agent_dose_label">Run the calculator</string>
     <string name="settings_agent_dose_sub">The amount goes to the server</string>
     <string name="settings_crumb_polyphemus">Polyphemus server</string>

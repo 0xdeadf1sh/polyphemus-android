@@ -46,6 +46,16 @@
     <string name="ws_tool_self">Kendini inceliyor</string>
     <string name="ws_did_name">Çalışma alanını yeniden adlandırdı</string>
     <string name="ws_did_self">Kendini inceledi</string>
+    <string name="ws_tool_rank">Modelleri sıralıyor</string>
+    <string name="ws_did_rank">Modelleri sıraladı</string>
+    <string name="ws_tool_photo_models">Fotoğraf modellerini okuyor</string>
+    <string name="ws_did_photo_models">Fotoğraf modellerini okudu</string>
+    <string name="ws_photo_analysis">Fotoğraf analizi</string>
+    <string name="ws_analyze">Analiz et</string>
+    <string name="ws_analyzing">Analiz ediliyor…</string>
+    <string name="ws_analyzed">Rapor hazır</string>
+    <string name="ws_analysis_cost">Bir analiz hakkı kullanır</string>
+    <string name="ws_analysis_later">Sürüyor. Rapor Analiz bölümünde görünecek.</string>
 
     <string name="ws_cmd_unknown">Bilinmeyen komut</string>
     <string name="ws_cmd_nothing">Gösterilecek bir şey yok</string>

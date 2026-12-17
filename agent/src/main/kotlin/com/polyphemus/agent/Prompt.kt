@@ -31,12 +31,16 @@ object Prompt {
         AgentTools.DIAGRAM to "steps, causes or a sequence of events: diagram",
         AgentTools.REPORT to "\"report\", \"summary\", \"analyse\" over days or weeks: report, after looking the numbers up",
         AgentTools.FORECAST to "where glucose is going: forecast",
+        AgentTools.RANK to "\"will I go low\" or high, how sure a forecast is, which forecast model is best: rank_models with that goal, " +
+            "then forecast with the best one",
         AgentTools.ESTIMATE to "is the basal right, insulin sensitivity, correction factor: estimate",
         AgentTools.DOSE to "how much insulin: dose_calc. Repeat its exact amount with the carbs; never change it or make one up. " +
             "Asked again later: run it again.",
         AgentTools.DRAFT to "the user tells you a meal or a measurement: draft_entry",
         AgentTools.NOTE to "the user tells you a fact about themselves: note",
         AgentTools.LOOK to "a photo or a report: look",
+        AgentTools.PHOTO_MODELS to "what a photo can tell about health, how good those models are: photo_models",
+        AgentTools.ANALYZE to "the user wants a photo analyzed: analyze_photo",
         AgentTools.SELF to "about you: which model you are, your speed, context, limits, temperature, tools or mode: self_check",
         AgentTools.RENAME to "the user wants this workspace called something else: rename_workspace",
     )
@@ -64,6 +68,8 @@ object Prompt {
                 "- Every number you say comes from a tool result.",
                 "- A tool error tells you what to fix. Fix it and call again. After two errors, ask the user.",
                 "- If the data is not in the tables, say so.",
+                "- You chose a model: name it and the score you chose it for. If models disagree, say so."
+                    .takeIf { AgentTools.RANK in have || AgentTools.PHOTO_MODELS in have },
                 if (AgentTools.DOSE in have) null else "- Never suggest an insulin dose.",
             ).joinToString("\n"),
             "Answer format: one face, then 1 to 3 short sentences.\n" +

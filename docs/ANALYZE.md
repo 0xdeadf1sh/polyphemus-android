@@ -29,6 +29,11 @@ homomorphic encryption scheme, through [OpenFHE](https://github.com/openfheorg/o
 | **Visible to the server** | The time and size of each request, the model addressed, the access code, and the phone's network address. |
 | **Never sent** | The photo, anything unencrypted, the secret key, and the decrypted results. |
 
+The agent can ask this server for its list of models, their scores and the analyses left. The
+server then also sees which model was asked about. The agent starts an analysis on a tap, or by
+itself with **Settings → Agent → Analyze without asking** on. The decrypted result goes to the
+agent's own llama.cpp server, readable, if that server may read photo reports.
+
 A plain `http://` server address is refused unless allowed for that host. **Offline** stops all
 analysis requests.
 

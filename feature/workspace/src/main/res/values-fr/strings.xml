@@ -46,6 +46,16 @@
     <string name="ws_tool_self">Examine son état</string>
     <string name="ws_did_name">A renommé l\'espace</string>
     <string name="ws_did_self">A examiné son état</string>
+    <string name="ws_tool_rank">Classe les modèles</string>
+    <string name="ws_did_rank">A classé les modèles</string>
+    <string name="ws_tool_photo_models">Lit les modèles photo</string>
+    <string name="ws_did_photo_models">A lu les modèles photo</string>
+    <string name="ws_photo_analysis">Analyse photo</string>
+    <string name="ws_analyze">Analyser</string>
+    <string name="ws_analyzing">Analyse…</string>
+    <string name="ws_analyzed">Rapport prêt</string>
+    <string name="ws_analysis_cost">Utilise une analyse</string>
+    <string name="ws_analysis_later">En cours. Le rapport apparaîtra dans Analyse.</string>
 
     <string name="ws_cmd_unknown">Commande inconnue</string>
     <string name="ws_cmd_nothing">Rien à afficher</string>

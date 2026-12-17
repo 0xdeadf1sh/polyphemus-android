@@ -25,6 +25,9 @@ object AgentKeys {
 
     /** [AgentPrefs]. */
     const val PREFS = "agent.prefs"
+
+    /** [ModelScores]. */
+    const val SCORES = "agent.scores"
     internal const val TOKEN_PREFIX = "agent."
 }
 

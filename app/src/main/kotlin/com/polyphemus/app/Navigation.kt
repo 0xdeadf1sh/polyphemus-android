@@ -140,6 +140,7 @@ import com.polyphemus.app.agent.WORKSPACE_LIST_ROUTE
 import com.polyphemus.app.agent.WORKSPACE_ROUTE
 import com.polyphemus.app.agent.WORKSPACE_STATS_ROUTE
 import com.polyphemus.app.agent.AgentSettingsRoute
+import com.polyphemus.app.agent.PhotoRuns
 import com.polyphemus.app.agent.workspaceName
 import com.polyphemus.app.agent.WorkspaceListRoute
 import com.polyphemus.app.agent.WorkspaceRoute
@@ -1656,10 +1657,7 @@ private fun PolyphemusNavHost(
             val twinSet by container.twinOverrides.collectAsState(emptyMap())
             val conditions by container.knownConditions.collectAsState(emptyMap())
             val fill by container.analyzeFillFromLast.collectAsState(false)
-            val profile = remember(birth, twinSet, conditions) {
-                val sex = twinSet[TwinTrait.SEX.key]?.let { if (it > 0.5) Sex.MALE else if (it < 0.5) Sex.FEMALE else null }
-                Profile(birth, sex, conditions)
-            }
+            val profile = remember(birth, twinSet, conditions) { PhotoRuns.profileOf(birth, twinSet, conditions) }
             LaunchedEffect(Unit) {
                 store.load()
                 container.reportStore.load()

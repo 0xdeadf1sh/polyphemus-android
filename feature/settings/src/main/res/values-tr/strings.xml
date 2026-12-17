@@ -465,6 +465,10 @@
     <string name="settings_agent_forecast_sub">Öngörülen düşük her zaman iletilir</string>
     <string name="settings_agent_review_label">Tahmin et ve karşılaştır</string>
     <string name="settings_agent_review_sub">Bazal kayması, duyarlılık, benzer öğünler</string>
+    <string name="settings_agent_analyze_label">Fotoğrafları analiz et</string>
+    <string name="settings_agent_analyze_sub">Sonuçlar ajanın sunucusuna okunur halde gider</string>
+    <string name="settings_agent_auto_label">Sormadan analiz et</string>
+    <string name="settings_agent_auto_sub">Soru başına en çok 2. Kapalıyken siz dokunursunuz</string>
     <string name="settings_agent_dose_label">Hesaplayıcıyı çalıştır</string>
     <string name="settings_agent_dose_sub">Miktar sunucuya gider</string>
     <string name="settings_crumb_polyphemus">Polyphemus sunucusu</string>

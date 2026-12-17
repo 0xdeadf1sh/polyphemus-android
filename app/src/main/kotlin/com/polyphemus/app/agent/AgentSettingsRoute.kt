@@ -53,6 +53,8 @@ internal fun AgentPrefs.options() = AgentOptions(
     forecast = ToolGroup.FORECAST !in off,
     review = ToolGroup.REVIEW !in off,
     dose = ToolGroup.DOSE !in off,
+    analyze = ToolGroup.ANALYZE !in off,
+    autoAnalyze = autoAnalyze,
 )
 
 internal fun AgentPrefs.with(o: AgentOptions) = copy(
@@ -69,9 +71,11 @@ internal fun AgentPrefs.with(o: AgentOptions) = copy(
             ToolGroup.FORECAST -> o.forecast
             ToolGroup.REVIEW -> o.review
             ToolGroup.DOSE -> o.dose
+            ToolGroup.ANALYZE -> o.analyze
         }
     }.toSet(),
     sampling = sampling.copy(thinkingTokens = o.thinking, temperature = o.temperature),
     privateNotes = o.privateNotes,
     showSteps = o.showSteps,
+    autoAnalyze = o.autoAnalyze,
 )
