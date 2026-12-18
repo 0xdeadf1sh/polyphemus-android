@@ -62,6 +62,11 @@
     <string name="models_server_fail_http">Sunucu hatası %1$d</string>
     <string name="models_server_fail_reply">llama.cpp sunucusu değil</string>
     <string name="models_tab_embedding">Embedding</string>
+    <string name="models_tab_speech">Konuşma</string>
+    <string name="models_speech_languages">%1$d dil</string>
+    <string name="models_speech_english">İngilizce</string>
+    <string name="models_speech_no_space">Yetersiz alan</string>
+    <string name="models_speech_corrupt">Sağlama uyuşmuyor</string>
     <string name="models_embedding_empty">Analiz sunucusu kurulurken indirilir</string>
     <string name="models_embedding_dim">%1$d boyut</string>
     <string name="models_embedding_version">Sürüm %1$s</string>

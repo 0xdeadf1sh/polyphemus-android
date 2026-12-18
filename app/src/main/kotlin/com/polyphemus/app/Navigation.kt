@@ -2001,6 +2001,8 @@ private fun PolyphemusNavHost(
             val agentRemote by container.settingsStore.agentRemote.collectAsState(false)
             val offline by container.settingsStore.offline.collectAsState(false)
             LaunchedEffect(Unit) { agent.load() }
+            val speech by container.speechStore.state.collectAsState()
+            LaunchedEffect(Unit) { container.speechStore.load() }
             val onServers = remember { container.modelsOnServers.also { container.modelsOnServers = false } }
             ModelsScreen(
                 startTab = com.polyphemus.feature.models.ModelsTab.FOUNDATION.takeIf { onServers },
@@ -2053,6 +2055,21 @@ private fun PolyphemusNavHost(
                 onSyncEmbedders = { asked = true; ctl.checkUpdates() },
                 onUpdateEmbedder = { id -> asked = true; ctl.updatePack(id) },
                 onCancelEmbedders = ctl::cancel,
+                speech = com.polyphemus.speech.SpeechModel.entries.map { m ->
+                    com.polyphemus.feature.models.SpeechRow(
+                        m.name, m.title, m.languages, m.bytes, m.license,
+                        installed = m in speech.installed,
+                        chosen = m == speech.active,
+                        progress = speech.downloading[m],
+                        failure = speech.failed[m]?.let { com.polyphemus.feature.models.SpeechFailure.valueOf(it.name) },
+                    )
+                },
+                speechActions = com.polyphemus.feature.models.SpeechActions(
+                    download = { container.downloadSpeech(com.polyphemus.speech.SpeechModel.valueOf(it)) },
+                    cancel = { container.cancelSpeech(com.polyphemus.speech.SpeechModel.valueOf(it)) },
+                    remove = { container.removeSpeech(com.polyphemus.speech.SpeechModel.valueOf(it)) },
+                    choose = { container.chooseSpeech(com.polyphemus.speech.SpeechModel.valueOf(it)) },
+                ),
             )
             KeySyncDialog(analyze, onSync = { asked = true; ctl.syncKeys() }, onSkip = ctl::skipKeySync)
         }

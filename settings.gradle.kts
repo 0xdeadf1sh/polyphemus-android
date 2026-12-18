@@ -17,6 +17,16 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // sherpa-onnx publishes its Android AAR on GitHub only; gradle/verification-metadata.xml pins it.
+        exclusiveContent {
+            forRepository {
+                ivy("https://github.com/k2-fsa/sherpa-onnx/releases/download") {
+                    patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
+                    metadataSources { artifact() }
+                }
+            }
+            filter { includeGroup("com.k2fsa") }
+        }
     }
 }
 
@@ -43,7 +53,7 @@ include(
     ":feature:workspace",
 )
 
-include(":cgm", ":sensors", ":inference", ":calc", ":sync", ":link", ":alerts", ":analyze", ":fhe", ":agent")
+include(":cgm", ":sensors", ":inference", ":calc", ":sync", ":link", ":alerts", ":analyze", ":fhe", ":agent", ":speech")
 
 include(":data", ":core:design", ":core:native", ":core:model", ":core:common", ":core:ble", ":core:i18n")
 

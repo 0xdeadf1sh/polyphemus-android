@@ -16,7 +16,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-/** One held recording: 16 kHz mono, at most [MAX_S] seconds, kept in memory only. */
+/** One held recording: 16 kHz mono, at most the seconds [start] was given, kept in memory only. */
 class VoiceClip(private val scope: CoroutineScope) {
     private val _level = MutableStateFlow(0f)
 
@@ -25,11 +25,13 @@ class VoiceClip(private val scope: CoroutineScope) {
 
     @Volatile private var running = false
     private var recording: Deferred<ByteArray?>? = null
+    private var limitS = MAX_S
 
     /** The caller holds RECORD_AUDIO. False when the microphone cannot be opened. */
     @SuppressLint("MissingPermission")
-    fun start(): Boolean {
+    fun start(maxS: Int = MAX_S): Boolean {
         if (running) return true
+        limitS = maxS
         val least = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         val mic = runCatching {
             AudioRecord(
@@ -62,7 +64,7 @@ class VoiceClip(private val scope: CoroutineScope) {
         val buf = ShortArray(RATE / 20)
         try {
             mic.startRecording()
-            while (running && pcm.size() < MAX_S * RATE * 2) {
+            while (running && pcm.size() < limitS * RATE * 2) {
                 val n = mic.read(buf, 0, buf.size)
                 if (n <= 0) break
                 val bytes = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
@@ -88,6 +90,9 @@ class VoiceClip(private val scope: CoroutineScope) {
 
         /** Gemma's audio encoder takes no more. */
         const val MAX_S = 30
+
+        /** Transcribed on the phone, so the audio encoder's limit does not apply. */
+        const val DICTATION_S = 120
         private const val MIN_BYTES = RATE * 2 * 4 / 10
 
         internal fun wav(pcm: ByteArray): ByteArray {

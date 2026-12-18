@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +66,20 @@ import java.time.LocalDate
 
 private val BUTTON = 52.dp
 
-/** The box to ask in. The camera and the microphone show only for a model that takes them. */
+/** Speech to text on the phone. */
+class Dictation(
+    /** A speech model is downloaded and chosen. */
+    val ready: Boolean = false,
+    /** A model that takes audio gets the recording itself, not its text. */
+    val native: Boolean = true,
+    val setNative: (Boolean) -> Unit = {},
+    /** Starts loading the speech model while the user speaks. */
+    val warm: () -> Unit = {},
+    /** A WAV clip to text; null when nothing was heard. */
+    val transcribe: suspend (ByteArray) -> String? = { null },
+)
+
+/** The box to ask in. The camera shows only for a model that takes images. */
 @Composable
 internal fun Dock(
     state: WorkspaceState,
@@ -85,6 +99,7 @@ internal fun Dock(
     onStop: () -> Unit,
     onCamera: () -> Unit,
     onListening: (Boolean) -> Unit,
+    dictation: Dictation,
 ) {
     val focus = LocalFocusManager.current
     val ready = state.ready
@@ -101,7 +116,21 @@ internal fun Dock(
         if (command is Typed.Run) onCommand(command) else onSay(text.text.trim(), null)
         focus.clearFocus()
     }
-    val mic = state.audio && !typed && !editing
+    val native = state.audio && dictation.native
+    val mic = (state.audio || dictation.ready) && !typed && !editing
+    val scope = rememberCoroutineScope()
+    var transcribing by remember { mutableStateOf(false) }
+    var unheard by remember { mutableStateOf(false) }
+    val current by rememberUpdatedState(text)
+    fun dictate(clip: ByteArray) {
+        transcribing = true
+        scope.launch {
+            val words = dictation.transcribe(clip)
+            transcribing = false
+            unheard = words == null
+            if (words != null) use(listOf(current.text.trimEnd(), words).filter { it.isNotEmpty() }.joinToString(" "))
+        }
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         if (command != null) {
             val fitting = Command.matching(text.text.trimStart(), diabetic)
@@ -112,6 +141,8 @@ internal fun Dock(
             }
         }
         if (failed) Problem(R.string.ws_cmd_nothing)
+        if (mic && !native && !dictation.ready) Problem(R.string.ws_no_speech_model)
+        if (mic && unheard) Problem(R.string.ws_heard_nothing)
         if (editing) {
             InputChip(selected = true, onClick = onDropEdit, label = { Text(stringResource(R.string.ws_editing)) }, trailingIcon = { Text("✕") })
         }
@@ -135,9 +166,22 @@ internal fun Dock(
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { send() }),
             )
+            if (mic && state.audio) {
+                val label = stringResource(if (native) R.string.ws_voice_native else R.string.ws_voice_text)
+                GlyphButton(if (native) Glyphs.Wave else Glyphs.Lines, label, Modifier.padding(bottom = 6.dp)) {
+                    unheard = false
+                    dictation.setNative(!native)
+                }
+            }
             when {
                 state.busy -> Round(Glyphs.Stop, stringResource(R.string.ws_stop), strong = true) { onStop() }
-                mic -> MicButton(enabled = ready, onListening = onListening) { clip -> onSay("", clip) }
+                mic -> MicButton(
+                    enabled = ready && (native || dictation.ready) && !transcribing,
+                    busy = transcribing,
+                    maxS = if (native) VoiceClip.MAX_S else VoiceClip.DICTATION_S,
+                    onStart = { unheard = false; if (!native) dictation.warm() },
+                    onListening = onListening,
+                ) { clip -> if (native) onSay("", clip) else dictate(clip) }
                 guess != null -> Round(Glyphs.Use, stringResource(R.string.ws_use_guess)) { use(guess) }
                 else -> Round(Glyphs.Send, stringResource(R.string.ws_send), enabled = sendable, strong = true) { send() }
             }
@@ -179,7 +223,14 @@ private fun Round(icon: ImageVector, label: String, enabled: Boolean = true, str
 
 /** Records only while a finger is on it; sliding off or a call from the system discards it. */
 @Composable
-private fun MicButton(enabled: Boolean, onListening: (Boolean) -> Unit, onClip: (ByteArray) -> Unit) {
+private fun MicButton(
+    enabled: Boolean,
+    busy: Boolean,
+    maxS: Int,
+    onStart: () -> Unit,
+    onListening: (Boolean) -> Unit,
+    onClip: (ByteArray) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = rememberPolyphemusHaptics()
@@ -188,6 +239,8 @@ private fun MicButton(enabled: Boolean, onListening: (Boolean) -> Unit, onClip: 
     var held by remember { mutableStateOf(false) }
     val listening by rememberUpdatedState(onListening)
     val done by rememberUpdatedState(onClip)
+    val started by rememberUpdatedState(onStart)
+    val limit by rememberUpdatedState(maxS)
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     DisposableEffect(Unit) { onDispose { clip.cancel(); listening(false) } }
     val cs = MaterialTheme.colorScheme
@@ -207,7 +260,8 @@ private fun MicButton(enabled: Boolean, onListening: (Boolean) -> Unit, onClip: 
                             ask.launch(Manifest.permission.RECORD_AUDIO)
                             return@detectTapGestures
                         }
-                        if (!clip.start()) return@detectTapGestures
+                        if (!clip.start(limit)) return@detectTapGestures
+                        started()
                         held = true
                         listening(true)
                         haptics.perform(HapticEvent.ToggleOn)
@@ -222,6 +276,10 @@ private fun MicButton(enabled: Boolean, onListening: (Boolean) -> Unit, onClip: 
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (held) cs.onError else if (enabled) cs.onPrimary else cs.onSurface.copy(alpha = 0.3f)
-        Icon(Glyphs.Mic, null, Modifier.size(24.dp), tint = tint)
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(Glyphs.Mic, null, Modifier.size(24.dp), tint = tint)
+        }
     }
 }

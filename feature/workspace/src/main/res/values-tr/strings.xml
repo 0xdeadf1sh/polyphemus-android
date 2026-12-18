@@ -151,6 +151,10 @@
     <string name="ws_minutes">%1$d dk %2$d sn</string>
 
     <string name="ws_hold_to_talk">Konuşmak için basılı tutun</string>
+    <string name="ws_voice_native">Ses modele</string>
+    <string name="ws_voice_text">Konuşmadan metne</string>
+    <string name="ws_no_speech_model">Konuşma modeli yok: Modeller → Konuşma</string>
+    <string name="ws_heard_nothing">Hiçbir şey duyulmadı</string>
     <string name="ws_camera">Bir şey göster</string>
     <string name="ws_send">Gönder</string>
     <string name="ws_stop">Durdur</string>

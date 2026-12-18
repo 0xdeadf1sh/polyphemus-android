@@ -31,6 +31,10 @@
 -dontwarn org.pytorch.**
 -dontwarn com.facebook.**
 
+# ── sherpa-onnx (speech to text). Its JNI reads the config classes' fields by name; the AAR has no rules. ──
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn com.k2fsa.sherpa.onnx.**
+
 # ── MediaPipe (the twin's face scan). Its native graph calls back into Java classes by name and
 #    reads protobuf-lite messages reflectively; neither AAR ships consumer rules. ──
 -keep class com.google.mediapipe.** { *; }

@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 /** The page's icons, stroked like the rest of the app and tinted by the caller. */
 internal object Glyphs {
     val Mic = icon("M12,3 A3,3 0 0 1 15,6 V11 A3,3 0 0 1 9,11 V6 A3,3 0 0 1 12,3 Z M5.5,11 A6.5,6.5 0 0 0 18.5,11 M12,17.5 V21 M8.5,21 H15.5")
+    val Wave = icon("M4,10 V14 M8,7 V17 M12,4 V20 M16,8 V16 M20,10.5 V13.5")
+    val Lines = icon("M4,6.5 H20 M4,11.5 H20 M4,16.5 H14")
     val Camera = icon("M3,8 H7.5 L9,5.5 H15 L16.5,8 H21 V19 H3 Z M12,10 A3.4,3.4 0 1 1 11.99,10 Z")
     val Send = icon("M4,12 L20,4.5 L15.5,20 L11.5,13.5 Z M11.5,13.5 L20,4.5")
     val Stop = icon("M6.5,6.5 H17.5 V17.5 H6.5 Z")

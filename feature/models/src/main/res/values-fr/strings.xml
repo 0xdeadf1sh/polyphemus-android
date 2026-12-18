@@ -64,6 +64,11 @@
     <string name="models_server_fail_http">Erreur serveur %1$d</string>
     <string name="models_server_fail_reply">Pas un serveur llama.cpp</string>
     <string name="models_tab_embedding">Embedding</string>
+    <string name="models_tab_speech">Parole</string>
+    <string name="models_speech_languages">%1$d langues</string>
+    <string name="models_speech_english">Anglais</string>
+    <string name="models_speech_no_space">Espace insuffisant</string>
+    <string name="models_speech_corrupt">Empreinte incorrecte</string>
     <string name="models_embedding_empty">Téléchargés à la configuration du serveur d\'analyse</string>
     <string name="models_embedding_dim">%1$d dim.</string>
     <string name="models_embedding_version">Version %1$s</string>

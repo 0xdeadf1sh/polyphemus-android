@@ -32,6 +32,8 @@ data class AgentPrefs(
     val showSteps: Boolean = true,
     /** Off: an encrypted analysis waits for a tap on its card. */
     val autoAnalyze: Boolean = false,
+    /** A model that takes audio hears the recording; off, it gets the phone's transcript. */
+    val nativeAudio: Boolean = true,
 ) {
     val toolsOff: Set<String> get() = off.flatMap { it.tools }.toSet()
 

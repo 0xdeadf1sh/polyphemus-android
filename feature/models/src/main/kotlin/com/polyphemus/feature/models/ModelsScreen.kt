@@ -99,6 +99,8 @@ fun ModelsScreen(
     onSyncEmbedders: () -> Unit = {},
     onUpdateEmbedder: (String) -> Unit = {},
     onCancelEmbedders: () -> Unit = {},
+    speech: List<SpeechRow> = emptyList(),
+    speechActions: SpeechActions = SpeechActions(),
     /** Null opens the tab the mode uses most. */
     startTab: ModelsTab? = null,
 ) {
@@ -121,6 +123,7 @@ fun ModelsScreen(
             tab == ModelsTab.EMBEDDING -> EmbeddingModels(
                 embedders, embedderSync, onSyncEmbedders, onUpdateEmbedder, onCancelEmbedders,
             )
+            tab == ModelsTab.SPEECH -> SpeechModels(speech, offline, speechActions)
             else -> ForecastModels(
                 state, onSelect, onOpen, onDelete, onOpenAdapters, importStatus, onImport,
                 zooModels, zooPredictions, comparison, onCompare, onCancelCompare,
@@ -134,6 +137,7 @@ enum class ModelsTab(@StringRes val label: Int) {
     FOUNDATION(R.string.models_tab_foundation),
     FORECASTING(R.string.models_tab_forecasting),
     EMBEDDING(R.string.models_tab_embedding),
+    SPEECH(R.string.models_tab_speech),
 }
 
 /** A photo embedder downloaded from the analysis server. */

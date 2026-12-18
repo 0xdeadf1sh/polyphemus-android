@@ -2164,6 +2164,41 @@ class AppContainer(context: Context) {
         com.polyphemus.inference.HfCatalog(modelsDir, File(appContext.filesDir, "hf"), dispatchers)
     }
 
+    val speechStore: com.polyphemus.speech.SpeechStore by lazy {
+        com.polyphemus.speech.SpeechStore(File(appContext.filesDir, "speech"), dispatchers)
+    }
+
+    val transcriber: com.polyphemus.speech.Transcriber by lazy { com.polyphemus.speech.Transcriber(speechStore, appScope) }
+
+    private val speechDownloads = java.util.concurrent.ConcurrentHashMap<com.polyphemus.speech.SpeechModel, Job>()
+
+    fun downloadSpeech(m: com.polyphemus.speech.SpeechModel) {
+        appScope.launch {
+            if (settingsStore.offline.first()) return@launch
+            speechDownloads[m] = coroutineContext[Job]!!
+            try {
+                speechStore.download(m)
+            } finally {
+                speechDownloads.remove(m)
+            }
+        }
+    }
+
+    fun cancelSpeech(m: com.polyphemus.speech.SpeechModel) {
+        speechDownloads.remove(m)?.cancel()
+    }
+
+    fun removeSpeech(m: com.polyphemus.speech.SpeechModel) {
+        appScope.launch {
+            transcriber.release()
+            speechStore.remove(m)
+        }
+    }
+
+    fun chooseSpeech(m: com.polyphemus.speech.SpeechModel) {
+        appScope.launch { speechStore.choose(m) }
+    }
+
     fun syncCatalog() {
         appScope.launch { hfCatalog.refresh() }
     }

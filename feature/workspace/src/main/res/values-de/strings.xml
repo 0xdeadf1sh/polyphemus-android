@@ -151,6 +151,10 @@
     <string name="ws_minutes">%1$d min %2$d s</string>
 
     <string name="ws_hold_to_talk">Zum Sprechen halten</string>
+    <string name="ws_voice_native">Audio ans Modell</string>
+    <string name="ws_voice_text">Sprache zu Text</string>
+    <string name="ws_no_speech_model">Kein Sprachmodell: Modelle → Sprache</string>
+    <string name="ws_heard_nothing">Nichts gehört</string>
     <string name="ws_camera">Etwas zeigen</string>
     <string name="ws_send">Senden</string>
     <string name="ws_stop">Stopp</string>

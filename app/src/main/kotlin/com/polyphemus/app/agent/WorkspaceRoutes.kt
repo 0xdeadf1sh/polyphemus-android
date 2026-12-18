@@ -24,6 +24,7 @@ import com.polyphemus.feature.analyze.AnalyzeCamera
 import com.polyphemus.feature.analyze.CameraShot
 import com.polyphemus.feature.workspace.AnalysisActions
 import com.polyphemus.feature.workspace.CardActions
+import com.polyphemus.feature.workspace.Dictation
 import com.polyphemus.feature.workspace.ListActions
 import com.polyphemus.feature.workspace.StatsActions
 import com.polyphemus.feature.workspace.StatsScreen
@@ -128,7 +129,22 @@ fun WorkspaceRoute(container: AppContainer, go: (String) -> Unit) {
     LaunchedEffect(Unit) { attempt("notes") { container.workspaceStore.notes() } }
     val diabetic by container.settingsStore.diabeticMode.collectAsState(false)
     val prefs by container.settingsStore.agentPrefs.collectAsState(AgentPrefs())
-    WorkspaceScreen(state, notes, diabetic, prefs.showSteps, actions) { onDone ->
+    val speech by container.speechStore.state.collectAsState()
+    LaunchedEffect(Unit) { container.speechStore.load() }
+    val scope = rememberCoroutineScope()
+    val dictation = Dictation(
+        ready = speech.active != null,
+        native = prefs.nativeAudio,
+        setNative = { on ->
+            scope.launch {
+                val ss = container.settingsStore
+                ss.setAgentPrefs(ss.agentPrefs.first().copy(nativeAudio = on))
+            }
+        },
+        warm = container.transcriber::warm,
+        transcribe = container.transcriber::transcribe,
+    )
+    WorkspaceScreen(state, notes, diabetic, prefs.showSteps, actions, dictation) { onDone ->
         val scope = rememberCoroutineScope()
         AnalyzeCamera(
             front = false, square = false,

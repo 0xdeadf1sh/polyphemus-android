@@ -107,6 +107,7 @@ dependencies {
     implementation(project(":link"))
     implementation(project(":analyze"))
     implementation(project(":agent"))
+    implementation(project(":speech"))
 
     implementation(project(":feature:dashboard"))
     implementation(project(":feature:stats"))

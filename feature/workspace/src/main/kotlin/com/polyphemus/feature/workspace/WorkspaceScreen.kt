@@ -106,6 +106,7 @@ fun WorkspaceScreen(
     /** List what led to a reply. */
     showSteps: Boolean,
     actions: WorkspaceActions,
+    dictation: Dictation,
     /** The app's own camera, shown full screen; it hands back a JPEG or null. */
     camera: @Composable (onDone: (ByteArray?) -> Unit) -> Unit,
 ) {
@@ -176,6 +177,7 @@ fun WorkspaceScreen(
             onStop = actions.stop,
             onCamera = { shooting = true },
             onListening = { listening = it },
+            dictation = dictation,
         )
     }
     if (savedOpen) {
