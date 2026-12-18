@@ -109,29 +109,49 @@ class HfCatalog(
         return won
     }
 
+    /** Each root descriptor, then exactly the artifact and head file it names; nothing else. */
     private suspend fun fetchRepo(repo: String): List<String> {
-        val blobs = parseBlobs(get("$base/api/models/$repo?blobs=true").readAll())
-        require(blobs.any { it.name.endsWith(DESCRIPTOR) }) { "$repo has no descriptor" }
+        val blobs = parseBlobs(get("$base/api/models/$repo?blobs=true").readAll()).associateBy { it.name }
+        val descs = blobs.values.filter { it.name.endsWith(DESCRIPTOR) }
+        require(descs.isNotEmpty()) { "$repo has no descriptor" }
+        val texts = descs.associateWith { b ->
+            val buf = java.io.ByteArrayOutputStream()
+            get("$base/$repo/resolve/main/${b.name}").use { copyHashed(it, buf, b) {} }
+            buf.toByteArray()
+        }
+        val named = texts.values.flatMap { bytes ->
+            val obj = JSONObject(bytes.decodeToString())
+            listOfNotNull(
+                obj.getString("artifact"),
+                obj.optJSONObject("head")?.optString("file")?.ifBlank { null },
+            )
+        }.distinct().map { name -> requireNotNull(blobs[name]) { "$repo has no $name" } }
         modelsDir.mkdirs()
-        val total = blobs.sumOf { it.size }.coerceAtLeast(1L)
+        val total = named.sumOf { it.size }.coerceAtLeast(1L)
         var done = 0L
-        // Artifacts first: a descriptor never lands without its artifact.
-        for (b in blobs.sortedBy { it.name.endsWith(DESCRIPTOR) }) {
-            val part = File(modelsDir, b.name + ".part")
-            try {
+        // Artifacts and heads first: a descriptor never lands without the files it names.
+        for (b in named) {
+            install(b.name) { out ->
                 get("$base/$repo/resolve/main/${b.name}").use { input ->
-                    part.outputStream().use { out -> copyHashed(input, out, b) { n ->
+                    copyHashed(input, out, b) { n ->
                         done += n
                         _state.update { it.copy(downloading = it.downloading + (repo to done.toFloat() / total)) }
-                    } }
+                    }
                 }
-                check(part.renameTo(File(modelsDir, b.name))) { "rename ${b.name}" }
-            } finally {
-                part.delete()
             }
         }
-        return blobs.filter { it.name.endsWith(DESCRIPTOR) }
-            .map { JSONObject(File(modelsDir, it.name).readText()).getString("id") }
+        texts.forEach { (b, bytes) -> install(b.name) { it.write(bytes) } }
+        return texts.values.map { JSONObject(it.decodeToString()).getString("id") }
+    }
+
+    private inline fun install(name: String, write: (java.io.OutputStream) -> Unit) {
+        val part = File(modelsDir, "$name.part")
+        try {
+            part.outputStream().use(write)
+            check(part.renameTo(File(modelsDir, name))) { "rename $name" }
+        } finally {
+            part.delete()
+        }
     }
 
     private suspend fun copyHashed(input: InputStream, out: java.io.OutputStream, b: Blob, onBytes: (Long) -> Unit) {
@@ -182,14 +202,13 @@ class HfCatalog(
                 .map { it.getString("id") }
         }
 
-        /** Root `.descriptor.json` and `.pte` files only; any other name is refused. */
+        /** Root files with safe names; a descriptor naming any other file is refused. */
         private fun parseBlobs(json: String): List<Blob> {
             val sib = JSONObject(json).getJSONArray("siblings")
             return (0 until sib.length()).map { sib.getJSONObject(it) }
-                .filter { s -> s.getString("rfilename").let { it.endsWith(DESCRIPTOR) || it.endsWith(".pte") } }
+                .filter { s -> s.getString("rfilename").let { SAFE_NAME.matches(it) && !it.startsWith(".") } }
                 .map { s ->
                     val name = s.getString("rfilename")
-                    require(SAFE_NAME.matches(name) && !name.startsWith(".")) { "unsafe name $name" }
                     val lfs = s.optJSONObject("lfs")
                     Blob(name, s.getLong("size"), lfs?.optString("sha256")?.ifBlank { null }, s.optString("blobId").ifBlank { null })
                 }
