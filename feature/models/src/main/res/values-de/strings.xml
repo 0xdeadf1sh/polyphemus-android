@@ -11,6 +11,7 @@
     <string name="models_remove_title">Modell entfernen?</string>
     <string name="models_remove_body">\"%1$s\" und sein Artefakt löschen? Wird das gewählte Modell entfernt, enden Prognose und Dosisempfehlung.</string>
     <string name="models_remove">Entfernen</string>
+    <string name="models_hf_card">Modellkarte</string>
     <string name="models_cancel">Abbrechen</string>
     <string name="models_tab_foundation">Foundation</string>
     <string name="models_tab_forecasting">BG-Prognose</string>

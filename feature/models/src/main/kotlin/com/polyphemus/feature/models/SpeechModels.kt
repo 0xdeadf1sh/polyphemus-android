@@ -35,6 +35,8 @@ enum class SpeechFailure { NETWORK, SPACE, CORRUPT }
 data class SpeechRow(
     val id: String,
     val title: String,
+    /** Hugging Face repo id. */
+    val repo: String,
     /** Null: English only. */
     val languages: Int?,
     val bytes: Long,
@@ -129,6 +131,7 @@ private fun SpeechModelRow(r: SpeechRow, offline: Boolean, actions: SpeechAction
                     Text(stringResource(R.string.models_download))
                 }
             }
+            HfCardButton(r.repo)
         }
         r.progress?.let { p ->
             LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))

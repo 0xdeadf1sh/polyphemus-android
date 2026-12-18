@@ -2057,7 +2057,7 @@ private fun PolyphemusNavHost(
                 onCancelEmbedders = ctl::cancel,
                 speech = com.polyphemus.speech.SpeechModel.entries.map { m ->
                     com.polyphemus.feature.models.SpeechRow(
-                        m.name, m.title, m.languages, m.bytes, m.license,
+                        m.name, m.title, m.repo, m.languages, m.bytes, m.license,
                         installed = m in speech.installed,
                         chosen = m == speech.active,
                         progress = speech.downloading[m],

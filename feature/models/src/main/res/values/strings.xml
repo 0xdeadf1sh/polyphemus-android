@@ -12,6 +12,7 @@
     <string name="models_remove_title">Remove model?</string>
     <string name="models_remove_body">Delete \"%1$s\" and its artifact? Removing the selected model stops forecast and dose advice.</string>
     <string name="models_remove">Remove</string>
+    <string name="models_hf_card">Model card</string>
     <string name="models_cancel">Cancel</string>
     <string name="models_tab_foundation">Foundation</string>
     <string name="models_tab_forecasting">BG Forecasting</string>

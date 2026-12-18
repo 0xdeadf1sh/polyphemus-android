@@ -363,8 +363,9 @@ private fun ForecastModels(
         if (!diabetic) emptyList()
         else zooModels.filter { (id, family) -> id !in fromCatalog && matches(query, id, family) }
     }
-    val shownRunning = remember(query, state.running, diabetic) {
-        if (!diabetic) emptyList() else state.running.filter { matches(query, it.modelId) }
+    val shownRunning = remember(query, state.running, fromCatalog, diabetic) {
+        if (!diabetic) emptyList()
+        else state.running.filter { it.modelId !in fromCatalog && matches(query, it.modelId) }
     }
     if (catalog.repos.isEmpty() && (!diabetic || (state.running.isEmpty() && zooModels.isEmpty()))) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -460,10 +461,11 @@ private fun ForecastModels(
             }
 
             items(shownRepos, key = { "repo:$it" }) { repo ->
-                val ids = catalog.installed[repo]?.filter { it in family }
+                val installedIds = catalog.installed[repo]
+                val ids = installedIds?.filter { it in family }
                 RepoRow(
                     repo = repo,
-                    installed = ids != null,
+                    installed = installedIds != null,
                     progress = catalog.downloading[repo],
                     failed = repo in catalog.failed,
                     onDownload = onDownload,
@@ -479,6 +481,19 @@ private fun ForecastModels(
                         onOpen = onOpen,
                         onRequestDelete = null,
                     )
+                }
+                if (diabetic && installedIds != null) {
+                    state.running.filter { it.modelId in installedIds }.forEach { model ->
+                        ModelRow(
+                            model = model,
+                            prediction = state.predictions.firstOrNull { it.modelId == model.modelId },
+                            meta = state.metaOf(model.modelId),
+                            onSelect = onSelect,
+                            onOpen = onOpen,
+                            onRequestDelete = null,
+                            onOpenAdapters = onOpenAdapters,
+                        )
+                    }
                 }
                 HorizontalDivider()
             }
@@ -551,7 +566,7 @@ private fun ModelRow(
     meta: ModelMeta?,
     onSelect: (String) -> Unit,
     onOpen: (String) -> Unit,
-    onRequestDelete: (String) -> Unit,
+    onRequestDelete: ((String) -> Unit)?,
     onOpenAdapters: (String) -> Unit = {},
 ) {
     val haptics = rememberPolyphemusHaptics()
@@ -576,7 +591,7 @@ private fun ModelRow(
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
             StatusText(prediction, model.selected)
-            RemoveButton { onRequestDelete(model.modelId) }
+            onRequestDelete?.let { RemoveButton { it(model.modelId) } }
         }
         Text(
             // label() already ends in the precision; appending the enum repeats it.
@@ -686,6 +701,7 @@ private fun RepoRow(
                 Text(stringResource(R.string.models_download))
             }
         }
+        HfCardButton(repo)
     }
 }
 

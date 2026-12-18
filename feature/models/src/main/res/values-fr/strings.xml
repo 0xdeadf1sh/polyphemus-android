@@ -13,6 +13,7 @@
     <string name="models_remove_title">Retirer le modèle ?</string>
     <string name="models_remove_body">Supprimer \"%1$s\" et son artefact ? Retirer le modèle sélectionné arrête la prévision et le conseil de dose.</string>
     <string name="models_remove">Retirer</string>
+    <string name="models_hf_card">Fiche du modèle</string>
     <string name="models_cancel">Annuler</string>
     <string name="models_tab_foundation">Fondation</string>
     <string name="models_tab_forecasting">Prévision BG</string>

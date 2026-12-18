@@ -11,6 +11,7 @@
     <string name="models_remove_title">Model kaldırılsın mı?</string>
     <string name="models_remove_body">\"%1$s\" ve artifact\'ı silinsin mi? Seçili modeli kaldırmak tahmini ve doz önerisini durdurur.</string>
     <string name="models_remove">Kaldır</string>
+    <string name="models_hf_card">Model kartı</string>
     <string name="models_cancel">İptal</string>
     <string name="models_tab_foundation">Temel</string>
     <string name="models_tab_forecasting">BG Tahmini</string>
